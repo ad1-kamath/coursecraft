@@ -59,6 +59,8 @@ pub mod video_controls;
 pub mod view;
 
 #[cfg(test)]
+mod audit_fix_focus_tests;
+#[cfg(test)]
 mod background_level_tests;
 #[cfg(test)]
 mod bh1212_a_tests;

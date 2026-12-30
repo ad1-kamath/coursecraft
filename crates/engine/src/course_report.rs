@@ -177,6 +177,10 @@ pub struct CourseReport {
     /// the JSON of a course without cuts, so its report is unchanged.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub media_cuts: Vec<MediaCutSummary>,
+    /// Accessibility findings the author accepted ("This is fine"), omitted
+    /// when none are accepted so reports without them stay unchanged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accepted: Vec<ReportFinding>,
 }
 
 /// One audio or video clip that carries removed parts. Removed parts are
@@ -532,6 +536,11 @@ pub fn course_report_with_file_lengths(
         .iter()
         .map(|f| audit_finding(course, &slides, f))
         .collect();
+    let accepted: Vec<ReportFinding> = audit
+        .accepted
+        .iter()
+        .map(|f| audit_finding(course, &slides, f))
+        .collect();
     checks.push(check(Source::Accessibility, "Automated checks", &a11y));
     findings.extend(a11y);
 
@@ -575,6 +584,7 @@ pub fn course_report_with_file_lengths(
             .map(|s| (*s).to_owned())
             .collect(),
         media_cuts,
+        accepted,
     }
 }
 
@@ -628,6 +638,14 @@ impl CourseReport {
             self.counts.check_in_preview,
             self.counts.nothing_to_do,
         );
+        if !self.accepted.is_empty() {
+            let n = self.accepted.len();
+            let word = if n == 1 { "finding" } else { "findings" };
+            let _ = writeln!(
+                out,
+                "\nAccepted: {n} {word} left out of the counts above (listed at the end)."
+            );
+        }
         match view {
             ReportView::ByIssue => self.write_by_issue(&mut out),
             ReportView::BySlide => self.write_by_slide(&mut out),
@@ -661,6 +679,12 @@ impl CourseReport {
                 if let Some(warning) = &summary.warning {
                     let _ = writeln!(out, "  - Warning: {}", md_text(warning));
                 }
+            }
+        }
+        if !self.accepted.is_empty() {
+            let _ = writeln!(out, "\n## Accepted ({})\n", self.accepted.len());
+            for f in &self.accepted {
+                let _ = writeln!(out, "- **{}**: {}", md_text(&f.location), finding_line(f));
             }
         }
         out

@@ -401,6 +401,7 @@ impl Session {
             menu: None,
             languages: Vec::new(),
             shown: None,
+            accepted_checks: Vec::new(),
         })
     }
 
@@ -1316,6 +1317,8 @@ impl Session {
 
 #[cfg(test)]
 mod anim_timing_tests;
+#[cfg(test)]
+mod audit_fix_tests;
 #[cfg(test)]
 mod bank_master_tests;
 #[cfg(test)]

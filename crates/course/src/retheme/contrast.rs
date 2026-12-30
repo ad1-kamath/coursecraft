@@ -1444,6 +1444,7 @@ fn slide_shell(course: &Course, slide: &Slide) -> Course {
         menu: None,
         languages: Vec::new(),
         shown: None,
+        accepted_checks: Vec::new(),
     }
 }
 

@@ -207,6 +207,7 @@ fn only_slide(course: &Course, slide_id: &str) -> Course {
         menu: None,
         languages: Vec::new(),
         shown: None,
+        accepted_checks: Vec::new(),
     }
 }
 

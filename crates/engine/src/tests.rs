@@ -12771,7 +12771,7 @@ fn registry_labels_and_menu_leaves_use_sentence_case() {
     };
 
     let cmds = crate::registry();
-    assert_eq!(cmds.len(), 331, "unexpected registry command count");
+    assert_eq!(cmds.len(), 333, "unexpected registry command count");
 
     for cmd in cmds {
         check_phrase(cmd.label, &format!("label for {}", cmd.id));
@@ -14295,13 +14295,19 @@ fn r5_01_registry_golden_lock() {
     use crate::delta::UndoScope;
 
     let reg = registry();
-    assert_eq!(reg.len(), 331);
+    assert_eq!(reg.len(), 333);
 
     const EXPECTED: &[(&str, bool, UndoScope, bool)] = &[
         ("course.info", false, UndoScope::FullCourse, false),
         ("course.map", false, UndoScope::FullCourse, false),
         ("course.validate", false, UndoScope::FullCourse, false),
         ("course.audit", false, UndoScope::FullCourse, false),
+        (
+            "course.accept_finding",
+            true,
+            UndoScope::CourseHeader,
+            false,
+        ),
         ("course.update", true, UndoScope::CourseHeader, false),
         (
             "course.set_default_shape",
@@ -14354,6 +14360,12 @@ fn r5_01_registry_golden_lock() {
         ("theme.set_color_slot", true, UndoScope::FullCourse, false),
         ("course.recolor", true, UndoScope::FullCourse, false),
         ("course.fix_contrast", true, UndoScope::FullCourse, false),
+        (
+            "course.fix_accessibility",
+            true,
+            UndoScope::FullCourse,
+            false,
+        ),
         ("text_style.create", true, UndoScope::FullCourse, false),
         ("text_style.update", true, UndoScope::FullCourse, false),
         ("text_style.delete", true, UndoScope::FullCourse, false),
@@ -14959,10 +14971,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 53_673, "registry golden table byte length");
+    assert_eq!(table.len(), 53_991, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        17449896947744411669,
+        17098579342180148923,
         "registry golden table FNV-1a hash"
     );
 }

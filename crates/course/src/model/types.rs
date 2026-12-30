@@ -627,6 +627,10 @@ pub struct Course {
     /// refused beside `languages`. Omitted when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shown: Option<super::languages::ShownLanguage>,
+    /// Accessibility findings the author accepted ("This is fine").
+    /// Kept in `checks.json` beside `course.json`, never in `course.json`.
+    #[serde(skip)]
+    pub accepted_checks: Vec<crate::AcceptedCheck>,
 }
 
 /// Most review comments a course may hold.

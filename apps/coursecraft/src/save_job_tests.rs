@@ -208,3 +208,54 @@ fn edit_during_save_is_asked_about_before_the_close() {
     assert!(!app.allow_close, "an edit made during the save is not lost");
     assert_eq!(app.pending_action, Some(PendingAction::CloseRequested));
 }
+
+#[test]
+fn bare_course_json_save_and_open_round_trips_checks_json() {
+    use coursecraft_course::{CHECKS_FILE, Course};
+
+    let dir = scratch_dir("bare-json-checks");
+    let json_path = dir.join("course.json");
+    let course = Course::from_json(
+        r#"{"schema_version":1,"id":"c","title":"Course","scenes":[{"id":"sc","title":"S","slides":[{"id":"s1","title":"One","objects":[{"id":"img1","kind":{"type":"image","src":"a.png","alt":""},"frame":{"x":10,"y":10,"w":100,"h":100}}]}]}]}"#,
+    )
+    .expect("course");
+    std::fs::write(&json_path, format!("{}\n", course.to_json().expect("json")))
+        .expect("write course.json");
+
+    let mut app = EditorApp::new_desktop(course, Some(dir.join("cfg")));
+    app.editor.ui.show_welcome = false;
+    app.editor.ui.has_loaded_course = true;
+    app.project.path = Some(json_path.clone());
+    app.project.folder = None;
+    app.project.record_disk_stamp();
+
+    app.editor.run(
+        "course.accept_finding",
+        serde_json::json!({ "check": "alt-text", "slide": "s1", "object": "img1", "accept": true }),
+    );
+    assert!(app.begin_save(None));
+    let _ = poll_until_done(&mut app);
+    assert!(
+        dir.join(CHECKS_FILE).is_file(),
+        "saving bare course.json must write sibling checks.json"
+    );
+
+    let (reopened, _) = crate::files::open_from(&json_path).expect("open_from bare course.json");
+    assert_eq!(
+        reopened.accepted_checks.len(),
+        1,
+        "files::open_from on bare course.json must read sibling checks.json"
+    );
+
+    // Clearing accepted findings and saving again must remove checks.json.
+    app.editor.run(
+        "course.accept_finding",
+        serde_json::json!({ "check": "alt-text", "slide": "s1", "object": "img1", "accept": false }),
+    );
+    assert!(app.begin_save(None));
+    let _ = poll_until_done(&mut app);
+    assert!(
+        !dir.join(CHECKS_FILE).exists(),
+        "clearing accepted findings must remove sibling checks.json on bare course.json save"
+    );
+}

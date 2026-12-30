@@ -31,6 +31,8 @@ pub mod alt_text;
 pub mod anim_panel;
 pub mod anim_preview;
 pub mod audio_ai;
+#[cfg(test)]
+mod audit_fix_tests;
 mod autosave_drafts;
 pub mod canvas;
 pub mod clipboard;
@@ -6033,10 +6035,44 @@ impl Editor {
         if let Some(res) = self.run("course.audit", serde_json::json!({})) {
             let (findings, manual_checks) = parse_audit_result(&res);
             self.ui.audit_findings = findings;
+            self.ui.audit_accepted = parse_audit_findings(&res, "accepted");
             self.ui.audit_manual_checks = manual_checks;
         }
+        self.ui.audit_fixes.clear();
+        self.ui.audit_safe_fix_count = 0;
+        self.ui.audit_fixes_revision = None;
         self.ui.audit_dirty = false;
         self.ui.audit_dirty_since = None;
+    }
+
+    /// Recompute cached per-finding accessibility fix suggestions and the safe
+    /// fix count for the current course revision.
+    pub(crate) fn refresh_audit_fixes_cache(&mut self) {
+        #[cfg(test)]
+        crate::guard_counters::note_audit_fix_compute();
+        let known_contrast = if crate::contrast_fix::has_pairs(self) {
+            coursecraft_course::audit_contrast_places(&self.session.course)
+        } else {
+            std::collections::BTreeSet::new()
+        };
+        let fixes: Vec<Option<coursecraft_course::AuditFix>> = self
+            .ui
+            .audit_findings
+            .iter()
+            .map(|finding| {
+                coursecraft_course::suggest_audit_fix_with_contrast(
+                    &self.session.course,
+                    &finding.check,
+                    finding.slide.as_deref(),
+                    finding.object.as_deref(),
+                    &finding.objects,
+                    &known_contrast,
+                )
+            })
+            .collect();
+        self.ui.audit_safe_fix_count = coursecraft_course::count_safe_audit_fixes(&fixes);
+        self.ui.audit_fixes = fixes;
+        self.ui.audit_fixes_revision = Some(self.session.revision);
     }
 
     /// Run the accessibility audit if it is dirty and either a panel that shows
@@ -7540,9 +7576,8 @@ fn index_trigger_issues(
     map
 }
 
-fn parse_audit_result(val: &Json) -> (Vec<AuditFindingSummary>, Vec<String>) {
-    let findings = val
-        .get("findings")
+fn parse_audit_findings(val: &Json, key: &str) -> Vec<AuditFindingSummary> {
+    val.get(key)
         .and_then(Json::as_array)
         .map(|items| {
             items
@@ -7588,7 +7623,11 @@ fn parse_audit_result(val: &Json) -> (Vec<AuditFindingSummary>, Vec<String>) {
                 })
                 .collect()
         })
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+fn parse_audit_result(val: &Json) -> (Vec<AuditFindingSummary>, Vec<String>) {
+    let findings = parse_audit_findings(val, "findings");
     let manual_checks = val
         .get("manual_checks")
         .and_then(Json::as_array)

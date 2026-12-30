@@ -515,9 +515,20 @@ pub struct CourseUiState {
     /// (e.g. `"/scenes/0/slides/2/triggers/1"` or `"/scenes/0/slides/2/layers/0/triggers/3"`).
     pub trigger_issues_by_path: std::collections::HashMap<String, Vec<ValidationIssueSummary>>,
     pub audit_findings: Vec<AuditFindingSummary>,
+    pub audit_accepted: Vec<AuditFindingSummary>,
     pub audit_manual_checks: Vec<String>,
+    /// Cached per-finding fix suggestions, parallel to `audit_findings`.
+    pub(crate) audit_fixes: Vec<Option<coursecraft_course::AuditFix>>,
+    /// Cached count of unique safe repairs for the "Fix all (n)" button.
+    pub(crate) audit_safe_fix_count: usize,
+    /// Course revision at which `audit_fixes` was computed.
+    pub(crate) audit_fixes_revision: Option<u64>,
     pub(crate) audit_dirty: bool,
     pub(crate) audit_dirty_since: Option<f64>,
+    /// One-shot focus request for the Object › Accessibility › Description field.
+    pub(crate) focus_a11y_description: bool,
+    /// One-shot focus request for the Slide › General › Title field.
+    pub(crate) focus_slide_title: bool,
     pub show_validation_window: bool,
     /// Check course › Course report groups by slide instead of by issue.
     pub course_report_by_slide: bool,
@@ -827,9 +838,15 @@ impl Default for CourseUiState {
             validation_issues: Vec::new(),
             trigger_issues_by_path: std::collections::HashMap::new(),
             audit_findings: Vec::new(),
+            audit_accepted: Vec::new(),
             audit_manual_checks: Vec::new(),
+            audit_fixes: Vec::new(),
+            audit_safe_fix_count: 0,
+            audit_fixes_revision: None,
             audit_dirty: false,
             audit_dirty_since: None,
+            focus_a11y_description: false,
+            focus_slide_title: false,
             show_validation_window: false,
             course_report_by_slide: false,
             show_error_history_window: false,

@@ -1,9 +1,9 @@
 //! Status bar: course title, validation summary, and error notifications.
 
-use crate::Editor;
 use crate::dialog::{Actions, Category, Dialog};
-use coursecraft_course::Course;
+use crate::{AuditFindingSummary, Editor};
 use coursecraft_course::logic_guard::LogicFix;
+use coursecraft_course::{AuditFix, AuditFixRequest, AuditRepair, AuditTarget, Course};
 use coursecraft_render::Icon;
 use egui::{RichText, Ui};
 
@@ -769,6 +769,10 @@ struct AccessibilityPicks {
     finding: Option<(Option<String>, Option<String>)>,
     suggest_alt: bool,
     fix_contrast: bool,
+    fix_all: bool,
+    fix_one: Option<AuditFixRequest>,
+    go_to: Option<AuditTarget>,
+    accept_toggle: Option<(AuditFindingSummary, bool)>,
 }
 
 /// The findings slide by slide, the slides with errors first, and in each the errors
@@ -816,6 +820,32 @@ fn finding_place(editor: &Editor, slide: Option<&str>) -> String {
     }
 }
 
+fn audit_fix_button_label(fix: &AuditFix) -> &'static str {
+    match fix {
+        AuditFix::Safe(AuditRepair::FocusOrder { .. })
+        | AuditFix::OneAtATime(AuditRepair::FocusOrder { .. }) => tl!("Fix tab order"),
+        AuditFix::Safe(AuditRepair::PhoneOrder { .. })
+        | AuditFix::OneAtATime(AuditRepair::PhoneOrder { .. }) => tl!("Clear phone place"),
+        AuditFix::Safe(AuditRepair::ClearDecorative { .. })
+        | AuditFix::OneAtATime(AuditRepair::ClearDecorative { .. }) => tl!("No longer decorative"),
+        AuditFix::Safe(AuditRepair::SlideTitle { .. })
+        | AuditFix::OneAtATime(AuditRepair::SlideTitle { .. }) => tl!("Use slide text as title"),
+        AuditFix::Safe(AuditRepair::TextSize { .. })
+        | AuditFix::OneAtATime(AuditRepair::TextSize { .. }) => tl!("Make the text 16 px"),
+        AuditFix::Safe(AuditRepair::TargetSize { .. })
+        | AuditFix::OneAtATime(AuditRepair::TargetSize { .. }) => tl!("Make it larger"),
+        AuditFix::Safe(AuditRepair::TurnOffAutoplay { .. })
+        | AuditFix::OneAtATime(AuditRepair::TurnOffAutoplay { .. }) => tl!("Turn off autoplay"),
+        AuditFix::Safe(AuditRepair::ShowOnPhones { .. })
+        | AuditFix::OneAtATime(AuditRepair::ShowOnPhones { .. }) => tl!("Show on phones"),
+        AuditFix::GoTo(AuditTarget::AltText { .. }) => tl!("Add alt text…"),
+        AuditFix::GoTo(AuditTarget::Captions { .. }) => tl!("Add captions…"),
+        AuditFix::GoTo(AuditTarget::ControlName { .. }) => tl!("Add description"),
+        AuditFix::GoTo(AuditTarget::Contrast { .. }) => tl!("Fix colours…"),
+        AuditFix::GoTo(AuditTarget::SlideTitle { .. }) => tl!("Go to slide"),
+    }
+}
+
 fn accessibility_tab(
     editor: &Editor,
     ui: &mut Ui,
@@ -823,17 +853,37 @@ fn accessibility_tab(
 ) -> AccessibilityPicks {
     let p = coursecraft_render::palette(ui.ctx());
     let mut picked = AccessibilityPicks::default();
+    let safe_count = editor.ui.audit_safe_fix_count;
     let has_contrast_pairs = crate::contrast_fix::has_pairs(editor);
     let has_missing_alt = editor
         .ui
         .audit_findings
         .iter()
-        .any(|finding| finding.check == "alt-text");
-    if has_missing_alt && ui.button(tl!("Suggest alt text…")).clicked() {
-        picked.suggest_alt = true;
-    }
-    if has_contrast_pairs && ui.button(tl!("Fix hard-to-read colours…")).clicked() {
-        picked.fix_contrast = true;
+        .any(|finding| finding.check == "alt-text" && finding.object.is_some());
+    if safe_count > 0 || has_missing_alt || has_contrast_pairs {
+        ui.horizontal_wrapped(|ui| {
+            if safe_count > 0 {
+                let label = crate::i18n::translate_with(
+                    "Fix all ({n})",
+                    &[("n", &crate::i18n::format_integer(safe_count))],
+                );
+                if ui
+                    .button(label)
+                    .on_hover_text(tl!(
+                        "Fixes repeated tab order numbers, invalid phone places, decorative controls that already have a name, and empty slide titles in one step."
+                    ))
+                    .clicked()
+                {
+                    picked.fix_all = true;
+                }
+            }
+            if has_missing_alt && ui.button(tl!("Suggest alt text…")).clicked() {
+                picked.suggest_alt = true;
+            }
+            if has_contrast_pairs && ui.button(tl!("Fix hard-to-read colours…")).clicked() {
+                picked.fix_contrast = true;
+            }
+        });
     }
     if editor.ui.audit_findings.is_empty() {
         ui.label(
@@ -916,7 +966,104 @@ fn accessibility_tab(
                 ))
                 .color(p.text_secondary),
             );
+            let fix = editor.ui.audit_fixes.get(idx).and_then(Option::as_ref);
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(12.0);
+                if let Some(fix) = fix {
+                    let button_label = audit_fix_button_label(fix);
+                    ui.push_id(("audit_fix", idx), |ui| {
+                        if ui.small_button(button_label).clicked() {
+                            match fix {
+                                AuditFix::Safe(_) | AuditFix::OneAtATime(_) => {
+                                    picked.fix_one = Some(AuditFixRequest {
+                                        check: finding.check.clone(),
+                                        slide: finding.slide.clone(),
+                                        object: finding.object.clone(),
+                                    });
+                                }
+                                AuditFix::GoTo(target) => {
+                                    picked.go_to = Some(target.clone());
+                                }
+                            }
+                        }
+                    });
+                }
+                ui.push_id(("audit_accept", idx), |ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                coursecraft_render::small(tl!("This is fine"))
+                                    .color(p.text_secondary),
+                            )
+                            .frame(false),
+                        )
+                        .on_hover_text(tl!(
+                            "Takes this off the list. It comes back if you change what it is about."
+                        ))
+                        .clicked()
+                    {
+                        picked.accept_toggle = Some((finding.clone(), true));
+                    }
+                });
+            });
         }
+    }
+    if !editor.ui.audit_accepted.is_empty() {
+        ui.add_space(coursecraft_render::SPACE_MD);
+        let header = crate::i18n::translate_with(
+            "Accepted ({n})",
+            &[(
+                "n",
+                &crate::i18n::format_integer(editor.ui.audit_accepted.len()),
+            )],
+        );
+        egui::CollapsingHeader::new(RichText::new(header).color(p.text_secondary))
+            .id_salt("audit_accepted")
+            .default_open(false)
+            .show(ui, |ui| {
+                for (idx, finding) in editor.ui.audit_accepted.iter().enumerate() {
+                    let slide = finding
+                        .slide
+                        .as_deref()
+                        .and_then(|id| editor.session.course.slide(id));
+                    let place = finding_place(editor, finding.slide.as_deref());
+                    let object = finding.object.as_deref().map_or_else(String::new, |id| {
+                        let name = slide.map_or_else(
+                            || id.to_owned(),
+                            |slide| crate::triggers::object_name(slide, id),
+                        );
+                        format!(" {name}")
+                    });
+                    let message = crate::i18n::t_msg(&crate::issue_text::message_for_people(
+                        slide,
+                        &finding.message,
+                    ));
+                    let label = crate::i18n::translate_with(
+                        "{severity} [{criterion}]{object} — {message}",
+                        &[
+                            ("severity", &crate::i18n::t_msg(&finding.severity)),
+                            (
+                                "criterion",
+                                &crate::i18n::ltr(&crate::i18n::t_msg(&finding.criterion)),
+                            ),
+                            ("object", &object),
+                            ("message", &message),
+                        ],
+                    );
+                    ui.horizontal_wrapped(|ui| {
+                        let line = crate::i18n::translate_with(
+                            "{place}: {label}",
+                            &[("place", &place), ("label", &label)],
+                        );
+                        ui.label(coursecraft_render::small(line).color(p.text_secondary));
+                        ui.push_id(("audit_undo_accept", idx), |ui| {
+                            if ui.small_button(tl!("Undo")).clicked() {
+                                picked.accept_toggle = Some((finding.clone(), false));
+                            }
+                        });
+                    });
+                }
+            });
     }
     picked
 }
@@ -937,6 +1084,10 @@ fn check_window(editor: &mut Editor, ui: &mut Ui) {
         let mut fix_to_apply: Option<LogicFix> = None;
         let mut suggest_alt = false;
         let mut fix_contrast = false;
+        let mut fix_all = false;
+        let mut fix_one: Option<AuditFixRequest> = None;
+        let mut audit_go_to: Option<AuditTarget> = None;
+        let mut accept_toggle: Option<(AuditFindingSummary, bool)> = None;
         let mut open = editor.ui.show_validation_window;
         let mut close = false;
         if !editor.ui.check_shown {
@@ -1059,10 +1210,17 @@ fn check_window(editor: &mut Editor, ui: &mut Ui) {
                             }
                         }
                         CheckTab::Accessibility => {
+                            if editor.ui.audit_fixes_revision != Some(editor.session.revision) {
+                                editor.refresh_audit_fixes_cache();
+                            }
                             let picked = accessibility_tab(editor, ui, &mut jump_to);
                             audit_to_navigate = picked.finding;
                             suggest_alt = picked.suggest_alt;
                             fix_contrast = picked.fix_contrast;
+                            fix_all = picked.fix_all;
+                            fix_one = picked.fix_one;
+                            audit_go_to = picked.go_to;
+                            accept_toggle = picked.accept_toggle;
                         }
                         CheckTab::ByHand => {
                             ui.label(
@@ -1122,6 +1280,18 @@ fn check_window(editor: &mut Editor, ui: &mut Ui) {
         }
         if fix_contrast {
             crate::contrast_fix::open(editor);
+        }
+        if fix_all {
+            apply_audit_fix_all(editor);
+        }
+        if let Some(req) = fix_one {
+            apply_audit_fix_one(editor, req);
+        }
+        if let Some((finding, accept)) = accept_toggle {
+            toggle_accept_finding(editor, &finding, accept);
+        }
+        if let Some(target) = audit_go_to {
+            go_to_audit_target(editor, target);
         }
         if let Some(fix) = fix_to_apply {
             apply_logic_fix(editor, fix);
@@ -1193,6 +1363,105 @@ fn counted(name: &str, count: usize) -> String {
                 ("count", &crate::i18n::format_integer(count)),
             ],
         )
+    }
+}
+
+fn apply_audit_fix_all(editor: &mut Editor) {
+    let Some(res) = editor.run("course.fix_accessibility", serde_json::json!({})) else {
+        return;
+    };
+    editor.refresh_audit_now();
+    let fixed = res
+        .get("fixed")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|n| usize::try_from(n).ok())
+        .unwrap_or(0);
+    let left = res
+        .get("left")
+        .and_then(serde_json::Value::as_array)
+        .map_or(editor.ui.audit_findings.len(), Vec::len);
+    if fixed > 0 {
+        editor.set_status(crate::i18n::translate_with(
+            "Fixed {n} things. {m} still need you.",
+            &[
+                ("n", &crate::i18n::format_integer(fixed)),
+                ("m", &crate::i18n::format_integer(left)),
+            ],
+        ));
+    }
+}
+
+fn apply_audit_fix_one(editor: &mut Editor, req: AuditFixRequest) {
+    if editor
+        .run(
+            "course.fix_accessibility",
+            serde_json::json!({ "fixes": [req] }),
+        )
+        .is_some()
+    {
+        editor.refresh_audit_now();
+    }
+}
+
+fn toggle_accept_finding(editor: &mut Editor, finding: &AuditFindingSummary, accept: bool) {
+    if editor
+        .run(
+            "course.accept_finding",
+            serde_json::json!({
+                "check": finding.check,
+                "slide": finding.slide,
+                "object": finding.object,
+                "message": finding.message,
+                "accept": accept,
+            }),
+        )
+        .is_some()
+    {
+        editor.refresh_audit_now();
+    }
+}
+
+fn go_to_audit_target(editor: &mut Editor, target: AuditTarget) {
+    match target {
+        AuditTarget::AltText { slide, object } => {
+            if let Some(object) = object {
+                go_to_finding(editor, &slide, Some(&object));
+                editor.open_alt_text_dialog();
+            } else {
+                go_to_finding(editor, &slide, None);
+                editor.ui.show_validation_window = false;
+                crate::panels::open_at(editor, crate::dock::Panel::Question, None);
+            }
+        }
+        AuditTarget::Captions { slide, object } => {
+            go_to_finding(editor, &slide, Some(&object));
+            editor.open_captions_editor(&slide, &object);
+        }
+        AuditTarget::Contrast { slide, object } => {
+            go_to_finding(editor, &slide, object.as_deref());
+            crate::contrast_fix::open(editor);
+        }
+        AuditTarget::ControlName { slide, object } => {
+            go_to_finding(editor, &slide, Some(&object));
+            editor.ui.editing_state = None;
+            editor.ui.show_validation_window = false;
+            crate::panels::open_at(
+                editor,
+                crate::dock::Panel::Properties,
+                Some(crate::panels::Section::ObjectA11y),
+            );
+            editor.ui.focus_a11y_description = true;
+        }
+        AuditTarget::SlideTitle { slide } => {
+            go_to_finding(editor, &slide, None);
+            editor.ui.show_validation_window = false;
+            crate::panels::open_at(
+                editor,
+                crate::dock::Panel::Properties,
+                Some(crate::panels::Section::SlideGeneral),
+            );
+            editor.ui.focus_slide_title = true;
+        }
     }
 }
 

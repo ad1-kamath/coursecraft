@@ -31,7 +31,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
-use coursecraft_course::Course;
+use coursecraft_course::{CHECKS_FILE, Course, MAX_CHECKS_BYTES};
 
 use crate::{
     EntrySizes, FormatError, Limits, Project, entry_limit, is_precompressed, is_safe_relative_path,
@@ -240,11 +240,15 @@ pub fn open_project_folder_with_limits(
     let course_bytes = read_limited(&course_path, COURSE_FILE, false, limits, &mut sizes)?;
     let text =
         std::str::from_utf8(&course_bytes).map_err(|e| FormatError::CourseJson(e.to_string()))?;
-    let course = Course::from_json(text)?;
+    let mut course = Course::from_json(text)?;
     record.files.insert(
         COURSE_FILE.to_owned(),
         file_record(&course_path, &course_bytes),
     );
+    if let Some((checks_bytes, rec)) = read_optional_checks(dir, &root, limits) {
+        course.accepted_checks = coursecraft_course::parse_accepted_checks(&checks_bytes);
+        record.files.insert(CHECKS_FILE.to_owned(), rec);
+    }
 
     let mut files = Vec::new();
     let media_dir = dir.join(MEDIA_DIR);
@@ -383,6 +387,34 @@ fn read_limited(
     }
     sizes.add(bytes.len() as u64, stored, limits)?;
     Ok(bytes)
+}
+
+fn read_optional_checks(dir: &Path, root: &Path, limits: Limits) -> Option<(Vec<u8>, FileRecord)> {
+    let path = dir.join(CHECKS_FILE);
+    let meta = std::fs::symlink_metadata(&path).ok()?;
+    if meta.file_type().is_symlink() {
+        check_link(root, &path, CHECKS_FILE).ok()?;
+    }
+    let file_meta = std::fs::metadata(&path).ok()?;
+    if !file_meta.is_file() {
+        return None;
+    }
+    let cap = entry_limit(false, limits).min(MAX_CHECKS_BYTES as u64);
+    let declared = file_meta.len();
+    if declared > cap {
+        return None;
+    }
+    let mut file = std::fs::File::open(&path).ok()?;
+    let mut bytes = Vec::with_capacity(usize::try_from(declared).unwrap_or(0));
+    (&mut file)
+        .take(cap.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() as u64 > cap {
+        return None;
+    }
+    let rec = file_record(&path, &bytes);
+    Some((bytes, rec))
 }
 
 fn modified_time(path: &Path) -> Option<SystemTime> {
@@ -532,7 +564,8 @@ pub fn save_project_folder_with<B: AsRef<[u8]> + Sync>(
         wanted_rels.push(rel);
     }
 
-    check_fits(&course_json, media, hooks.limits)?;
+    let checks_bytes = coursecraft_course::serialize_accepted_checks(course);
+    check_fits(&course_json, checks_bytes.as_deref(), media, hooks.limits)?;
     std::fs::create_dir_all(dir).map_err(|e| io_error(&dir.display().to_string(), &e))?;
     let mut writer = Writer {
         dir,
@@ -544,8 +577,14 @@ pub fn save_project_folder_with<B: AsRef<[u8]> + Sync>(
     };
     writer.put_all(media)?;
     (hooks.before_course_json)().map_err(|e| io_error(COURSE_FILE, &e))?;
+    if let Some(bytes) = checks_bytes.as_deref() {
+        writer.put(CHECKS_FILE, bytes)?;
+    }
     writer.put(COURSE_FILE, course_json.as_bytes())?;
     (hooks.before_delete)().map_err(|e| io_error(MEDIA_DIR, &e))?;
+    if checks_bytes.is_none() {
+        writer.remove_checks_file();
+    }
     writer.delete_unused(&wanted, &wanted_rels);
     Ok(writer.report)
 }
@@ -554,10 +593,12 @@ pub fn save_project_folder_with<B: AsRef<[u8]> + Sync>(
 /// save never leaves a folder that cannot be opened again.
 fn check_fits<B: AsRef<[u8]>>(
     course_json: &str,
+    checks_json: Option<&[u8]>,
     media: &[(String, B)],
     limits: Limits,
 ) -> Result<(), FormatError> {
-    if media.len().saturating_add(1) > limits.max_entries {
+    let extra = usize::from(checks_json.is_some());
+    if media.len().saturating_add(1).saturating_add(extra) > limits.max_entries {
         return Err(FormatError::TooManyEntries);
     }
     let mut sizes = EntrySizes::default();
@@ -566,6 +607,13 @@ fn check_fits<B: AsRef<[u8]>>(
         return Err(FormatError::EntryTooLarge(COURSE_FILE.to_owned()));
     }
     sizes.add(json_len, false, limits)?;
+    if let Some(checks) = checks_json {
+        let len = checks.len() as u64;
+        if len > entry_limit(false, limits).min(MAX_CHECKS_BYTES as u64) {
+            return Err(FormatError::EntryTooLarge(CHECKS_FILE.to_owned()));
+        }
+        sizes.add(len, false, limits)?;
+    }
     for (path, bytes) in media {
         let stored = is_precompressed(path);
         let len = bytes.as_ref().len() as u64;
@@ -737,6 +785,19 @@ impl Writer<'_, '_> {
         }
         self.checked_dirs.insert(parent.to_owned());
         Ok(())
+    }
+
+    /// Remove `checks.json` when no accepted findings remain. Only removes a
+    /// regular file (never follows a symlink outside the folder).
+    fn remove_checks_file(&mut self) {
+        let path = self.dir.join(CHECKS_FILE);
+        self.record.files.remove(CHECKS_FILE);
+        if let Ok(meta) = std::fs::symlink_metadata(&path)
+            && meta.file_type().is_file()
+            && std::fs::remove_file(&path).is_ok()
+        {
+            self.report.deleted.push(CHECKS_FILE.to_owned());
+        }
     }
 
     /// Delete recorded files under `media/` that the course no longer uses, and

@@ -697,13 +697,16 @@ pub(super) fn show_slide_tab(
                     })
                     .flatten();
                 if let Some(slide) = editor.session.course.slide(&slide_id) {
+                    let mut focus_slide_title = editor.ui.focus_slide_title;
                     actions_to_run.extend(show_slide_options_controls(
                         &mut editor.ui.properties,
                         slide,
                         ui,
                         is_master,
                         title_tr.as_ref(),
+                        &mut focus_slide_title,
                     ));
+                    editor.ui.focus_slide_title = focus_slide_title;
                     if !is_master {
                         show_slide_cursor_row(slide, ui, &mut mouse_requested);
                     }
@@ -933,11 +936,15 @@ fn show_slide_options_controls(
     ui: &mut Ui,
     is_master: bool,
     title_tr: Option<&crate::languages::PropertyTranslation>,
+    focus_slide_title: &mut bool,
 ) -> Vec<(&'static str, Json)> {
     let mut actions_to_run = Vec::new();
 
     inspector_row(ui, "Slide title", |ui| match title_tr {
         Some(crate::languages::PropertyTranslation::NeedsMainLanguage) => {
+            if *focus_slide_title && !ui.is_sizing_pass() {
+                *focus_slide_title = false;
+            }
             crate::languages::show_needs_main_language_notice(ui);
         }
         Some(
@@ -962,6 +969,10 @@ fn show_slide_options_controls(
                 edit,
             );
             props.slide_title_rect = Some(r.rect);
+            if *focus_slide_title && !ui.is_sizing_pass() {
+                r.request_focus();
+                *focus_slide_title = false;
+            }
             if is_committed(&r, ui) && props.slide_title != *value {
                 actions_to_run.push(crate::languages::set_property_translation_action(
                     language,
@@ -982,6 +993,10 @@ fn show_slide_options_controls(
                     .id_salt("prop_slide_title"),
             );
             props.slide_title_rect = Some(r.rect);
+            if *focus_slide_title && !ui.is_sizing_pass() {
+                r.request_focus();
+                *focus_slide_title = false;
+            }
             if is_committed(&r, ui)
                 && !props.slide_title.trim().is_empty()
                 && props.slide_title.trim() != slide.title

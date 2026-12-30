@@ -413,6 +413,7 @@ fn check_extra_content(course: &Course, out: &mut Vec<Issue>) {
         comments,
         languages,
         shown,
+        accepted_checks: _,
     } = course;
     let extra = [
         ("scenes", !scenes.is_empty()),

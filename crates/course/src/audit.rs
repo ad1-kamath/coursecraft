@@ -47,6 +47,7 @@ pub struct AuditFinding {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AuditReport {
     pub findings: Vec<AuditFinding>,
+    pub accepted: Vec<AuditFinding>,
     pub manual_checks: &'static [&'static str],
 }
 
@@ -126,8 +127,26 @@ impl Course {
         let course = at_start(self);
         let mut audit = Audit::new(&course);
         audit.run();
+        if self.accepted_checks.is_empty() {
+            return AuditReport {
+                findings: audit.findings,
+                accepted: Vec::new(),
+                manual_checks: MANUAL_CHECKS,
+            };
+        }
+        let lookup = crate::accepted_checks::accepted_lookup(&self.accepted_checks);
+        let mut findings = Vec::new();
+        let mut accepted = Vec::new();
+        for finding in audit.findings {
+            if crate::accepted_checks::is_finding_in_accepted(self, &finding, &lookup) {
+                accepted.push(finding);
+            } else {
+                findings.push(finding);
+            }
+        }
         AuditReport {
-            findings: audit.findings,
+            findings,
+            accepted,
             manual_checks: MANUAL_CHECKS,
         }
     }
@@ -135,7 +154,7 @@ impl Course {
 
 /// The interactive groups of a slide and its layers that start hidden. Such a group has one
 /// state for all its members, whatever each member's own start state says.
-fn hidden_groups(slide: &Slide) -> BTreeSet<String> {
+pub(crate) fn hidden_groups(slide: &Slide) -> BTreeSet<String> {
     slide
         .groups
         .iter()
@@ -145,7 +164,7 @@ fn hidden_groups(slide: &Slide) -> BTreeSet<String> {
         .collect()
 }
 
-fn in_groups(object: &Object, groups: &BTreeSet<String>) -> bool {
+pub(crate) fn in_groups(object: &Object, groups: &BTreeSet<String>) -> bool {
     object.group.as_ref().is_some_and(|id| groups.contains(id))
 }
 
@@ -1916,11 +1935,11 @@ pub fn button_default_style(fill: &Color, slide_bg: Option<Rgba>) -> TextStyle {
 
 // ------------------------------------------------------------------ helpers
 
-struct ResolvedRun<'a> {
-    text: &'a str,
-    size: f32,
-    color: Rgba,
-    bold: bool,
+pub(crate) struct ResolvedRun<'a> {
+    pub(crate) text: &'a str,
+    pub(crate) size: f32,
+    pub(crate) color: Rgba,
+    pub(crate) bold: bool,
 }
 
 struct ContrastSpec<'a> {
@@ -1949,7 +1968,7 @@ pub(crate) fn resolved_text_colors(style: &TextStyle, theme: &Theme) -> (Rgba, R
     (style_color, link_color)
 }
 
-fn resolved_runs<'a>(object: &'a Object, theme: &Theme) -> Vec<ResolvedRun<'a>> {
+pub(crate) fn resolved_runs<'a>(object: &'a Object, theme: &Theme) -> Vec<ResolvedRun<'a>> {
     let (text, style, runs) = match &object.kind {
         ObjectKind::Text {
             text, style, runs, ..
@@ -2005,10 +2024,10 @@ pub(crate) fn resolve_theme_text(theme: &Theme) -> Rgba {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Frame {
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) w: f32,
+    pub(crate) h: f32,
 }
 
 impl Frame {
@@ -2393,7 +2412,7 @@ pub(crate) fn measure_background(
     composite_above(background, text, below)
 }
 
-fn is_interactive(slide: &Slide, object: &Object) -> bool {
+pub(crate) fn is_interactive(slide: &Slide, object: &Object) -> bool {
     matches!(
         object.kind,
         ObjectKind::Button { .. }
@@ -2413,7 +2432,7 @@ fn is_interactive(slide: &Slide, object: &Object) -> bool {
 /// Whether the player gives `object` a keyboard or screen-reader stop that a
 /// `decorative` mark would remove: anything [`is_interactive`], plus a video
 /// (it has controls) and text that carries a link.
-fn needs_keyboard_access(slide: &Slide, object: &Object) -> bool {
+pub(crate) fn needs_keyboard_access(slide: &Slide, object: &Object) -> bool {
     is_interactive(slide, object)
         || matches!(object.kind, ObjectKind::Video { .. })
         || has_object_key_trigger(slide, &object.id)
@@ -2467,7 +2486,7 @@ fn is_question_target(slide: &Slide, id: &str) -> bool {
             .any(|target| target.as_str() == id)
 }
 
-fn has_pause_or_stop(slide: &Slide, id: &str) -> bool {
+pub(crate) fn has_pause_or_stop(slide: &Slide, id: &str) -> bool {
     all_triggers(slide).any(|trigger| {
         match &trigger.action {
             crate::Action::PauseMedia { object }
@@ -2488,14 +2507,14 @@ fn all_triggers(slide: &Slide) -> impl Iterator<Item = &crate::Trigger> {
         .filter(|trigger| !trigger.disabled)
 }
 
-fn has_description(object: &Object) -> bool {
+pub(crate) fn has_description(object: &Object) -> bool {
     object
         .description
         .as_deref()
         .is_some_and(|d| !d.trim().is_empty())
 }
 
-fn has_label(object: &Object) -> bool {
+pub(crate) fn has_label(object: &Object) -> bool {
     match &object.kind {
         ObjectKind::Button { label, .. }
         | ObjectKind::Checkbox { label, .. }

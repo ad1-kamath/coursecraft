@@ -132,6 +132,7 @@ impl<'a> CourseForSave<'a> {
             comments,
             languages,
             shown,
+            accepted_checks: _,
         } = course;
         Self {
             schema_version: course.required_schema_version(),
@@ -235,6 +236,7 @@ fn course_needs_v2(course: &Course) -> bool {
         comments: _,
         languages,
         shown,
+        accepted_checks: _,
     } = course;
 
     // Top-level v2 fields.

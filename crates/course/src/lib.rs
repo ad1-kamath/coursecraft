@@ -15,7 +15,9 @@
     clippy::unreachable
 )]
 
+mod accepted_checks;
 mod audit;
+mod audit_fix;
 mod builtins;
 pub mod button_states;
 pub mod caption_style;
@@ -184,12 +186,24 @@ pub use trigger_words::{
     condition_sentence, custom_button_sentences, navigation_sentences, trigger_sentence,
 };
 
+pub use accepted_checks::{
+    AcceptedCheck, CHECKS_FILE, CHECKS_SCHEMA_VERSION, MAX_ACCEPTED_CHECKS, MAX_CHECK_ID_BYTES,
+    MAX_CHECK_OBJECTS, MAX_CHECK_REF_BYTES, MAX_CHECKS_BYTES, MAX_FINGERPRINT_BYTES,
+    accepted_check_for, canonical_check_objects, finding_fingerprint, parse_accepted_checks,
+    prune_accepted_checks, serialize_accepted_checks,
+};
 pub use audit::{
     AuditFinding, AuditReport, AuditSeverity, BUTTON_DARK_INK, ContrastCheck, ContrastStatus,
     LARGE_BOLD_PX, LARGE_CONTRAST, LARGE_TEXT_PX, MANUAL_CHECKS, MIN_TARGET_PX, MIN_TEXT_PX,
     NORMAL_CONTRAST, Rgba, button_default_style, button_label_color, check_selection_contrast,
     contrast_passes, contrast_ratio, effective_slide_background, is_large_text, legible_ink,
     parse_color, relative_luminance, word_bank_sentence_ink,
+};
+
+pub use audit_fix::{
+    AuditFix, AuditFixKind, AuditFixOutcome, AuditFixRequest, AuditRepair, AuditSkip, AuditTarget,
+    contrast_places as audit_contrast_places, count_safe_audit_fixes, fix_accessibility,
+    safe_audit_fixes, suggest_audit_fix, suggest_audit_fix_for, suggest_audit_fix_with_contrast,
 };
 
 pub use contrast_fix::{

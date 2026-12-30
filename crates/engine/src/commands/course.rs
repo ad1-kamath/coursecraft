@@ -46,6 +46,88 @@ pub(super) fn course_audit(s: &mut Session, _p: &Json) -> Result<Json> {
     serde_json::to_value(s.course.audit()).map_err(|e| EngineError::Invalid(e.to_string()))
 }
 
+pub(super) fn course_accept_finding(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "course.accept_finding";
+    let check: String = req(C, p, "check")?;
+    let check = check.trim();
+    if check.is_empty() || check.len() > coursecraft_course::MAX_CHECK_ID_BYTES {
+        return Err(bad(C, "check must be a non-empty check id"));
+    }
+    if check.chars().any(char::is_control) {
+        return Err(bad(C, "check contains control characters"));
+    }
+    let slide: Option<String> = opt(C, p, "slide")?;
+    let object: Option<String> = opt(C, p, "object")?;
+    let message: Option<String> = opt(C, p, "message")?;
+    let accept: bool = req(C, p, "accept")?;
+
+    let matches = |f: &coursecraft_course::AuditFinding| {
+        f.check == check
+            && f.slide == slide
+            && f.object == object
+            && message.as_deref().is_none_or(|m| f.message == m)
+    };
+
+    let report = s.course.audit();
+    let mut changed = 0usize;
+    if accept {
+        let to_accept: Vec<coursecraft_course::AcceptedCheck> = report
+            .findings
+            .iter()
+            .filter(|f| matches(f))
+            .map(|f| coursecraft_course::accepted_check_for(&s.course, f))
+            .collect();
+        if to_accept.is_empty() {
+            if report.accepted.iter().any(matches) {
+                s.skip_undo = true;
+                return Ok(json!({
+                    "changed": 0,
+                    "findings": report.findings.len(),
+                    "accepted": report.accepted.len(),
+                }));
+            }
+            return Err(EngineError::NotFound(format!(
+                "no accessibility finding matches check {check:?}"
+            )));
+        }
+        for entry in to_accept {
+            if !s.course.accepted_checks.contains(&entry) {
+                if s.course.accepted_checks.len() >= coursecraft_course::MAX_ACCEPTED_CHECKS {
+                    return Err(bad(C, "too many accepted findings"));
+                }
+                s.course.accepted_checks.push(entry);
+                changed = changed.saturating_add(1);
+            }
+        }
+    } else {
+        let fps: std::collections::HashSet<coursecraft_course::AcceptedCheck> = report
+            .accepted
+            .iter()
+            .filter(|f| matches(f))
+            .map(|f| coursecraft_course::accepted_check_for(&s.course, f))
+            .collect();
+        let before = s.course.accepted_checks.len();
+        if message.is_some() {
+            s.course.accepted_checks.retain(|e| !fps.contains(e));
+        } else {
+            s.course
+                .accepted_checks
+                .retain(|e| !(e.check == check && e.slide == slide && e.object == object));
+        }
+        changed = before.saturating_sub(s.course.accepted_checks.len());
+    }
+
+    if changed == 0 {
+        s.skip_undo = true;
+    }
+    let after = s.course.audit();
+    Ok(json!({
+        "changed": changed,
+        "findings": after.findings.len(),
+        "accepted": after.accepted.len(),
+    }))
+}
+
 pub(super) fn course_update(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "course.update";
     let was_valid = s.is_playable();

@@ -1130,6 +1130,7 @@ pub(crate) struct CourseHeaderSnapshot {
     pub(crate) comments: Vec<Comment>,
     pub(crate) languages: Vec<CourseLanguage>,
     pub(crate) shown: Option<ShownLanguage>,
+    pub(crate) accepted_checks: Vec<coursecraft_course::AcceptedCheck>,
 }
 
 impl CourseHeaderSnapshot {
@@ -1168,6 +1169,7 @@ impl CourseHeaderSnapshot {
             comments,
             languages,
             shown,
+            accepted_checks,
         } = course;
         Self {
             schema_version: *schema_version,
@@ -1195,6 +1197,7 @@ impl CourseHeaderSnapshot {
             comments: comments.clone(),
             languages: languages.clone(),
             shown: shown.clone(),
+            accepted_checks: accepted_checks.clone(),
         }
     }
 
@@ -1226,6 +1229,7 @@ impl CourseHeaderSnapshot {
             comments: s_comments,
             languages: s_languages,
             shown: s_shown,
+            accepted_checks: s_accepted_checks,
         } = self;
         let Course {
             schema_version,
@@ -1259,6 +1263,7 @@ impl CourseHeaderSnapshot {
             comments,
             languages,
             shown,
+            accepted_checks,
         } = course;
         *schema_version = s_schema_version;
         *id = s_id;
@@ -1285,6 +1290,7 @@ impl CourseHeaderSnapshot {
         *comments = s_comments;
         *languages = s_languages;
         *shown = s_shown;
+        *accepted_checks = s_accepted_checks;
     }
 }
 
@@ -1316,6 +1322,7 @@ pub(crate) struct CourseHeaderPatch {
     pub(crate) comments: Option<Vec<Comment>>,
     pub(crate) languages: Option<Vec<CourseLanguage>>,
     pub(crate) shown: Option<Option<ShownLanguage>>,
+    pub(crate) accepted_checks: Option<Vec<coursecraft_course::AcceptedCheck>>,
 }
 
 impl CourseHeaderPatch {
@@ -1349,6 +1356,7 @@ impl CourseHeaderPatch {
             comments: b_comments,
             languages: b_languages,
             shown: b_shown,
+            accepted_checks: b_accepted_checks,
         } = before;
         let Course {
             schema_version: a_schema_version,
@@ -1382,6 +1390,7 @@ impl CourseHeaderPatch {
             comments: a_comments,
             languages: a_languages,
             shown: a_shown,
+            accepted_checks: a_accepted_checks,
         } = after;
 
         let mut changed = false;
@@ -1411,6 +1420,7 @@ impl CourseHeaderPatch {
             comments: diff_field(b_comments, a_comments, &mut changed),
             languages: diff_field(b_languages, a_languages, &mut changed),
             shown: diff_field(b_shown, a_shown, &mut changed),
+            accepted_checks: diff_field(b_accepted_checks, a_accepted_checks, &mut changed),
         };
         changed.then_some(patch)
     }
@@ -1443,6 +1453,7 @@ impl CourseHeaderPatch {
             comments: p_comments,
             languages: p_languages,
             shown: p_shown,
+            accepted_checks: p_accepted_checks,
         } = self;
         let Course {
             schema_version,
@@ -1476,6 +1487,7 @@ impl CourseHeaderPatch {
             comments,
             languages,
             shown,
+            accepted_checks,
         } = course;
         swap_if_some(p_schema_version, schema_version);
         swap_if_some(p_id, id);
@@ -1502,6 +1514,7 @@ impl CourseHeaderPatch {
         swap_if_some(p_comments, comments);
         swap_if_some(p_languages, languages);
         swap_if_some(p_shown, shown);
+        swap_if_some(p_accepted_checks, accepted_checks);
     }
 
     /// Rough heap + stack footprint in bytes for memory-budget diagnostics.
@@ -2354,6 +2367,7 @@ impl CourseDelta {
             comments: b_comments,
             languages: b_languages,
             shown: b_shown,
+            accepted_checks: b_accepted_checks,
         } = before;
 
         let header_snap = CourseHeaderSnapshot {
@@ -2382,6 +2396,7 @@ impl CourseDelta {
             comments: b_comments,
             languages: b_languages,
             shown: b_shown,
+            accepted_checks: b_accepted_checks,
         };
         let header_patch = CourseHeaderPatch::diff(header_snap, after);
 
@@ -4890,6 +4905,7 @@ mod tests {
             comments: None,
             languages: None,
             shown: None,
+            accepted_checks: None,
         }));
         let valid_slide_delta = SlideDelta::Fields(Box::new(SlideFieldPatch {
             hide_from_menu: None,
@@ -5068,6 +5084,7 @@ mod tests {
                     comments: None,
                     languages: None,
                     shown: None,
+                    accepted_checks: None,
                 }),
                 slides: vec![
                     (

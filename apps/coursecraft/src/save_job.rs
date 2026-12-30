@@ -84,6 +84,8 @@ fn run_save_job(mut job: SaveJob) -> SaveOutcome {
                 .to_json()
                 .map_err(|e| format!("Save failed: {e}"))
                 .and_then(|json| {
+                    coursecraft_format::write_sibling_checks(&job.path, &job.course)
+                        .map_err(|e| format!("Failed to write file: {e}"))?;
                     files::write_atomic(&job.path, format!("{json}\n").as_bytes())
                         .map_err(|e| format!("Failed to write file: {e}"))
                 })

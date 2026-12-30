@@ -72,6 +72,7 @@ fn minimal_course(title: &str) -> Course {
         menu: None,
         languages: Vec::new(),
         shown: None,
+        accepted_checks: Vec::new(),
     }
 }
 
@@ -1424,4 +1425,154 @@ fn a_states_own_alt_text_is_translated() {
     let (course, _) = crate::xliff::apply_xliff(&course, &parsed);
     let lamp = &course.scenes[0].slides[0].objects[0];
     assert_eq!(lamp.description_in("lit"), Some("Lampe allumée"));
+}
+
+#[test]
+fn checks_json_round_trips_keeps_course_json_identical_and_ignores_hostile() {
+    use coursecraft_course::{AcceptedCheck, CHECKS_FILE, MAX_CHECKS_BYTES};
+
+    let media: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut plain = Course::from_json(HELLO_COURSE_JSON).expect("hello");
+    let slide_id = plain.scenes[0].slides[0].id.clone();
+
+    // No checks.json when there are no accepted checks.
+    let bytes_plain = save_project(&plain, &media).expect("save plain");
+    let mut zip_plain = zip::ZipArchive::new(std::io::Cursor::new(&bytes_plain)).expect("zip");
+    assert!(zip_plain.index_for_name(CHECKS_FILE).is_none());
+    let mut plain_course_json = String::new();
+    zip_plain
+        .by_name("course.json")
+        .expect("course.json")
+        .read_to_string(&mut plain_course_json)
+        .expect("read course.json");
+
+    // With one live accepted check and one dead one (missing object).
+    plain.accepted_checks.push(AcceptedCheck {
+        check: "slide-title".to_owned(),
+        slide: Some(slide_id.clone()),
+        object: None,
+        objects: Vec::new(),
+        fingerprint: "0123456789abcdef0123456789abcdef".to_owned(),
+    });
+    plain.accepted_checks.push(AcceptedCheck {
+        check: "alt-text".to_owned(),
+        slide: Some(slide_id),
+        object: Some("gone".to_owned()),
+        objects: Vec::new(),
+        fingerprint: "fedcba9876543210fedcba9876543210".to_owned(),
+    });
+    let bytes_with = save_project(&plain, &media).expect("save with checks");
+    let mut zip_with = zip::ZipArchive::new(std::io::Cursor::new(&bytes_with)).expect("zip with");
+    assert!(zip_with.index_for_name(CHECKS_FILE).is_some());
+    let mut with_course_json = String::new();
+    zip_with
+        .by_name("course.json")
+        .expect("course.json")
+        .read_to_string(&mut with_course_json)
+        .expect("read course.json");
+    assert_eq!(with_course_json, plain_course_json);
+
+    // Dead entry was dropped on save, live entry round-tripped.
+    let reopened = open_project(&bytes_with).expect("reopen");
+    assert_eq!(reopened.course.accepted_checks.len(), 1);
+    assert_eq!(reopened.course.accepted_checks[0].check, "slide-title");
+
+    // Broken, huge, and duplicate checks.json never stop a course from opening.
+    for payload in [
+        b"{not valid json".as_slice(),
+        br#"{"schema_version":999,"accepted":[]}"#.as_slice(),
+        br#"{"schema_version":1,"extra":1,"accepted":[]}"#.as_slice(),
+    ] {
+        let mut buf = std::io::Cursor::new(Vec::new());
+        {
+            let mut w = zip::ZipWriter::new(&mut buf);
+            let opts = zip_options_for("course.json");
+            w.start_file("course.json", opts).expect("course");
+            w.write_all(plain_course_json.as_bytes()).expect("write");
+            w.start_file(CHECKS_FILE, opts).expect("checks");
+            w.write_all(payload).expect("write checks");
+            w.finish().expect("finish");
+        }
+        let proj = open_project(&buf.into_inner()).expect("still opens");
+        assert!(proj.course.accepted_checks.is_empty());
+    }
+
+    // Oversized checks.json is ignored without failing open or verify.
+    let mut huge_buf = std::io::Cursor::new(Vec::new());
+    {
+        let mut w = zip::ZipWriter::new(&mut huge_buf);
+        let opts = zip_options_for("course.json");
+        w.start_file("course.json", opts).expect("course");
+        w.write_all(plain_course_json.as_bytes()).expect("write");
+        w.start_file(CHECKS_FILE, opts).expect("checks");
+        let huge = vec![b' '; MAX_CHECKS_BYTES + 16];
+        w.write_all(&huge).expect("write huge");
+        w.finish().expect("finish");
+    }
+    let huge_bytes = huge_buf.into_inner();
+    verify_project(std::io::Cursor::new(&huge_bytes)).expect("verify still passes");
+    let proj = open_project(&huge_bytes).expect("open still passes");
+    assert!(proj.course.accepted_checks.is_empty());
+
+    // Duplicate checks.json entry in zip central directory is ignored.
+    let mut dup_buf = std::io::Cursor::new(Vec::new());
+    {
+        let mut w = zip::ZipWriter::new(&mut dup_buf);
+        let opts = zip::write::SimpleFileOptions::default();
+        w.start_file("course.json", opts).expect("course");
+        w.write_all(plain_course_json.as_bytes()).expect("write");
+        w.start_file(CHECKS_FILE, opts).expect("checks1");
+        w.write_all(
+            br#"{"schema_version":1,"accepted":[{"check":"slide-title","fingerprint":"abcd"}]}"#,
+        )
+        .expect("w1");
+        w.start_file("xhecks.json", opts).expect("checks2");
+        w.write_all(
+            br#"{"schema_version":1,"accepted":[{"check":"slide-title","fingerprint":"ef01"}]}"#,
+        )
+        .expect("w2");
+        w.finish().expect("finish");
+    }
+    let mut dup = dup_buf.into_inner();
+    for i in 0..dup.len().saturating_sub(CHECKS_FILE.len()) {
+        if &dup[i..i + CHECKS_FILE.len()] == b"xhecks.json" {
+            dup[i..i + CHECKS_FILE.len()].copy_from_slice(CHECKS_FILE.as_bytes());
+        }
+    }
+    verify_project(std::io::Cursor::new(&dup)).expect("verify ignores dup checks.json");
+    let proj = open_project(&dup).expect("open ignores dup checks.json");
+    assert!(proj.course.accepted_checks.is_empty());
+}
+
+#[test]
+fn bloated_checks_json_never_consumes_course_budget_or_blocks_open() {
+    use coursecraft_course::CHECKS_FILE;
+
+    let plain = Course::from_json(HELLO_COURSE_JSON).expect("hello");
+    let plain_json = plain.to_json().expect("json");
+    let course_len = plain_json.len() as u64;
+
+    // Put a 2 KiB checks.json BEFORE course.json and set max_total_bytes so
+    // course.json alone fits cleanly, but course.json + checks.json does not.
+    let mut buf = std::io::Cursor::new(Vec::new());
+    {
+        let mut w = zip::ZipWriter::new(&mut buf);
+        let opts = zip_options_for("course.json");
+        w.start_file(CHECKS_FILE, opts).expect("checks");
+        w.write_all(&vec![b' '; 2048]).expect("write checks");
+        w.start_file("course.json", opts).expect("course");
+        w.write_all(plain_json.as_bytes()).expect("write course");
+        w.finish().expect("finish");
+    }
+    let bytes = buf.into_inner();
+    let limits = Limits {
+        max_total_bytes: course_len + 512,
+        max_entry_bytes: course_len + 512,
+        ..Limits::default()
+    };
+    verify_project_report_with_limits(std::io::Cursor::new(&bytes), limits)
+        .expect("bloated checks.json must not fail verify");
+    let opened = open_project_with_limits(&bytes, limits)
+        .expect("bloated checks.json must not block opening a valid course");
+    assert!(opened.course.accepted_checks.is_empty());
 }
