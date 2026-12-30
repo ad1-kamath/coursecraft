@@ -262,6 +262,8 @@ pub enum UiAction {
     FormatPainter,
     /// Animations › Animation Painter: copy entrance, exit and emphasis onto other objects.
     AnimationPainter,
+    /// Animations › One after another: start the selected timeline items in turn.
+    Stagger,
     NewSlide,
     NewScene,
     /// Course Map › Start Section: make the selected slide its scene's start slide.
@@ -2758,6 +2760,21 @@ const ANIMATIONS: &[Group] = &[
             Icon::PaintBrush,
             Large,
             Ui(UiAction::AnimationPainter),
+        )],
+    },
+    Group {
+        id: "animations.timing",
+        label: "Timing",
+        launcher: None,
+        items: &[helped(
+            item(
+                "animations.stagger",
+                "One after another…",
+                Icon::ListNumbers,
+                Large,
+                Ui(UiAction::Stagger),
+            ),
+            "Start the selected objects one after another, with a gap between them.",
         )],
     },
     Group {

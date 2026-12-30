@@ -44,7 +44,7 @@ Top to bottom:
 | Scene combo; mouse wheel switches scenes | ✅ | `show_scene_combo` in `slides.rs`; shown with two or more scenes; the wheel steps one scene per notch, clamped |
 | Thumbnails numbered `scene.slide Title` | ✅ | |
 | Flow arrows between slides; link icon at the end | ✅ | `slide_flow.rs` (pure, capped) from the course map: jumps and slide links; View › Flow arrows |
-| Right-click: New Slide ▸ layouts, Apply Layout ▸, Duplicate, Delete, Rename, Preview, Set as start slide | ✅ | **Apply layout** ▸ lists each master and its layouts (`show_layout_choices` in `slides.rs`) and applies to every selected slide; **New slide with layout** ▸ (same list, after this slide) and the New Slide ▾ menu add on a layout through `slide.add_with_layout`; New slide after stays a plain `slide.add` |
+| Right-click: New Slide ▸ layouts, Apply Layout ▸, Duplicate, Delete, Rename, Preview, Set as start slide, Question settings… | ✅ | **Apply layout** ▸ lists each master and its layouts (`show_layout_choices` in `slides.rs`) and applies to every selected slide; **New slide with layout** ▸ (same list, after this slide) and the New Slide ▾ menu add on a layout through `slide.add_with_layout`; New slide after stays a plain `slide.add`; **Question settings…** appears when several question slides are selected and opens the Question panel with their shared settings |
 | Masters panel (Master View): masters and, indented under each, its layouts | ✅ | `master_panel_rows` in `slides.rs`; a layout's thumbnail draws its parent underneath; the ⋯ menu has Rename, **Insert layout** (on a master), **Duplicate layout** (on a layout) and Delete (asks first, counting slides on the master and its layouts) |
 | Undock | ✅ | drag its tab out, or right-click it › Float Tab Group; on desktop the panel is then a window of its own (inside the app window on Wayland, which reports no window positions) |
 
@@ -142,7 +142,7 @@ timeline rows (`menu/object_menu.rs`).
 | Edit states… (in States ▸ when there is more than this) | `ui:states` | one object, not in slide masters | ✅ |
 | States ▸ Add states from pictures… | `object.add_state` | one picture | ✅ |
 | Selection group ▸ Create, Add to ▸, Remove from group (in States ▸ for one object) | `object.set_button_set` | a button, or an object with a Selected state; one undo step | ✅ |
-| Timing and animation ▸ Timing…, Align to Playhead, Align to Cue Point ▸, Reset Timing, Show Until End, Show Always, Animations… | the timeline's own entries (`timeline_menu::show_timing_items`), with those that cut and transcribe a clip | objects on the timeline | ✅ |
+| Timing and animation ▸ Timing…, One after another…, Align to Playhead, Align to Cue Point ▸, Reset Timing, Show Until End, Show Always, Animations… | the timeline's own entries (`timeline_menu::show_timing_items`), with those that cut and transcribe a clip | objects on the timeline; One after another… needs two or more items (a group counts as one) | ✅ |
 | Accessibility… | `panels::open_at(Properties, ObjectA11y)` | one object | ✅ |
 | Shape ▸ (Shapes ▸ for several) Change Shape ▸ | `shape.change_kind` | shapes | ✅ |
 | Shape ▸ Set as Default Shape / Reset Default Shape | `course.set_default_shape` | one shape | ✅ |
@@ -173,6 +173,10 @@ animation submenu.
 Rename ✅ · Create Cue Point at Playhead ✅ (empty track menu) · Fit Timeline to Longest
 Object ✅ (empty track menu) · Reset Timeline to Default ✅ (Reset Timing) · Alignment ▸ (to playhead,
 to cue point) ✅ · Show Until End / Show Always ✅ · Timing… ✅ (dialog, `timeline_timing.rs`) ·
+One after another… ✅ (dialog, `timeline_stagger.rs`; two or more selected items, a group counting
+as one, disabled with its reason otherwise: gap in seconds, order, optional Fade entrance for
+items without one, preview of the result in order with start times, one undo step through
+`timing.stagger`) ·
 Split at playhead / Mark start / Mark end / Remove / Restore ✅ (audio/video rows, `timeline_cuts.rs`;
 Split at playhead and Remove are also in the timeline header, each disabled with its reason) ·
 Transcribe… / Re-transcribe… ✅ on audio and video rows (desktop only; disabled with a reason on

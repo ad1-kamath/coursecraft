@@ -72,6 +72,7 @@ mod table;
 mod text;
 mod text_levels;
 mod text_levels_follow;
+mod timing;
 mod transcript;
 mod trigger;
 mod video_cues;
@@ -2375,6 +2376,17 @@ static REGISTRY: &[Command] = &[
         run: object_states::object_copy_animation,
     },
     Command {
+        id: "timing.stagger",
+        label: "One after another",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slide": id, "layer"?: id, "objects": id[], "gap_ms": u32, "start_ms"?: u32, "order"?: "given"|"layout"|"stacking"}"#,
+        mutates: true,
+        scope: UndoScope::SingleSlide,
+        slide_validation: true,
+        run: timing::timing_stagger,
+    },
+    Command {
         id: "object.add_motion_path",
         label: "Add motion path",
         menu: "",
@@ -3187,6 +3199,17 @@ static REGISTRY: &[Command] = &[
         scope: UndoScope::SingleSlide,
         slide_validation: false,
         run: question::question_set,
+    },
+    Command {
+        id: "question.set_many",
+        label: "Set many questions",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slides": [id], "points"?: 0..=1000000, "penalty"?: 0..=1000, "attempts"?: 0..=100, "shuffle"?: bool, "time_limit_s"?: 10..=86400|null}"#,
+        mutates: true,
+        scope: UndoScope::FullCourse,
+        slide_validation: false,
+        run: question::question_set_many,
     },
     Command {
         id: "question.delete",

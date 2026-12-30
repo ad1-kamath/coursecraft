@@ -17,7 +17,7 @@ use crate::grid_panel::committed_drag;
 /// The time a new limit starts with: ten minutes.
 const NEW_TIME_LIMIT_S: u32 = 600;
 /// The limit a question starts with.
-const NEW_QUESTION_LIMIT_S: u32 = 60;
+pub(crate) const NEW_QUESTION_LIMIT_S: u32 = 60;
 
 /// A text field whose draft is kept while it is typed in. Returns the text once, when the
 /// field is left and it changed.
@@ -458,7 +458,7 @@ pub(crate) fn question_options_ui(
     committed: &mut bool,
 ) {
     let saved = slide.question.as_ref();
-    if !editor.ui.question.to_question().is_survey() {
+    if editor.ui.question.to_question().shows_penalty() {
         ui.label(tl!("Points off when wrong"));
         let response = ui
             .add(
@@ -477,21 +477,23 @@ pub(crate) fn question_options_ui(
         }
     }
     let mut limited = editor.ui.question.time_limit_s.is_some();
-    if crate::widgets::checkbox(ui, &mut limited, tl!("Limit the time for this question"))
-        .on_hover_text(tl!(
-            "The clock runs while the question is on screen. When it ends, the answer is submitted as it stands and the question closes."
-        ))
-        .changed()
-    {
-        editor.ui.question.time_limit_s = limited.then_some(NEW_QUESTION_LIMIT_S);
-        *committed = true;
-    }
-    let limit_id = ui.scope_id().with(("question-limit", &slide.id));
-    if let Some(limit) = editor.ui.question.time_limit_s
-        && let Some(total) = limit_fields(ui, limit_id, limit)
-    {
-        editor.ui.question.time_limit_s = Some(total);
-        *committed = true;
+    if editor.ui.question.to_question().shows_time_limit() {
+        if crate::widgets::checkbox(ui, &mut limited, tl!("Limit the time for this question"))
+            .on_hover_text(tl!(
+                "The clock runs while the question is on screen. When it ends, the answer is submitted as it stands and the question closes."
+            ))
+            .changed()
+        {
+            editor.ui.question.time_limit_s = limited.then_some(NEW_QUESTION_LIMIT_S);
+            *committed = true;
+        }
+        let limit_id = ui.scope_id().with(("question-limit", &slide.id));
+        if let Some(limit) = editor.ui.question.time_limit_s
+            && let Some(total) = limit_fields(ui, limit_id, limit)
+        {
+            editor.ui.question.time_limit_s = Some(total);
+            *committed = true;
+        }
     }
     if editor.session.course.bank_slide(&slide.id).is_some() {
         ui.label(tl!("Draw group"));

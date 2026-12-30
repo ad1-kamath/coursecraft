@@ -835,6 +835,7 @@ impl Editor {
             || ui.pending_remove_font.is_some()
             || ui.timeline.pending_delete_cue.is_some()
             || ui.timeline.timing_dialog.is_some()
+            || ui.timeline.stagger_dialog.is_some()
             || ui.timeline.pending_clear_cues.is_some()
             || ui.replace_crop.is_some()
             || ui.states.pending_builtin_rename.is_some()
@@ -1706,6 +1707,7 @@ impl Editor {
                 && !rename_owns_keyboard
                 && self.timeline_visible()
                 && self.ui.timeline.timing_dialog.is_none()
+                && self.ui.timeline.stagger_dialog.is_none()
                 && self.ui.timeline.pending_clear_cues.is_none()
                 && self.ui.timeline.pending_delete_cue.is_none()
                 && (self.ui.timeline.focused || self.timeline_playback.is_playing())

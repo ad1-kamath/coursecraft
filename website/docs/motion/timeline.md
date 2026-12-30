@@ -33,6 +33,19 @@ If you see only the names of the tabs, click the small arrow at their right to o
 
 Each object now appears at its second, all at once. To make it fade or slide in, [add an animation](/docs/motion/animations).
 
+### Several objects at once
+
+If you have many objects, you do not need to move each bar by hand.
+
+1. Select the objects on the slide or in the timeline. Click them in the order you want them to appear. A group counts as one object.
+2. Right-click one of the selected bars and choose **One after another…**. You can also find it on the **Animations** tab.
+3. Type the time between them, such as 0.5 seconds.
+4. Choose the order: **Order I selected them**, **Top to bottom, as you read**, or **Back to front**.
+5. Tick **Give those without one an entrance: Fade** if you also want the objects to fade in when they arrive.
+6. Check the list of start times, then click **Apply**.
+
+Each object keeps its own length, and the slide becomes longer if the last object needs more room. Locked objects stay where they are. You need two or more objects selected.
+
 ## Move a bar, or make something go away
 
 - Drag the middle of a bar to move it. It keeps its length.
@@ -122,6 +135,7 @@ Right-click a bar to find these.
 | Choice | What it does |
 |---|---|
 | **Timing…** | Opens the window with the exact times |
+| **One after another…** | Starts several selected objects in turn, with a gap between them |
 | **Align to Playhead** | Starts the object at the green line |
 | **Align to Cue Point** | Starts the object at a flag |
 | **Reset Timing** | Puts back the times of a new object |

@@ -4,8 +4,9 @@ use crate::languages::{PropertyLanguage, PropertyTranslation};
 use crate::widgets::{icon_button_danger_reason, icon_button_enabled_reason};
 use coursecraft_course::{
     Action, Choice, Condition, DragItem, Event, HotspotRegion, HotspotShape, LanguagePart,
-    MatchPair, NumericAnswer, NumericCondition, ObjectKind, Question, QuestionKind, Scoring, Slide,
-    Trigger,
+    MAX_PASSING_POINTS, MAX_QUESTION_PENALTY, MAX_QUIZ_ATTEMPTS, MAX_QUIZ_TIME_LIMIT_S,
+    MIN_QUIZ_TIME_LIMIT_S, MatchPair, NumericAnswer, NumericCondition, ObjectKind, Question,
+    QuestionKind, Scoring, Slide, Trigger,
 };
 use coursecraft_render::Icon;
 use egui::{DragValue, RichText, ScrollArea, TextEdit, Ui};
@@ -182,6 +183,8 @@ pub struct QuestionState {
     pub(crate) shown_tag: Option<String>,
     /// The translations the text buffers hold, when they hold any.
     pub(crate) shown: Option<Box<ShownLanguage>>,
+    /// Whether the Question panel was showing the shared multi-question view last frame.
+    pub(crate) in_multi_selection: bool,
 }
 
 /// What the text buffers show while the canvas shows another language.
@@ -323,6 +326,7 @@ impl Default for QuestionState {
             cached_slide: None,
             shown_tag: None,
             shown: None,
+            in_multi_selection: false,
         }
     }
 }
@@ -1013,6 +1017,28 @@ fn question_panel(
     ui: &mut Ui,
     actions: &mut Vec<(&'static str, Json)>,
 ) {
+    if !editor.selection.also_slides.is_empty() {
+        let mut rows = selected_question_rows(editor);
+        if rows.len() >= 2 {
+            if !editor.ui.question.in_multi_selection {
+                // Save what was typed in the one-question form to its own slide first.
+                let rev_before = editor.session.revision;
+                flush_pending_edits(editor);
+                crate::question_form::flush_pending_edits(editor);
+                editor.ui.question.in_multi_selection = true;
+                if editor.session.revision != rev_before {
+                    rows = selected_question_rows(editor);
+                }
+            }
+            if rows.len() >= 2 {
+                scroll_question_panel(editor, ui, |_, ui| {
+                    show_multi_question_body(ui, actions, &rows);
+                });
+                return;
+            }
+        }
+    }
+    editor.ui.question.in_multi_selection = false;
     if editor.ui.question.last_synced_slide != editor.selection.slide
         && editor.ui.question.last_synced_revision == editor.session.revision
     {
@@ -1045,6 +1071,16 @@ fn question_panel(
         return;
     }
 
+    scroll_question_panel(editor, ui, |editor, ui| {
+        show_question_editor_body(editor, ui, slide_clone, actions, "bottom_question_panel");
+    });
+}
+
+fn scroll_question_panel(
+    editor: &mut crate::Editor,
+    ui: &mut Ui,
+    body: impl FnOnce(&mut crate::Editor, &mut Ui),
+) {
     // Docked, the scroll bar runs in the panel's outer margin, clear of the fields.
     let margin = if editor.ui.dock.enabled {
         coursecraft_render::PANEL_MARGIN
@@ -1079,15 +1115,7 @@ fn question_panel(
                 .show(ui, |ui| {
                     egui::Frame::NONE
                         .inner_margin(scroll_margin)
-                        .show(ui, |ui| {
-                            show_question_editor_body(
-                                editor,
-                                ui,
-                                slide_clone,
-                                actions,
-                                "bottom_question_panel",
-                            );
-                        });
+                        .show(ui, |ui| body(editor, ui));
                 })
         })
         .inner;
@@ -1095,6 +1123,314 @@ fn question_panel(
     editor.ui.question.scroll_inner_rect = scroll_out.inner_rect;
     editor.ui.question.scroll_overflow_y =
         (scroll_out.content_size.y - scroll_out.inner_rect.height()).max(0.0);
+}
+
+/// True when two or more selected slides have a question (and Master View is off).
+///
+/// Scans slides in a single pass and builds the selected-id set lazily on the first
+/// question slide, so large multi-selections on courses without questions do zero
+/// allocations and never go quadratic.
+pub(crate) fn has_multi_question_selection(editor: &crate::Editor) -> bool {
+    if editor.ui.master_view || editor.selection.also_slides.is_empty() {
+        return false;
+    }
+    let course = &editor.session.course;
+    let mut selected: Option<std::collections::HashSet<&str>> = None;
+    let mut found = 0usize;
+    for slide in course
+        .slides()
+        .chain(course.banks.iter().flat_map(|bank| bank.slides.iter()))
+    {
+        if slide.question.is_none() {
+            continue;
+        }
+        let ids = selected.get_or_insert_with(|| {
+            let mut set = std::collections::HashSet::with_capacity(
+                editor.selection.also_slides.len().saturating_add(1),
+            );
+            if !editor.selection.slide.is_empty() {
+                set.insert(editor.selection.slide.as_str());
+            }
+            for id in &editor.selection.also_slides {
+                if !id.is_empty() {
+                    set.insert(id.as_str());
+                }
+            }
+            set
+        });
+        if ids.contains(slide.id.as_str()) {
+            found += 1;
+            if found >= 2 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// The settings of one question in a multi-slide selection, and whether it has each.
+struct SelectedQuestion {
+    id: String,
+    points: Option<u32>,
+    penalty: Option<u32>,
+    attempts: Option<u32>,
+    shuffle: Option<bool>,
+    time_limit_s: Option<Option<u32>>,
+}
+
+fn selected_question_rows(editor: &crate::Editor) -> Vec<SelectedQuestion> {
+    let course = &editor.session.course;
+    let questions: std::collections::HashMap<&str, &Question> = course
+        .slides()
+        .chain(course.banks.iter().flat_map(|bank| bank.slides.iter()))
+        .filter_map(|slide| slide.question.as_ref().map(|q| (slide.id.as_str(), q)))
+        .collect();
+    if questions.len() < 2 {
+        return Vec::new();
+    }
+    editor
+        .selection
+        .slide_ids()
+        .into_iter()
+        .filter_map(|id| {
+            let q = *questions.get(id.as_str())?;
+            Some(SelectedQuestion {
+                id,
+                points: q.shows_points().then_some(q.points),
+                penalty: q.shows_penalty().then_some(q.penalty),
+                attempts: q.shows_attempts().then_some(q.attempts),
+                shuffle: q.shows_shuffle().then_some(q.shuffle),
+                time_limit_s: q.shows_time_limit().then_some(q.time_limit_s),
+            })
+        })
+        .collect()
+}
+
+fn shared_value<T: PartialEq + Copy>(values: &[T]) -> Option<(T, bool)> {
+    let first = *values.first()?;
+    let mixed = values.iter().any(|value| *value != first);
+    Some((first, mixed))
+}
+
+fn multi_mixed_label(ui: &mut Ui) {
+    let p = coursecraft_render::palette(ui.ctx());
+    ui.label(
+        RichText::new(crate::tl!("Mixed"))
+            .size(coursecraft_render::SIZE_SMALL)
+            .color(p.text_tertiary),
+    );
+}
+
+fn multi_applies_note(ui: &mut Ui, count: usize, total: usize) {
+    if count == 0 || count >= total {
+        return;
+    }
+    let n = crate::i18n::ltr(&count.to_string());
+    let m = crate::i18n::ltr(&total.to_string());
+    let p = coursecraft_render::palette(ui.ctx());
+    ui.label(
+        RichText::new(crate::i18n::translate_with(
+            "Applies to {n} of {m}",
+            &[("n", &n), ("m", &m)],
+        ))
+        .size(coursecraft_render::SIZE_SMALL)
+        .color(p.text_tertiary),
+    );
+}
+
+fn show_multi_question_body(
+    ui: &mut Ui,
+    actions: &mut Vec<(&'static str, Json)>,
+    rows: &[SelectedQuestion],
+) {
+    ui.set_max_width(ui.available_width());
+    let total = rows.len();
+    let slide_ids: Vec<String> = rows.iter().map(|row| row.id.clone()).collect();
+    let count = crate::i18n::ltr(&total.to_string());
+    ui.label(
+        RichText::new(crate::i18n::translate_with(
+            "{n} questions selected",
+            &[("n", &count)],
+        ))
+        .strong()
+        .size(coursecraft_render::SIZE_BODY),
+    );
+    ui.add_space(coursecraft_render::SPACE_MD);
+
+    let id = ui.make_persistent_id("question_many_selected");
+
+    let points_values: Vec<u32> = rows.iter().filter_map(|row| row.points).collect();
+    let points_total = points_values.len();
+    if let Some((points, mixed)) = shared_value(&points_values) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(crate::tl!("Points"));
+            let (_, value) = crate::grid_panel::committed_drag_mixed(
+                ui,
+                id.with("points"),
+                points,
+                mixed,
+                |d| d.speed(1.0).range(0..=MAX_PASSING_POINTS).suffix(" pts"),
+            );
+            if mixed {
+                multi_mixed_label(ui);
+            }
+            if let Some(value) = value {
+                actions.push((
+                    "question.set_many",
+                    serde_json::json!({ "slides": slide_ids.clone(), "points": value }),
+                ));
+            }
+        });
+        multi_applies_note(ui, points_total, total);
+    }
+
+    let penalty_values: Vec<u32> = rows.iter().filter_map(|row| row.penalty).collect();
+    let penalty_total = penalty_values.len();
+    if let Some((penalty, mixed)) = shared_value(&penalty_values) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(crate::tl!("Points off when wrong"));
+            let (_, value) = crate::grid_panel::committed_drag_mixed(
+                ui,
+                id.with("penalty"),
+                penalty,
+                mixed,
+                |d| d.speed(1.0).range(0..=MAX_QUESTION_PENALTY),
+            );
+            if mixed {
+                multi_mixed_label(ui);
+            }
+            if let Some(value) = value {
+                actions.push((
+                    "question.set_many",
+                    serde_json::json!({ "slides": slide_ids.clone(), "penalty": value }),
+                ));
+            }
+        });
+        multi_applies_note(ui, penalty_total, total);
+    }
+
+    let attempts_values: Vec<u32> = rows.iter().filter_map(|row| row.attempts).collect();
+    let attempts_total = attempts_values.len();
+    if let Some((attempts, mixed)) = shared_value(&attempts_values) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(crate::tl!("Attempts (0 = unlimited)"));
+            let (_, value) = crate::grid_panel::committed_drag_mixed(
+                ui,
+                id.with("attempts"),
+                attempts,
+                mixed,
+                |d| d.speed(1.0).range(0..=MAX_QUIZ_ATTEMPTS),
+            );
+            if mixed {
+                multi_mixed_label(ui);
+            }
+            if let Some(value) = value {
+                actions.push((
+                    "question.set_many",
+                    serde_json::json!({ "slides": slide_ids.clone(), "attempts": value }),
+                ));
+            }
+        });
+        multi_applies_note(ui, attempts_total, total);
+    }
+
+    let shuffle_values: Vec<bool> = rows.iter().filter_map(|row| row.shuffle).collect();
+    let shuffle_total = shuffle_values.len();
+    if let Some((shuffle, mixed)) = shared_value(&shuffle_values) {
+        ui.horizontal_wrapped(|ui| {
+            let mut checked = !mixed && shuffle;
+            let response = crate::widgets::checkbox_indeterminate(
+                ui,
+                &mut checked,
+                crate::tl!("Shuffle"),
+                mixed,
+            );
+            if mixed {
+                multi_mixed_label(ui);
+            }
+            if response.changed() {
+                actions.push((
+                    "question.set_many",
+                    serde_json::json!({ "slides": slide_ids.clone(), "shuffle": checked }),
+                ));
+            }
+        });
+        multi_applies_note(ui, shuffle_total, total);
+    }
+
+    let time_values: Vec<Option<u32>> = rows.iter().filter_map(|row| row.time_limit_s).collect();
+    let time_total = time_values.len();
+    if time_total > 0 {
+        let all_limited = time_values.iter().all(Option::is_some);
+        let any_limited = time_values.iter().any(Option::is_some);
+        let presence_mixed = any_limited && !all_limited;
+        let limit_values: Vec<u32> = time_values.iter().filter_map(|value| *value).collect();
+        let (first_limit, limits_differ) =
+            shared_value(&limit_values).unwrap_or((crate::quiz_ui::NEW_QUESTION_LIMIT_S, false));
+        let value_mixed = all_limited && limits_differ;
+        ui.horizontal_wrapped(|ui| {
+            let mut limited = all_limited;
+            let response = crate::widgets::checkbox_indeterminate(
+                ui,
+                &mut limited,
+                crate::tl!("Limit the time"),
+                presence_mixed,
+            );
+            if presence_mixed {
+                multi_mixed_label(ui);
+            }
+            if response.changed() {
+                let limit = limited.then_some(crate::quiz_ui::NEW_QUESTION_LIMIT_S);
+                actions.push((
+                    "question.set_many",
+                    serde_json::json!({ "slides": slide_ids.clone(), "time_limit_s": limit }),
+                ));
+            }
+        });
+        if all_limited {
+            let id = id.with("time_limit");
+            ui.horizontal_wrapped(|ui| {
+                let (_, minutes) = crate::grid_panel::committed_drag_mixed(
+                    ui,
+                    id.with("minutes"),
+                    first_limit / 60,
+                    value_mixed,
+                    |d| {
+                        d.speed(0.1)
+                            .range(0..=MAX_QUIZ_TIME_LIMIT_S / 60)
+                            .suffix(crate::tl!(" min"))
+                    },
+                );
+                let (_, seconds) = crate::grid_panel::committed_drag_mixed(
+                    ui,
+                    id.with("seconds"),
+                    first_limit % 60,
+                    value_mixed,
+                    |d| d.speed(0.2).range(0..=59).suffix(crate::tl!(" s")),
+                );
+                if value_mixed {
+                    multi_mixed_label(ui);
+                }
+                if minutes.is_some() || seconds.is_some() {
+                    let total = minutes
+                        .unwrap_or(first_limit / 60)
+                        .saturating_mul(60)
+                        .saturating_add(seconds.unwrap_or(first_limit % 60))
+                        .clamp(MIN_QUIZ_TIME_LIMIT_S, MAX_QUIZ_TIME_LIMIT_S);
+                    if total != first_limit || value_mixed {
+                        actions.push((
+                            "question.set_many",
+                            serde_json::json!({
+                                "slides": slide_ids.clone(),
+                                "time_limit_s": total,
+                            }),
+                        ));
+                    }
+                }
+            });
+        }
+        multi_applies_note(ui, time_total, total);
+    }
 }
 
 fn show_question_editor_body(
@@ -3925,15 +4261,15 @@ pub(crate) fn points_ui(
     slide: &Slide,
     committed: &mut bool,
 ) {
-    if editor.ui.question.to_question().is_survey() {
-        return;
-    }
-    if editor.ui.question.scoring == Scoring::PerAnswer {
-        let n = editor.ui.question.to_question().max_points();
-        ui.label(crate::i18n::translate_with(
-            "Worth {n} points",
-            &[("n", &crate::i18n::ltr(&n.to_string()))],
-        ));
+    let q = editor.ui.question.to_question();
+    if !q.shows_points() {
+        if !q.is_survey() && !q.practice && q.scoring == Scoring::PerAnswer {
+            let n = q.max_points();
+            ui.label(crate::i18n::translate_with(
+                "Worth {n} points",
+                &[("n", &crate::i18n::ltr(&n.to_string()))],
+            ));
+        }
         return;
     }
     setting_label(ui, crate::tl!("Points"));
@@ -3992,7 +4328,7 @@ pub(crate) fn attempts_ui(
     slide: &Slide,
     committed: &mut bool,
 ) {
-    if editor.ui.question.to_question().is_survey() {
+    if !editor.ui.question.to_question().shows_attempts() {
         return;
     }
     if is_narrow(ui) {
@@ -4016,30 +4352,25 @@ pub(crate) fn attempts_ui(
 }
 
 pub(crate) fn shuffle_ui(editor: &mut crate::Editor, ui: &mut Ui, committed: &mut bool) {
+    if editor.ui.question.to_question().shows_shuffle() {
+        if crate::widgets::checkbox(
+            ui,
+            &mut editor.ui.question.shuffle,
+            crate::tl!("Shuffle choices"),
+        )
+        .changed()
+        {
+            *committed = true;
+        }
+        return;
+    }
     match editor.ui.question.kind {
         QuestionKind::Sequence | QuestionKind::Matching | QuestionKind::WordBank => {
             ui.label(crate::tl!("Shuffled each attempt"));
         }
-        QuestionKind::MultipleChoice | QuestionKind::MultipleResponse | QuestionKind::TrueFalse => {
-            if crate::widgets::checkbox(
-                ui,
-                &mut editor.ui.question.shuffle,
-                crate::tl!("Shuffle choices"),
-            )
-            .changed()
-            {
-                *committed = true;
-            }
-        }
-        // A fill-in question has blanks, not choices to shuffle (`N102`).
-        QuestionKind::FillIn
-        | QuestionKind::Numeric
-        | QuestionKind::Hotspot
-        | QuestionKind::DragDrop
-        | QuestionKind::Likert
-        | QuestionKind::ShortAnswer
-        | QuestionKind::Essay
-        | QuestionKind::Freeform => {}
+        // A fill-in question has blanks, not choices to shuffle (`N102`). The kinds
+        // that take shuffle were handled above.
+        _ => {}
     }
 }
 

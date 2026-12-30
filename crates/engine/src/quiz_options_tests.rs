@@ -246,3 +246,287 @@ fn converted_and_outlined_questions_take_the_course_defaults() {
         (4, 1, 3, true)
     );
 }
+
+fn many_session() -> Session {
+    let choice_question = |extra: Json| {
+        let mut question = json!({ "kind": "multiple_choice", "prompt": "P", "points": 10,
+            "choices": [{ "id": "a", "text": "A", "correct": true },
+                { "id": "b", "text": "B" }] });
+        if let Some(extra) = extra.as_object()
+            && let Some(question) = question.as_object_mut()
+        {
+            for (key, value) in extra {
+                question.insert(key.clone(), value.clone());
+            }
+        }
+        question
+    };
+    let slide = |id: &str, question: Json| json!({ "id": id, "title": id, "objects": [], "question": question });
+    let course = json!({
+        "schema_version": 1, "id": "c", "title": "C",
+        "scenes": [{ "id": "sc", "title": "Sc", "slides": [
+            slide("a1", choice_question(json!({}))),
+            slide("a2", choice_question(json!({}))),
+            slide("essay1", json!({ "kind": "essay", "prompt": "E", "choices": [] })),
+            slide("practice1", choice_question(json!({ "practice": true }))),
+            { "id": "plain", "title": "Plain", "objects": [] },
+        ] }],
+        "banks": [{ "id": "bank", "title": "Bank", "slides": [
+            slide("b1", choice_question(json!({}))),
+            slide("b2", choice_question(json!({})))
+        ] }]
+    });
+    let mut session = Session::blank("C");
+    session.course = serde_json::from_value(course).expect("course");
+    session
+}
+
+#[test]
+fn many_questions_change_together_in_one_undo_step_and_report_skips() {
+    let mut s = many_session();
+    let before = s.course.clone();
+    let depth = s.undo_len();
+    let result = ok(
+        &mut s,
+        "question.set_many",
+        json!({
+            "slides": ["a1", "a2", "essay1", "practice1", "plain", "b1"],
+            "points": 5,
+            "penalty": 2,
+            "attempts": 3,
+            "shuffle": true,
+            "time_limit_s": 90,
+        }),
+    );
+    assert_eq!(result["changed"], json!(5));
+    let skipped = result["skipped"].as_array().expect("skipped array");
+    assert_eq!(skipped.len(), 11, "{skipped:?}");
+    assert!(skipped.iter().all(|entry| {
+        entry["slide"].is_string()
+            && entry["setting"].is_string()
+            && entry["reason"]
+                .as_str()
+                .is_some_and(|reason| !reason.is_empty())
+    }));
+    let has_skip = |slide: &str, setting: &str| {
+        skipped
+            .iter()
+            .any(|entry| entry["slide"] == slide && entry["setting"] == setting)
+    };
+    for setting in ["points", "penalty", "attempts", "shuffle"] {
+        assert!(has_skip("essay1", setting), "essay1 {setting}");
+    }
+    for setting in ["points", "penalty"] {
+        assert!(has_skip("practice1", setting), "practice1 {setting}");
+    }
+    for setting in ["points", "penalty", "attempts", "shuffle", "time_limit_s"] {
+        assert!(has_skip("plain", setting), "plain {setting}");
+    }
+    for id in ["a1", "a2", "b1"] {
+        let q = s
+            .course
+            .play_slide(id)
+            .and_then(|slide| slide.question.as_ref())
+            .expect("question");
+        assert_eq!(
+            (q.points, q.penalty, q.attempts, q.shuffle, q.time_limit_s),
+            (5, 2, 3, true, Some(90)),
+            "{id}"
+        );
+    }
+    let essay = s
+        .course
+        .play_slide("essay1")
+        .and_then(|slide| slide.question.as_ref())
+        .expect("essay");
+    assert_eq!(
+        (
+            essay.points,
+            essay.penalty,
+            essay.attempts,
+            essay.shuffle,
+            essay.time_limit_s
+        ),
+        (10, 0, 1, false, Some(90))
+    );
+    let practice = s
+        .course
+        .play_slide("practice1")
+        .and_then(|slide| slide.question.as_ref())
+        .expect("practice");
+    assert_eq!(
+        (
+            practice.points,
+            practice.penalty,
+            practice.attempts,
+            practice.shuffle,
+            practice.time_limit_s
+        ),
+        (10, 0, 3, true, Some(90))
+    );
+    let b2 = s
+        .course
+        .play_slide("b2")
+        .and_then(|slide| slide.question.as_ref())
+        .expect("b2");
+    assert_eq!((b2.points, b2.attempts, b2.time_limit_s), (10, 1, None));
+    assert_eq!(s.undo_len(), depth + 1, "one undo step");
+    s.undo().expect("undo");
+    assert_eq!(s.course, before, "undo restores every slide exactly");
+    s.redo().expect("redo");
+    assert_eq!(
+        s.course
+            .play_slide("b1")
+            .and_then(|slide| slide.question.as_ref())
+            .map(|q| (q.points, q.penalty, q.attempts, q.shuffle, q.time_limit_s)),
+        Some((5, 2, 3, true, Some(90)))
+    );
+}
+
+#[test]
+fn many_questions_refuse_bad_input_without_changing_anything() {
+    let mut s = many_session();
+    for params in [
+        json!({ "slides": ["a1", "nope"], "points": 3 }),
+        json!({ "slides": ["a1"] }),
+        json!({ "slides": [], "points": 3 }),
+        json!({ "slides": "a1", "points": 3 }),
+        json!({ "slides": ["a1"], "points": null }),
+        json!({ "slides": ["a1"], "points": -1 }),
+        json!({ "slides": ["a1"], "points": 1.5 }),
+        json!({ "slides": ["a1"], "points": "5" }),
+        json!({ "slides": ["a1"], "points": 1_000_001 }),
+        json!({ "slides": ["a1"], "penalty": 1001 }),
+        json!({ "slides": ["a1"], "penalty": null }),
+        json!({ "slides": ["a1"], "attempts": 101 }),
+        json!({ "slides": ["a1"], "attempts": null }),
+        json!({ "slides": ["a1"], "shuffle": "yes" }),
+        json!({ "slides": ["a1"], "shuffle": null }),
+        json!({ "slides": ["a1"], "time_limit_s": 9 }),
+        json!({ "slides": ["a1"], "time_limit_s": 86_401 }),
+        json!({ "slides": ["a1"], "time_limit_s": "60" }),
+    ] {
+        refused(&mut s, "question.set_many", params);
+    }
+}
+
+#[test]
+fn many_questions_accept_limits_and_write_nothing_when_unchanged() {
+    let mut s = many_session();
+    let result = ok(
+        &mut s,
+        "question.set_many",
+        json!({
+            "slides": ["a1", "a1"],
+            "points": 1_000_000,
+            "penalty": 1000,
+            "attempts": 100,
+            "shuffle": true,
+            "time_limit_s": 86_400,
+        }),
+    );
+    assert_eq!(result["changed"], json!(1));
+    assert_eq!(result["skipped"], json!([]));
+    let q = s
+        .course
+        .play_slide("a1")
+        .and_then(|slide| slide.question.as_ref())
+        .expect("a1");
+    assert_eq!(
+        (q.points, q.penalty, q.attempts, q.shuffle, q.time_limit_s),
+        (1_000_000, 1000, 100, true, Some(86_400))
+    );
+    assert!(s.course.first_error().is_none());
+    ok(
+        &mut s,
+        "question.set_many",
+        json!({ "slides": ["a1"], "time_limit_s": 10, "attempts": 0 }),
+    );
+    let q = s
+        .course
+        .play_slide("a1")
+        .and_then(|slide| slide.question.as_ref())
+        .expect("a1");
+    assert_eq!((q.attempts, q.time_limit_s), (0, Some(10)));
+    ok(
+        &mut s,
+        "question.set_many",
+        json!({ "slides": ["a1"], "time_limit_s": null }),
+    );
+    assert_eq!(
+        s.course
+            .play_slide("a1")
+            .and_then(|slide| slide.question.as_ref())
+            .and_then(|q| q.time_limit_s),
+        None
+    );
+    let depth = s.undo_len();
+    let result = ok(
+        &mut s,
+        "question.set_many",
+        json!({ "slides": ["a1"], "points": 1_000_000, "shuffle": true }),
+    );
+    assert_eq!(result["changed"], json!(0));
+    assert_eq!(s.undo_len(), depth, "no change makes no undo step");
+    let result = ok(
+        &mut s,
+        "question.set_many",
+        json!({ "slides": ["plain", "essay1"], "points": 4 }),
+    );
+    assert_eq!(result["changed"], json!(0));
+    assert_eq!(result["skipped"].as_array().map(Vec::len), Some(2));
+    assert_eq!(s.undo_len(), depth, "only skipped changes nothing");
+}
+
+#[test]
+fn many_questions_skips_points_on_per_answer_questions_but_keeps_penalty() {
+    let mut s = many_session();
+    {
+        let q = s
+            .course
+            .slide_mut("a2")
+            .and_then(|slide| slide.question.as_mut())
+            .expect("a2");
+        q.set_scoring(coursecraft_course::Scoring::PerAnswer);
+    }
+    let result = ok(
+        &mut s,
+        "question.set_many",
+        json!({ "slides": ["a1", "a2"], "points": 25 }),
+    );
+    assert_eq!(result["changed"], json!(1));
+    let skipped = result["skipped"].as_array().expect("skipped");
+    assert_eq!(skipped.len(), 1, "{skipped:?}");
+    assert_eq!(skipped[0]["slide"], json!("a2"));
+    assert_eq!(skipped[0]["setting"], json!("points"));
+    assert_eq!(
+        s.course
+            .play_slide("a1")
+            .and_then(|slide| slide.question.as_ref())
+            .map(|q| q.points),
+        Some(25)
+    );
+    assert_eq!(
+        s.course
+            .play_slide("a2")
+            .and_then(|slide| slide.question.as_ref())
+            .map(|q| q.points),
+        Some(10),
+        "per-answer question points stay untouched"
+    );
+    let result = ok(
+        &mut s,
+        "question.set_many",
+        json!({ "slides": ["a1", "a2"], "penalty": 3 }),
+    );
+    assert_eq!(result["changed"], json!(2));
+    assert_eq!(result["skipped"], json!([]));
+    assert_eq!(
+        s.course
+            .play_slide("a2")
+            .and_then(|slide| slide.question.as_ref())
+            .map(|q| q.penalty),
+        Some(3),
+        "per-answer questions still take a penalty"
+    );
+}

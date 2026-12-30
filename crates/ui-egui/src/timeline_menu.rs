@@ -145,6 +145,19 @@ pub(crate) fn show_timing_items(
         timing::open_timing_dialog(editor);
         ui.close();
     }
+    let stagger = crate::timeline_stagger::available(editor);
+    let stagger_reason = stagger.err().map_or("", |reason| tl!(reason));
+    if ui
+        .add_enabled(
+            stagger.is_ok(),
+            egui::Button::new(tl!("One after another…")),
+        )
+        .on_disabled_hover_text(stagger_reason)
+        .clicked()
+    {
+        crate::timeline_stagger::open_stagger_dialog(editor);
+        ui.close();
+    }
     if ui
         .add_enabled(selected, egui::Button::new(tl!("Align to Playhead")))
         .on_disabled_hover_text(reason)

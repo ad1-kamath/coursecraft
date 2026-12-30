@@ -258,7 +258,7 @@ fn reading_order(items: &[&Object], right_to_left: bool) -> Vec<usize> {
 }
 
 /// [`reading_order`] of plain frames.
-pub(crate) fn frames_in_reading_order(frames: &[Rect], right_to_left: bool) -> Vec<usize> {
+pub fn frames_in_reading_order(frames: &[Rect], right_to_left: bool) -> Vec<usize> {
     let mut by_top: Vec<(usize, &Rect)> = frames.iter().enumerate().collect();
     by_top.sort_by(|a, b| a.1.y.total_cmp(&b.1.y));
     let mut rows: Vec<Vec<(usize, &Rect)>> = Vec::new();

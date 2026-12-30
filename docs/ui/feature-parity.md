@@ -19,13 +19,13 @@
 | Shapes, pictures and buttons | 38 | 0 | 0 | 0 |
 | Media | 23 | 0 | 1 | 1 |
 | Interactivity | 33 | 0 | 0 | 0 |
-| Animation, transitions, timeline | 36 | 0 | 1 | 0 |
-| Questions and quizzes | 17 | 0 | 0 | 0 |
+| Animation, transitions, timeline | 37 | 0 | 1 | 0 |
+| Questions and quizzes | 18 | 0 | 0 | 0 |
 | Player, preview, publish | 43 | 0 | 0 | 1 |
 | Editor shell and panels | 35 | 1 | 0 | 0 |
 | AI | 11 | 0 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **301** | **4** | **3** | **11** |
+| **Total** | **303** | **4** | **3** | **11** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -262,9 +262,10 @@ Counted from the tables below; recount when a row changes.
 | Transition: apply to all | `slide.set_transition_all`, Transitions › Apply To All | ✅ | — |
 | Timeline: fit to longest, reset, align to playhead/cue | `timeline_timing.rs`, `timeline_menu.rs`: the row menu has Align to Playhead, Align to Cue Point ▸ and Reset Timing; the empty track menu has Fit to Longest (slide or layer duration = end of the longest object or trimmed media, never before the last cue point); each one undo step through `object.update`, `slide.update` or `layer.update` | ✅ | — |
 | Timing dialog | `timeline_timing.rs`: Timing… in the row menu or a double-click on a bar; start, duration and Until end / Always / Custom for the selected objects (mixed values show empty), clamped to the slide, with an option to make the slide longer; one undo step | ✅ | — |
+| One after another | `timing.stagger`, `timeline_stagger.rs`: One after another… in the timeline row menu, the canvas Timing and animation menu and the Animations tab opens a dialog with the gap in seconds (0.5 by default), order (selected, reading with right-to-left support, or back to front), an optional Fade entrance for items without one, and a live list in order with start times; groups count as one item and keep their differences, locked objects are left out and reported, bars keep their lengths and effects and cues move with them, and the slide or layer grows when needed (24 hour cap); one undo step | ✅ | M116 |
 | Camera zoom | — (left out 2026-12-09: Zoom Picture, video in a new window, Grow with motion paths and layers cover it) | ⛔ | later |
 | C key adds a cue point while playing | `shortcuts.rs`: `C` runs `slide.add_cue` at the playhead during playback even when the Timeline is not focused (provided no text field or modal has focus), and while paused when the Timeline is focused | ✅ | M102 |
-| Timeline row context menu complete | `timeline_menu.rs`: Timing…, Align to Playhead, Align to Cue Point ▸, Reset Timing, Show Until End, Show Always, then the shared stacking, Cut, Copy, Paste, Duplicate, Delete entries; the empty track area has Fit to Longest, Add Cue Point at Playhead and Remove All Cue Points (asks first) | ✅ | — |
+| Timeline row context menu complete | `timeline_menu.rs`: Timing…, One after another…, Align to Playhead, Align to Cue Point ▸, Reset Timing, Show Until End, Show Always, then the shared stacking, Cut, Copy, Paste, Duplicate, Delete entries; the empty track area has Fit to Longest, Add Cue Point at Playhead and Remove All Cue Points (asks first) | ✅ | — |
 
 ## Questions and quizzes
 
@@ -283,6 +284,7 @@ All question types with answer rows have built-in, theme-derived states for hove
 | Certificate slide | `certificate.insert` | ✅ (CourseCraft extra) | — |
 | Feedback by choice | Choose a layer per answer in Form View (`Choice.feedback_layer`). New layers use the same dialog cards. Supports playback and `.story` import. | ✅ | M41 |
 | Practice question (not scored) | `question.set` with `practice`: question form checkbox; left out of score and results; imported from `.story` | ✅ | — |
+| Change many questions at once | `question.set_many` sets points, points off, attempts, shuffle and time limit on many question slides in scenes and banks as one undo step, skipping slides without a question and settings a question does not have with a reason; with several question slides selected the Question panel shows their shared settings (Mixed where they differ, Applies to n of m where only some have it) and the slide list menu has **Question settings…** | ✅ | — |
 | Place question text and choices freely | `question.set_prompt_frame`, `question.set_choice_frame`, `question.set_rows_frame`, `question.set_choice_object`, `question.reset_layout`: on the canvas the question text of every kind and each answer row, or the answer block of the kinds without choices, are picked, dragged and resized (one undo step per drag); the Question panel has Reset layout and a "Use text box…" picker per answer that makes a text or button object draw the answer's text; played, read and hit at the placed positions. Unfilled title and body placeholders supply question frames and styles. Reset slide restores those frames | ✅ | M77, M100 |
 | Scoring by choice | `Choice.points` with `scoring: per_answer` (multiple choice, multiple response, true/false): the runtime awards the picked choices' points (negative ones allowed, never below 0, never above `max_points()`), the results slide, `Course.ScorePoints` and LMS scores and interactions use them; the Question panel, the form's Points column and Design › Score ▾ set it, and choosing By choice prices the correct choices (`Question::set_scoring`) so the question is not worth 0; validation warns when it still is. Not for fill-in, numeric, word bank or the other kinds (they grade as a whole; partial credit covers sequence, matching, hotspot, drag and drop, word bank and multiple response) | ✅ | M41 |
 | Insert Question dialog with filters and preview | `insert_slide_dialog.rs` (unified Insert Slide / Question dialog with category filters, In use toggle, search, sort, live preview pane, and multi-select batch insertion) | ✅ | M90 |

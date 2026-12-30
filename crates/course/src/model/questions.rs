@@ -696,6 +696,38 @@ impl Question {
         )
     }
 
+    /// Whether this question has a whole-question points value to set: survey,
+    /// practice and per-answer questions have none.
+    #[must_use]
+    pub fn shows_points(&self) -> bool {
+        !self.is_survey() && !self.practice && self.scoring != Scoring::PerAnswer
+    }
+
+    /// Whether this question has points off when wrong to set: survey and practice
+    /// questions have none.
+    #[must_use]
+    pub fn shows_penalty(&self) -> bool {
+        !self.is_survey() && !self.practice
+    }
+
+    /// Whether this question has attempts to set: survey questions have none.
+    #[must_use]
+    pub fn shows_attempts(&self) -> bool {
+        !self.is_survey()
+    }
+
+    /// Whether this question has a shuffle setting to set.
+    #[must_use]
+    pub fn shows_shuffle(&self) -> bool {
+        self.takes_shuffle()
+    }
+
+    /// Whether this question has a time limit to set. Every kind does.
+    #[must_use]
+    pub fn shows_time_limit(&self) -> bool {
+        true
+    }
+
     /// Whether the learner answers with a count of things.
     #[must_use]
     pub fn asks_how_many(&self) -> bool {

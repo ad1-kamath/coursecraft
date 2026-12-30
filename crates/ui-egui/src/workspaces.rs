@@ -153,11 +153,12 @@ impl Default for QuestionTab {
 
 fn slide_has_question(editor: &Editor) -> bool {
     !editor.ui.master_view
-        && editor
+        && (editor
             .session
             .course
             .slide(&editor.selection.slide)
             .is_some_and(|slide| slide.question.is_some())
+            || crate::question::has_multi_question_selection(editor))
 }
 
 /// The author (or the work in hand) opened or closed the Question tab.

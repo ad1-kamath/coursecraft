@@ -555,6 +555,7 @@ object.add_emphasis  -                        -          {"slide": id, "object":
 object.set_emphasis  -                        -          {"slide": id, "object": id, "index": usize, "emphasis": Emphasis}
 object.remove_emphasis -                        -          {"slide": id, "object": id, "index": usize}
 object.copy_animation -                        -          {"slide": id, "from": id, "from_slide"?: id, "objects": id[]}
+timing.stagger       -                        -          {"slide": id, "layer"?: id, "objects": id[], "gap_ms": u32, "start_ms"?: u32, "order"?: "given"|"layout"|"stacking"}  (starts the objects one after another, a group as one item, keeping lengths and moving what belongs to them; locked objects are left out; returns {starts: [{object, start_ms}], left_out: [{object, reason}], duration_ms?})
 interaction.insert   -                        -          {"slide": id, "kind": "tabs"|"accordion"|"flip_cards"|"hotspot_reveal"|"process_steps"|"timeline"|"reveal_grid"|"scenario_choice"}
 object.add_motion_path -                        -          {"slide": id, "object": id, "points"?: Point[], "preset"?: MotionPreset, "size"?: f32, "duration_ms"?: u32, "easing"?: Easing, "relative"?: bool, "controls"?: (Point[2]|null)[], "orient"?: bool, "reverse"?: bool, "auto_reverse"?: bool, "start_ms"?: u32, "clock"?: "object"|"slide", "restart"?: "stay"|"start_over"|"continue", "repeat"?: u32, "speed_px_s"?: f32}
 object.update_motion_path -                        -          {"slide": id, "object": id, "path": id, "points"?: Point[], "preset"?: MotionPreset, "size"?: f32, "duration_ms"?: u32, "easing"?: Easing, "relative"?: bool, "controls"?: (Point[2]|null)[], "orient"?: bool, "reverse"?: bool, "auto_reverse"?: bool, "start_ms"?: u32|null, "clock"?: "object"|"slide", "restart"?: "stay"|"start_over"|"continue", "repeat"?: u32, "speed_px_s"?: f32|null}
@@ -632,6 +633,7 @@ question.add_feedback_layers -                        -          {"slide": id}
 question.set_feedback_mode -                        -          {"slide": id, "mode": "by_question"|"by_choice"|"none"}
 question.add_try_again_layer -                        -          {"slide": id}
 question.set         -                        -          {"slide": id, "question": Question}
+question.set_many    -                        -          {"slides": [id], "points"?: 0..=1000000, "penalty"?: 0..=1000, "attempts"?: 0..=100, "shuffle"?: bool, "time_limit_s"?: 10..=86400|null}  (sets the same settings on every listed question, in scenes and banks, as one undo step; returns {changed, skipped: [{slide, setting, reason}]})
 question.delete      Edit/Delete question     -          {"slide": id}
 question.set_kind    -                        -          {"slide": id, "kind": QuestionKind}
 question.add_accepted -                        -          {"slide": id, "text"?: string}

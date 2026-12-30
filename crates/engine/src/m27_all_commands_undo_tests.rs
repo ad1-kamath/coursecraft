@@ -2205,6 +2205,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
             json!({ "slide": "slide1", "from": "obj_shape", "objects": ["obj_shape2", "obj_shape3"] }),
         ),
         (
+            "timing.stagger",
+            json!({ "slide": "slide1", "objects": ["obj_shape", "obj_shape2"], "gap_ms": 500 }),
+        ),
+        (
             "object.add_motion_path",
             json!({ "slide": "slide1", "object": "obj_shape2", "duration_ms": 1200 }),
         ),
@@ -2563,6 +2567,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         (
             "question.set_options",
             json!({ "slide": "slide_q_seq", "drop_downs": true }),
+        ),
+        (
+            "question.set_many",
+            json!({ "slides": ["slide_q_mc", "slide_q_fib"], "points": 7, "penalty": 2, "attempts": 3, "shuffle": true, "time_limit_s": 60 }),
         ),
         (
             "question.add_pair",

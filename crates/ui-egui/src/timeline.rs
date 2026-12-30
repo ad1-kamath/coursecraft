@@ -359,6 +359,8 @@ pub struct TimelineState {
     pub play_origin_ms: u32,
     /// The open Timing dialog.
     pub timing_dialog: Option<crate::timeline_timing::TimingDialog>,
+    /// The open One after another dialog.
+    pub stagger_dialog: Option<crate::timeline_stagger::StaggerDialog>,
     /// Confirmation before removing every cue point of the owner.
     pub pending_clear_cues: Option<crate::timeline_menu::PendingClearCues>,
     /// How far the track is zoomed in; 1.0 fits the whole duration. With the fixed scale it
@@ -487,6 +489,7 @@ impl Default for TimelineState {
             empty_track_rect: None,
             play_origin_ms: 0,
             timing_dialog: None,
+            stagger_dialog: None,
             pending_clear_cues: None,
             zoom: 1.0,
             scale_changed: false,
@@ -958,7 +961,7 @@ fn render_timeline_header(
                 .course
                 .slide(&editor.selection.slide)
                 .is_some_and(|slide| slide.draw.is_some());
-            if !slide_is_draw {
+            if !slide_is_draw || crate::question::has_multi_question_selection(editor) {
                 tabs.push(BottomTab::Question);
             }
         } else {
@@ -5336,7 +5339,10 @@ pub fn bottom_tab_unavailable(editor: &Editor, tab: BottomTab) -> Option<&'stati
         .course
         .slide(&editor.selection.slide)
         .is_some_and(|slide| slide.draw.is_some());
-    (tab == BottomTab::Question && slide_is_draw).then(|| tl!("A draw slide has no question."))
+    (tab == BottomTab::Question
+        && slide_is_draw
+        && !crate::question::has_multi_question_selection(editor))
+    .then(|| tl!("A draw slide has no question."))
 }
 
 pub(crate) fn show_timeline_content(
