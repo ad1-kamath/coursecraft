@@ -2059,6 +2059,10 @@ fn quick_access(
         if btn_resp.clicked()
             && let Some(params) = params
         {
+            if id == "edit.undo" {
+                // What is typed and not yet left is stored first, so Undo takes back that.
+                editor.flush_pending_edits();
+            }
             editor.run(id, params);
         }
     }

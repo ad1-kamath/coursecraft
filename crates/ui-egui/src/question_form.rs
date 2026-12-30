@@ -1892,7 +1892,7 @@ fn media_list(
         if feedback {
             ui.vertical(|ui| {
                 ui.set_width(COMPACT_MEDIA_W);
-                ui.horizontal(|ui| {
+                let removed_out = ui.horizontal(|ui| {
                     let label_max_w = (COMPACT_MEDIA_W
                         - coursecraft_render::CONTROL_COMPACT
                         - ui.spacing().item_spacing.x)
@@ -1917,6 +1917,7 @@ fn media_list(
                                 .on_hover_text(&item.src);
                         },
                     );
+                    let mut removed = false;
                     let remove = crate::widgets::icon_button_danger_reason(
                         ui,
                         Icon::Trash,
@@ -1930,12 +1931,15 @@ fn media_list(
                         .feedback_media_remove_rects
                         .push(remove.rect);
                     if remove.clicked() {
+                        removed = true;
                         later.push((
                             "object.delete",
                             json!({ "slide": slide.id, "object": item.id }),
                         ));
                     }
+                    removed
                 });
+                let removed = removed_out.inner;
                 if item.alt.is_some() {
                     let translation = editor.ui.question_form.translation("alt", &item.id);
                     let locked =
@@ -1976,18 +1980,20 @@ fn media_list(
                         .question_form
                         .feedback_media_alt_rects
                         .push(r.rect);
-                    if translation.is_some() {
-                        if question::singleline_done(ui, &r) {
-                            PropertyLanguage::flush_field(translation, &text, later);
+                    if !removed {
+                        if translation.is_some() {
+                            if question::singleline_done(ui, &r) {
+                                PropertyLanguage::flush_field(translation, &text, later);
+                            }
+                        } else if question::singleline_done(ui, &r)
+                            && item.alt.as_deref() != Some(text.as_str())
+                            && let Some(kind) = kind_with_alt(slide, &item.id, &text)
+                        {
+                            later.push((
+                                "object.update",
+                                json!({ "slide": slide.id, "object": item.id, "kind": kind }),
+                            ));
                         }
-                    } else if question::singleline_done(ui, &r)
-                        && item.alt.as_deref() != Some(text.as_str())
-                        && let Some(kind) = kind_with_alt(slide, &item.id, &text)
-                    {
-                        later.push((
-                            "object.update",
-                            json!({ "slide": slide.id, "object": item.id, "kind": kind }),
-                        ));
                     }
                 }
             });

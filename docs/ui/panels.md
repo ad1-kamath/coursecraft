@@ -325,8 +325,10 @@ These controls exist today; they keep working in their new home.
   questions share: Points, Points off when wrong, Attempts (0 = unlimited), Shuffle and Limit the
   time. Differing values show **Mixed**, and a setting only some questions have says **Applies to
   {n} of {m}**. Only the control the author touches changes, through `question.set_many` as one
-  undo step; opening the panel writes nothing, and pending typing in the one-question form is saved
-  to its slide first. The slide list's context menu offers **Question settings…** when several
+  undo step (turning a mixed **Limit the time** box on gives the 60 s default only to questions
+  without a limit, keeping existing limits); opening the panel writes nothing, pending typing in
+  the one-question form is saved to its slide first, and a value typed in a multi-question field
+  commits to the questions selected when typing began if the selection changes (Escape cancels). The slide list's context menu offers **Question settings…** when several
   question slides are selected. Question-bank list rows can only be selected one at a time.
 
 ## Customization (later)

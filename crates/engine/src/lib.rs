@@ -1349,6 +1349,8 @@ mod font_weight_tests;
 #[cfg(test)]
 mod h1_state_frame_tests;
 #[cfg(test)]
+mod hunt_m116_b_tests;
+#[cfg(test)]
 mod huntm109_b_tests;
 #[cfg(test)]
 mod icon_tests;

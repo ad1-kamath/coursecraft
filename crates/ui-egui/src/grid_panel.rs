@@ -213,6 +213,16 @@ pub(crate) fn committed_number(
     (done && value.is_finite() && (value - current).abs() > f32::EPSILON).then_some(value)
 }
 
+/// Result of one frame of a number field edited in place.
+pub(crate) enum DragEdit<N> {
+    /// Still dragged or focused; the caller holds `(value, dirty)` until the next frame.
+    Editing { value: N, dirty: bool },
+    /// The edit ended (drag stop, blur or Enter) with a value to commit.
+    Committed(N),
+    /// The edit ended with nothing to commit (unchanged or cancelled with Escape).
+    Done,
+}
+
 /// A [`DragValue`] of any number type whose value comes from the document every
 /// frame. While the author drags or types, the value lives in a temp buffer, so
 /// egui keeps the typed text. It comes back once, when the drag ends, the field
@@ -227,37 +237,53 @@ pub(crate) fn committed_drag<N>(
 where
     N: egui::emath::Numeric + Send + Sync,
 {
-    committed_drag_with(ui, id, current, false, configure)
-}
-
-/// [`committed_drag`] for several objects whose values differ: an edit that leaves
-/// the field at the value it started with still applies to them all.
-pub(crate) fn committed_drag_mixed<N>(
-    ui: &mut Ui,
-    id: egui::Id,
-    current: N,
-    mixed: bool,
-    configure: impl for<'a> FnOnce(DragValue<'a>) -> DragValue<'a>,
-) -> (Response, Option<N>)
-where
-    N: egui::emath::Numeric + Send + Sync,
-{
-    committed_drag_with(ui, id, current, mixed, configure)
-}
-
-fn committed_drag_with<N>(
-    ui: &mut Ui,
-    id: egui::Id,
-    current: N,
-    mixed: bool,
-    configure: impl for<'a> FnOnce(DragValue<'a>) -> DragValue<'a>,
-) -> (Response, Option<N>)
-where
-    N: egui::emath::Numeric + Send + Sync,
-{
     let dirty_id = id.with("dirty");
-    let mut value = ui.data(|d| d.get_temp::<N>(id)).unwrap_or(current);
-    let mut dirty = ui.data(|d| d.get_temp::<bool>(dirty_id)).unwrap_or(false);
+    let in_progress = ui.data(|d| d.get_temp::<N>(id)).map(|value| {
+        (
+            value,
+            ui.data(|d| d.get_temp::<bool>(dirty_id)).unwrap_or(false),
+        )
+    });
+    let (resp, edit) = drag_edit_mixed(ui, current, false, in_progress, configure);
+    match edit {
+        DragEdit::Editing { value, dirty } => {
+            ui.data_mut(|d| {
+                d.insert_temp(id, value);
+                d.insert_temp(dirty_id, dirty);
+            });
+            (resp, None)
+        }
+        DragEdit::Committed(value) => {
+            ui.data_mut(|d| {
+                d.remove::<N>(id);
+                d.remove::<bool>(dirty_id);
+            });
+            (resp, Some(value))
+        }
+        DragEdit::Done => {
+            ui.data_mut(|d| {
+                d.remove::<N>(id);
+                d.remove::<bool>(dirty_id);
+            });
+            (resp, None)
+        }
+    }
+}
+
+/// Run a [`DragValue`] whose in-progress `(value, dirty)` buffer is owned by the caller
+/// rather than egui temp data, so the caller can flush or discard it when selection changes.
+/// When `mixed` is true, an edit that leaves the field at `current` still commits.
+pub(crate) fn drag_edit_mixed<N>(
+    ui: &mut Ui,
+    current: N,
+    mixed: bool,
+    in_progress: Option<(N, bool)>,
+    configure: impl for<'a> FnOnce(DragValue<'a>) -> DragValue<'a>,
+) -> (Response, DragEdit<N>)
+where
+    N: egui::emath::Numeric,
+{
+    let (mut value, mut dirty) = in_progress.unwrap_or((current, false));
     let focus_before = ui.memory(|m| m.focused());
     let resp: Response = ui.add(configure(DragValue::new(&mut value)));
     let focus_after = ui.memory(|m| m.focused());
@@ -292,16 +318,8 @@ where
     let enter = owns_keys && enter_key;
     let done = resp.drag_stopped() || resp.lost_focus() || enter;
     if editing && !done {
-        ui.data_mut(|d| {
-            d.insert_temp(id, value);
-            d.insert_temp(dirty_id, dirty);
-        });
-        return (resp, None);
+        return (resp, DragEdit::Editing { value, dirty });
     }
-    ui.data_mut(|d| {
-        d.remove::<N>(id);
-        d.remove::<bool>(dirty_id);
-    });
     let commit = done
         && !escape_key
         && if mixed {
@@ -309,7 +327,14 @@ where
         } else {
             value != current
         };
-    (resp, commit.then_some(value))
+    (
+        resp,
+        if commit {
+            DragEdit::Committed(value)
+        } else {
+            DragEdit::Done
+        },
+    )
 }
 
 /// For a [`DragValue`] bound to a value that lives across frames: true once,
