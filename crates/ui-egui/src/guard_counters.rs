@@ -29,6 +29,7 @@ thread_local! {
     static STATE_THUMBNAIL_REDRAWS: Cell<u64> = const { Cell::new(0) };
     static VALIDATION_RUNS: Cell<u64> = const { Cell::new(0) };
     static AUDIT_RUNS: Cell<u64> = const { Cell::new(0) };
+    static AUDIT_FIX_COMPUTES: Cell<u64> = const { Cell::new(0) };
     static SLIDE_CLONES: Cell<u64> = const { Cell::new(0) };
     static TIMELINE_LIST_REBUILDS: Cell<u64> = const { Cell::new(0) };
     static CANVAS_COMPOSES: Cell<u64> = const { Cell::new(0) };
@@ -65,6 +66,7 @@ pub(crate) fn reset() {
     STATE_THUMBNAIL_REDRAWS.set(0);
     VALIDATION_RUNS.set(0);
     AUDIT_RUNS.set(0);
+    AUDIT_FIX_COMPUTES.set(0);
     SLIDE_CLONES.set(0);
     TIMELINE_LIST_REBUILDS.set(0);
     CANVAS_COMPOSES.set(0);
@@ -111,6 +113,10 @@ pub(crate) fn note_validation_run() {
 
 pub(crate) fn note_audit_run() {
     bump(&AUDIT_RUNS);
+}
+
+pub(crate) fn note_audit_fix_compute() {
+    bump(&AUDIT_FIX_COMPUTES);
 }
 
 pub(crate) fn note_slide_clone() {
@@ -232,6 +238,10 @@ pub(crate) fn validation_runs() -> u64 {
 
 pub(crate) fn audit_runs() -> u64 {
     AUDIT_RUNS.get()
+}
+
+pub(crate) fn audit_fix_computes() -> u64 {
+    AUDIT_FIX_COMPUTES.get()
 }
 
 pub(crate) fn slide_clones() -> u64 {

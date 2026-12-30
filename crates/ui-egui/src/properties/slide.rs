@@ -942,6 +942,9 @@ fn show_slide_options_controls(
 
     inspector_row(ui, "Slide title", |ui| match title_tr {
         Some(crate::languages::PropertyTranslation::NeedsMainLanguage) => {
+            if *focus_slide_title && !ui.is_sizing_pass() {
+                *focus_slide_title = false;
+            }
             crate::languages::show_needs_main_language_notice(ui);
         }
         Some(
@@ -966,6 +969,10 @@ fn show_slide_options_controls(
                 edit,
             );
             props.slide_title_rect = Some(r.rect);
+            if *focus_slide_title && !ui.is_sizing_pass() {
+                r.request_focus();
+                *focus_slide_title = false;
+            }
             if is_committed(&r, ui) && props.slide_title != *value {
                 actions_to_run.push(crate::languages::set_property_translation_action(
                     language,

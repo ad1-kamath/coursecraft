@@ -1317,7 +1317,6 @@ impl Session {
 #[cfg(test)]
 mod anim_timing_tests;
 #[cfg(test)]
-#[cfg(test)]
 mod audit_fix_tests;
 #[cfg(test)]
 mod bank_master_tests;

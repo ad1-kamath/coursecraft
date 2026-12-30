@@ -10,7 +10,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::audit::{Frame, has_description, has_label};
+use crate::audit::{
+    Frame, has_description, has_label, has_pause_or_stop, hidden_groups, in_groups, is_interactive,
+    needs_keyboard_access,
+};
 use crate::{
     Course, Event, MIN_TARGET_PX, MIN_TEXT_PX, Object, ObjectKind, QuestionKind, Slide,
     normalize_slide_title_from_text, object_text_plain, phone_bad_orders,
@@ -64,8 +67,8 @@ pub enum AuditRepair {
     TargetSize { slide: String, object: String },
     /// Turn off `autoplay` on a video or audio object.
     TurnOffAutoplay { slide: String, object: String },
-    /// Clear `phone.hide` on the listed objects on `slide`.
-    ShowOnPhones { slide: String, objects: Vec<String> },
+    /// Clear `phone.hide` on each `(owner_slide_id, object_id)` target.
+    ShowOnPhones { targets: Vec<(String, String)> },
 }
 
 /// How one accessibility finding can be handled.
@@ -224,17 +227,24 @@ fn suggest_with_contrast(
         }),
         "phone-order" => {
             let bad = phone_bad_orders(slide);
-            (!bad.is_empty()).then(|| {
+            let objects: Vec<String> = match object_id {
+                Some(id) => bad.into_iter().filter(|b| b == id).collect(),
+                None => bad,
+            };
+            (!objects.is_empty()).then(|| {
                 AuditFix::Safe(AuditRepair::PhoneOrder {
                     slide: slide.id.clone(),
-                    objects: bad,
+                    objects,
                 })
             })
         }
         "decorative-interactive" => {
             let obj_id = object_id?;
             let (object, _) = slide.object(obj_id)?;
-            if !object.decorative {
+            if object.is_placeholder()
+                || !object.decorative
+                || !needs_keyboard_access(slide, object)
+            {
                 return None;
             }
             if has_label(object) || has_description(object) {
@@ -266,6 +276,9 @@ fn suggest_with_contrast(
         "text-size" => {
             let obj_id = object_id?;
             let (object, _) = slide.object(obj_id)?;
+            if object.is_placeholder() || object.decorative {
+                return None;
+            }
             has_small_text(object).then(|| {
                 AuditFix::OneAtATime(AuditRepair::TextSize {
                     slide: slide.id.clone(),
@@ -276,7 +289,11 @@ fn suggest_with_contrast(
         "target-size" => {
             let obj_id = object_id?;
             let (object, _) = slide.object(obj_id)?;
-            if object.locked {
+            if object.locked
+                || object.is_placeholder()
+                || object.decorative
+                || !is_interactive(slide, object)
+            {
                 return None;
             }
             let frame = Frame::from_rect(&object.frame)?;
@@ -290,34 +307,22 @@ fn suggest_with_contrast(
         "autoplay-control" => {
             let obj_id = object_id?;
             let (object, _) = slide.object(obj_id)?;
-            is_autoplay_media(object).then(|| {
-                AuditFix::OneAtATime(AuditRepair::TurnOffAutoplay {
-                    slide: slide.id.clone(),
-                    object: object.id.clone(),
-                })
-            })
+            if object.is_placeholder()
+                || object.decorative
+                || !is_autoplay_media(object)
+                || starts_hidden(slide, object)
+                || has_pause_or_stop(slide, &object.id)
+            {
+                return None;
+            }
+            Some(AuditFix::OneAtATime(AuditRepair::TurnOffAutoplay {
+                slide: slide.id.clone(),
+                object: object.id.clone(),
+            }))
         }
-        "phone-hidden-video" | "phone-hidden-way-on" => {
-            let ids = target_object_ids(object_id, objects);
-            let hidden: Vec<String> = ids
-                .into_iter()
-                .filter(|id| {
-                    slide
-                        .object(id)
-                        .is_some_and(|(obj, _)| obj.phone.is_some_and(|phone| phone.hide))
-                })
-                .collect();
-            (!hidden.is_empty()).then(|| {
-                AuditFix::OneAtATime(AuditRepair::ShowOnPhones {
-                    slide: slide.id.clone(),
-                    objects: hidden,
-                })
-            })
-        }
-        "alt-text" => Some(AuditFix::GoTo(AuditTarget::AltText {
-            slide: slide.id.clone(),
-            object: object_id.map(str::to_owned),
-        })),
+        "phone-hidden-video" => suggest_phone_hidden_video(course, slide, object_id, objects),
+        "phone-hidden-way-on" => suggest_phone_hidden_way_on(slide, object_id, objects),
+        "alt-text" => suggest_alt_text(slide, object_id),
         "video-captions" | "audio-captions" => {
             let obj_id = object_id?;
             let (object, _) = slide.object(obj_id)?;
@@ -354,30 +359,140 @@ fn suggest_with_contrast(
     }
 }
 
+fn push_unique_target(targets: &mut Vec<(String, String)>, slide_id: &str, obj_id: &str) {
+    if !targets.iter().any(|(s, o)| s == slide_id && o == obj_id) {
+        targets.push((slide_id.to_owned(), obj_id.to_owned()));
+    }
+}
+
+fn is_hidden_phone_video(object: &Object) -> bool {
+    matches!(object.kind, ObjectKind::Video { .. })
+        && !object.editor_hidden
+        && object.phone.is_some_and(|phone| phone.hide)
+}
+
+fn suggest_phone_hidden_video(
+    course: &Course,
+    slide: &Slide,
+    object_id: Option<&str>,
+    objects: &[String],
+) -> Option<AuditFix> {
+    let mut targets = Vec::new();
+    for id in target_object_ids(object_id, objects) {
+        if let Some((obj, _)) = slide.object(&id)
+            && is_hidden_phone_video(obj)
+        {
+            push_unique_target(&mut targets, &slide.id, &obj.id);
+            continue;
+        }
+        for (master, hidden) in course.master_layers(slide) {
+            if !hidden
+                && let Some((obj, _)) = master.object(&id)
+                && is_hidden_phone_video(obj)
+            {
+                push_unique_target(&mut targets, &master.id, &obj.id);
+                break;
+            }
+        }
+    }
+    (!targets.is_empty()).then_some(AuditFix::OneAtATime(AuditRepair::ShowOnPhones { targets }))
+}
+
+fn suggest_phone_hidden_way_on(
+    slide: &Slide,
+    object_id: Option<&str>,
+    objects: &[String],
+) -> Option<AuditFix> {
+    let mut targets = Vec::new();
+    for id in target_object_ids(object_id, objects) {
+        if let Some((obj, _)) = slide.object(&id) {
+            if obj.phone.is_some_and(|phone| phone.hide) {
+                push_unique_target(&mut targets, &slide.id, &obj.id);
+            }
+        } else if slide.group(&id).is_some() {
+            for member in slide.group_members(&id) {
+                if member.phone.is_some_and(|phone| phone.hide) {
+                    push_unique_target(&mut targets, &slide.id, &member.id);
+                }
+            }
+        }
+    }
+    (!targets.is_empty()).then_some(AuditFix::OneAtATime(AuditRepair::ShowOnPhones { targets }))
+}
+
+fn suggest_alt_text(slide: &Slide, object_id: Option<&str>) -> Option<AuditFix> {
+    match object_id {
+        Some(obj_id) => {
+            let (object, _) = slide.object(obj_id)?;
+            if object.is_placeholder() || object.decorative {
+                return None;
+            }
+            matches!(object.kind, ObjectKind::Image { .. }).then(|| {
+                AuditFix::GoTo(AuditTarget::AltText {
+                    slide: slide.id.clone(),
+                    object: Some(object.id.clone()),
+                })
+            })
+        }
+        None => slide
+            .question
+            .as_ref()
+            .is_some_and(|q| {
+                q.choices.iter().any(|c| {
+                    c.object.is_none()
+                        && c.picture.as_ref().is_some_and(|p| p.alt.trim().is_empty())
+                })
+            })
+            .then(|| {
+                AuditFix::GoTo(AuditTarget::AltText {
+                    slide: slide.id.clone(),
+                    object: None,
+                })
+            }),
+    }
+}
+
+fn safe_repair_key(repair: &AuditRepair) -> Option<(u8, String, Option<String>)> {
+    match repair {
+        AuditRepair::FocusOrder { slide } => Some((0, slide.clone(), None)),
+        AuditRepair::PhoneOrder { slide, .. } => Some((1, slide.clone(), None)),
+        AuditRepair::SlideTitle { slide, .. } => Some((2, slide.clone(), None)),
+        AuditRepair::ClearDecorative { slide, object } => {
+            Some((3, slide.clone(), Some(object.clone())))
+        }
+        _ => None,
+    }
+}
+
+/// Count unique safe repairs in a list of per-finding suggestions, matching
+/// [`safe_audit_fixes`] deduplication without re-running [`Course::audit`].
+#[must_use]
+pub fn count_safe_audit_fixes(fixes: &[Option<AuditFix>]) -> usize {
+    let mut seen: BTreeSet<(u8, String, Option<String>)> = BTreeSet::new();
+    for fix in fixes.iter().flatten() {
+        if let AuditFix::Safe(repair) = fix
+            && let Some(key) = safe_repair_key(repair)
+        {
+            seen.insert(key);
+        }
+    }
+    seen.len()
+}
+
 /// Every unique safe repair available on `course`, in audit order.
 /// Multiple `focus-order` findings on the same slide collapse into one repair.
 #[must_use]
 pub fn safe_audit_fixes(course: &Course) -> Vec<(AuditFixRequest, AuditRepair)> {
     let report = course.audit();
     let mut out = Vec::new();
-    let mut seen_focus_slides: BTreeSet<String> = BTreeSet::new();
-    let mut seen_phone_order_slides: BTreeSet<String> = BTreeSet::new();
-    let mut seen_title_slides: BTreeSet<String> = BTreeSet::new();
-    let mut seen_decorative: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut seen: BTreeSet<(u8, String, Option<String>)> = BTreeSet::new();
     for finding in &report.findings {
         let Some(AuditFix::Safe(repair)) = suggest_audit_fix(course, finding) else {
             continue;
         };
-        let keep = match &repair {
-            AuditRepair::FocusOrder { slide } => seen_focus_slides.insert(slide.clone()),
-            AuditRepair::PhoneOrder { slide, .. } => seen_phone_order_slides.insert(slide.clone()),
-            AuditRepair::SlideTitle { slide, .. } => seen_title_slides.insert(slide.clone()),
-            AuditRepair::ClearDecorative { slide, object } => {
-                seen_decorative.insert((slide.clone(), object.clone()))
-            }
-            _ => false,
-        };
-        if keep {
+        if let Some(key) = safe_repair_key(&repair)
+            && seen.insert(key)
+        {
             out.push((
                 AuditFixRequest {
                     check: finding.check.to_owned(),
@@ -478,6 +593,10 @@ fn skip_reason_for(course: &Course, slide: &Slide, req: &AuditFixRequest) -> &'s
                 match slide.object(id) {
                     None => "The object was not found.",
                     Some((obj, _)) if obj.locked => "The object is locked.",
+                    Some((obj, _)) if obj.decorative => "The object is decorative.",
+                    Some((obj, _)) if !is_interactive(slide, obj) => {
+                        "The object is not interactive."
+                    }
                     Some(_) => "The object is already large enough.",
                 }
             } else {
@@ -486,10 +605,10 @@ fn skip_reason_for(course: &Course, slide: &Slide, req: &AuditFixRequest) -> &'s
         }
         "text-size" => {
             if let Some(id) = req.object.as_deref() {
-                if slide.object(id).is_none() {
-                    "The object was not found."
-                } else {
-                    "The text is already at least 16 px."
+                match slide.object(id) {
+                    None => "The object was not found.",
+                    Some((obj, _)) if obj.decorative => "The object is decorative.",
+                    Some(_) => "The text is already at least 16 px.",
                 }
             } else {
                 "No object was named."
@@ -497,17 +616,27 @@ fn skip_reason_for(course: &Course, slide: &Slide, req: &AuditFixRequest) -> &'s
         }
         "autoplay-control" => {
             if let Some(id) = req.object.as_deref() {
-                if slide.object(id).is_none() {
-                    "The object was not found."
-                } else {
-                    "Autoplay is already off."
+                match slide.object(id) {
+                    None => "The object was not found.",
+                    Some((obj, _)) if !is_autoplay_media(obj) => "Autoplay is already off.",
+                    Some((obj, _)) if starts_hidden(slide, obj) => "The object starts hidden.",
+                    Some((obj, _)) if has_pause_or_stop(slide, &obj.id) => {
+                        "A trigger already pauses or stops this clip."
+                    }
+                    Some(_) => "Nothing needed to change.",
                 }
             } else {
                 "No object was named."
             }
         }
         "focus-order" => "No repeated tab stops were found on this slide.",
-        "phone-order" => "No invalid phone places were found on this slide.",
+        "phone-order" => {
+            if req.object.is_some() {
+                "The object does not have an invalid phone place."
+            } else {
+                "No invalid phone places were found on this slide."
+            }
+        }
         "slide-title" => {
             if !slide.title.trim().is_empty() {
                 "The slide already has a title."
@@ -522,18 +651,26 @@ fn skip_reason_for(course: &Course, slide: &Slide, req: &AuditFixRequest) -> &'s
                 match slide.object(id) {
                     None => "The object was not found.",
                     Some((obj, _)) if !obj.decorative => "The object is not decorative.",
+                    Some((obj, _)) if !needs_keyboard_access(slide, obj) => {
+                        "The object is not interactive."
+                    }
                     Some(_) => "The object needs a label or description first.",
                 }
             } else {
                 "No object was named."
             }
         }
-        "phone-hidden-video" | "phone-hidden-way-on" => "No matching hidden objects were found.",
+        "phone-hidden-video" => "No matching hidden videos were found.",
+        "phone-hidden-way-on" => "No matching hidden objects were found.",
         "alt-text" | "video-captions" | "audio-captions" | "control-name" | "contrast" => {
             "This finding needs a person to fix it."
         }
         _ => "This finding has no automatic fix.",
     }
+}
+
+fn starts_hidden(slide: &Slide, object: &Object) -> bool {
+    object.start_state() == "hidden" || in_groups(object, &hidden_groups(slide))
 }
 
 fn target_object_ids(object_id: Option<&str>, objects: &[String]) -> Vec<String> {
@@ -651,16 +788,11 @@ fn apply_repair(course: &mut Course, repair: &AuditRepair) -> bool {
                 _ => false,
             }
         }
-        AuditRepair::ShowOnPhones {
-            slide: slide_id,
-            objects,
-        } => {
-            let Some(slide) = course.slide_mut(slide_id) else {
-                return false;
-            };
+        AuditRepair::ShowOnPhones { targets } => {
             let mut changed = false;
-            for id in objects {
-                if let Some(object) = find_object_mut(slide, id)
+            for (owner_slide_id, obj_id) in targets {
+                if let Some(slide) = course.slide_mut(owner_slide_id)
+                    && let Some(object) = find_object_mut(slide, obj_id)
                     && let Some(mut phone) = object.phone
                     && phone.hide
                 {
@@ -956,6 +1088,24 @@ fn repair_focus_order(slide: &mut Slide) -> bool {
 
 // ------------------------------------------------------------------ slide title
 
+fn object_title_candidate(object: &Object) -> Option<String> {
+    let raw = match &object.kind {
+        ObjectKind::Text { .. } => object_text_plain(&object.kind),
+        ObjectKind::Shape {
+            text: Some(shape_text),
+            ..
+        } => {
+            if shape_text.runs.is_empty() {
+                Some(shape_text.text.clone())
+            } else {
+                Some(shape_text.runs.iter().map(|r| r.text.as_str()).collect())
+            }
+        }
+        _ => None,
+    }?;
+    normalize_slide_title_from_text(&raw)
+}
+
 fn first_slide_text(course: &Course, slide: &Slide) -> Option<String> {
     if let Some(title) = course.slide_title_box_text(slide) {
         return Some(title);
@@ -965,31 +1115,25 @@ fn first_slide_text(course: &Course, slide: &Slide) -> Option<String> {
     {
         return Some(prompt);
     }
+    let hidden = hidden_groups(slide);
+    let mut fallback: Option<String> = None;
     for object in &slide.objects {
         if object.is_placeholder() || object.editor_hidden {
             continue;
         }
-        let raw = match &object.kind {
-            ObjectKind::Text { .. } => object_text_plain(&object.kind),
-            ObjectKind::Shape {
-                text: Some(shape_text),
-                ..
-            } => {
-                if shape_text.runs.is_empty() {
-                    Some(shape_text.text.clone())
-                } else {
-                    Some(shape_text.runs.iter().map(|r| r.text.as_str()).collect())
-                }
-            }
-            _ => None,
+        let Some(title) = object_title_candidate(object) else {
+            continue;
         };
-        if let Some(raw) = raw
-            && let Some(title) = normalize_slide_title_from_text(&raw)
-        {
+        let visible_meaningful =
+            !object.decorative && object.start_state() != "hidden" && !in_groups(object, &hidden);
+        if visible_meaningful {
             return Some(title);
         }
+        if fallback.is_none() {
+            fallback = Some(title);
+        }
     }
-    None
+    fallback
 }
 
 // ------------------------------------------------------------------ text size

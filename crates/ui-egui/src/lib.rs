@@ -6037,8 +6037,41 @@ impl Editor {
             self.ui.audit_findings = findings;
             self.ui.audit_manual_checks = manual_checks;
         }
+        self.ui.audit_fixes.clear();
+        self.ui.audit_safe_fix_count = 0;
+        self.ui.audit_fixes_revision = None;
         self.ui.audit_dirty = false;
         self.ui.audit_dirty_since = None;
+    }
+
+    /// Recompute cached per-finding accessibility fix suggestions and the safe
+    /// fix count for the current course revision.
+    pub(crate) fn refresh_audit_fixes_cache(&mut self) {
+        #[cfg(test)]
+        crate::guard_counters::note_audit_fix_compute();
+        let known_contrast = if crate::contrast_fix::has_pairs(self) {
+            coursecraft_course::audit_contrast_places(&self.session.course)
+        } else {
+            std::collections::BTreeSet::new()
+        };
+        let fixes: Vec<Option<coursecraft_course::AuditFix>> = self
+            .ui
+            .audit_findings
+            .iter()
+            .map(|finding| {
+                coursecraft_course::suggest_audit_fix_with_contrast(
+                    &self.session.course,
+                    &finding.check,
+                    finding.slide.as_deref(),
+                    finding.object.as_deref(),
+                    &finding.objects,
+                    &known_contrast,
+                )
+            })
+            .collect();
+        self.ui.audit_safe_fix_count = coursecraft_course::count_safe_audit_fixes(&fixes);
+        self.ui.audit_fixes = fixes;
+        self.ui.audit_fixes_revision = Some(self.session.revision);
     }
 
     /// Run the accessibility audit if it is dirty and either a panel that shows

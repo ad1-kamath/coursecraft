@@ -852,13 +852,13 @@ fn accessibility_tab(
 ) -> AccessibilityPicks {
     let p = coursecraft_render::palette(ui.ctx());
     let mut picked = AccessibilityPicks::default();
-    let safe_count = coursecraft_course::safe_audit_fixes(&editor.session.course).len();
+    let safe_count = editor.ui.audit_safe_fix_count;
     let has_contrast_pairs = crate::contrast_fix::has_pairs(editor);
     let has_missing_alt = editor
         .ui
         .audit_findings
         .iter()
-        .any(|finding| finding.check == "alt-text");
+        .any(|finding| finding.check == "alt-text" && finding.object.is_some());
     if safe_count > 0 || has_missing_alt || has_contrast_pairs {
         ui.horizontal_wrapped(|ui| {
             if safe_count > 0 {
@@ -869,7 +869,7 @@ fn accessibility_tab(
                 if ui
                     .button(label)
                     .on_hover_text(tl!(
-                        "Fixes tab order ties, bad phone places, named decorative controls, and empty slide titles in one step."
+                        "Fixes repeated tab order numbers, invalid phone places, decorative controls that already have a name, and empty slide titles in one step."
                     ))
                     .clicked()
                 {
@@ -884,11 +884,6 @@ fn accessibility_tab(
             }
         });
     }
-    let known_contrast = if has_contrast_pairs {
-        coursecraft_course::audit_contrast_places(&editor.session.course)
-    } else {
-        std::collections::BTreeSet::new()
-    };
     if editor.ui.audit_findings.is_empty() {
         ui.label(
             coursecraft_render::small(tl!("No automated accessibility findings."))
@@ -970,15 +965,8 @@ fn accessibility_tab(
                 ))
                 .color(p.text_secondary),
             );
-            if let Some(fix) = coursecraft_course::suggest_audit_fix_with_contrast(
-                &editor.session.course,
-                &finding.check,
-                finding.slide.as_deref(),
-                finding.object.as_deref(),
-                &finding.objects,
-                &known_contrast,
-            ) {
-                let button_label = audit_fix_button_label(&fix);
+            if let Some(fix) = editor.ui.audit_fixes.get(idx).and_then(Option::as_ref) {
+                let button_label = audit_fix_button_label(fix);
                 ui.horizontal(|ui| {
                     ui.add_space(12.0);
                     ui.push_id(("audit_fix", idx), |ui| {
@@ -992,7 +980,7 @@ fn accessibility_tab(
                                     });
                                 }
                                 AuditFix::GoTo(target) => {
-                                    picked.go_to = Some(target);
+                                    picked.go_to = Some(target.clone());
                                 }
                             }
                         }
@@ -1145,6 +1133,9 @@ fn check_window(editor: &mut Editor, ui: &mut Ui) {
                             }
                         }
                         CheckTab::Accessibility => {
+                            if editor.ui.audit_fixes_revision != Some(editor.session.revision) {
+                                editor.refresh_audit_fixes_cache();
+                            }
                             let picked = accessibility_tab(editor, ui, &mut jump_to);
                             audit_to_navigate = picked.finding;
                             suggest_alt = picked.suggest_alt;
@@ -1334,8 +1325,14 @@ fn apply_audit_fix_one(editor: &mut Editor, req: AuditFixRequest) {
 fn go_to_audit_target(editor: &mut Editor, target: AuditTarget) {
     match target {
         AuditTarget::AltText { slide, object } => {
-            go_to_finding(editor, &slide, object.as_deref());
-            editor.open_alt_text_dialog();
+            if let Some(object) = object {
+                go_to_finding(editor, &slide, Some(&object));
+                editor.open_alt_text_dialog();
+            } else {
+                go_to_finding(editor, &slide, None);
+                editor.ui.show_validation_window = false;
+                crate::panels::open_at(editor, crate::dock::Panel::Question, None);
+            }
         }
         AuditTarget::Captions { slide, object } => {
             go_to_finding(editor, &slide, Some(&object));
@@ -1347,6 +1344,7 @@ fn go_to_audit_target(editor: &mut Editor, target: AuditTarget) {
         }
         AuditTarget::ControlName { slide, object } => {
             go_to_finding(editor, &slide, Some(&object));
+            editor.ui.editing_state = None;
             editor.ui.show_validation_window = false;
             crate::panels::open_at(
                 editor,

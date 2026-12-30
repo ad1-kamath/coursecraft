@@ -450,3 +450,146 @@ fn bad_and_empty_params_are_handled_cleanly() {
     assert_eq!(out["skipped"].as_array().map(Vec::len), Some(3));
     assert_eq!(s.undo_len(), steps);
 }
+
+#[test]
+fn phone_hidden_video_on_master_is_fixed_and_undoes() {
+    let s = session_from(json!({
+        "schema_version": 1, "id": "c", "title": "C",
+        "player": { "phone_layout": "column", "next_requires": { "kind": "videos_watched" } },
+        "masters": [{
+            "id": "m1", "title": "Master",
+            "objects": [{
+                "id": "mv1",
+                "description": "Master clip",
+                "phone": { "hide": true },
+                "kind": { "type": "video", "src": "v.mp4", "captions": "v.vtt" },
+                "frame": { "x": 10, "y": 80, "w": 320, "h": 180 }
+            }],
+            "triggers": [{
+                "when": { "event": "timeline_starts" },
+                "action": { "action": "pause_media", "object": "mv1" }
+            }]
+        }],
+        "scenes": [{ "id": "sc", "title": "S", "slides": [{
+            "id": "s1", "title": "One", "master": "m1",
+            "objects": [
+                { "id": "intro", "kind": { "type": "text", "text": "Watch" }, "frame": { "x": 10, "y": 10, "w": 200, "h": 40 } }
+            ]
+        }] }]
+    }));
+    assert_fix_removes_only_target_and_undoes_exact_bytes(
+        s,
+        "phone-hidden-video",
+        json!({ "fixes": [{ "check": "phone-hidden-video", "slide": "s1", "object": "mv1" }] }),
+    );
+}
+
+#[test]
+fn phone_hidden_way_on_for_hidden_group_is_fixed_and_undoes() {
+    let s = session_from(json!({
+        "schema_version": 1, "id": "c", "title": "C",
+        "player": { "phone_layout": "column", "show_nav": false, "show_menu": false },
+        "scenes": [{ "id": "sc", "title": "S", "slides": [
+            {
+                "id": "s1", "title": "One",
+                "objects": [
+                    { "id": "intro", "kind": { "type": "text", "text": "Intro" }, "frame": { "x": 10, "y": 10, "w": 200, "h": 40 } },
+                    { "id": "g_bg", "group": "g1", "phone": { "hide": true }, "kind": { "type": "shape", "shape": "rectangle", "fill": "#2F6FEB" }, "frame": { "x": 10, "y": 80, "w": 120, "h": 44 } },
+                    { "id": "g_lbl", "group": "g1", "phone": { "hide": true }, "kind": { "type": "text", "text": "Continue", "style": { "color": "#FFFFFF", "size": 18.0 } }, "frame": { "x": 20, "y": 88, "w": 100, "h": 28 } }
+                ],
+                "groups": [{ "id": "g1", "name": "Continue", "interactive": true }],
+                "triggers": [{
+                    "when": { "event": "click", "object": "g1" },
+                    "action": { "action": "jump_to_slide", "target": { "id": "s2" } }
+                }]
+            },
+            { "id": "s2", "title": "Two" }
+        ] }]
+    }));
+    assert_fix_removes_only_target_and_undoes_exact_bytes(
+        s,
+        "phone-hidden-way-on",
+        json!({ "fixes": [{ "check": "phone-hidden-way-on", "slide": "s1", "object": "g1" }] }),
+    );
+}
+
+#[test]
+fn targeted_fix_skips_objects_without_finding_and_respects_phone_order_object() {
+    let mut s = session_from(json!({
+        "schema_version": 1, "id": "c", "title": "C",
+        "player": { "phone_layout": "column" },
+        "scenes": [{ "id": "sc", "title": "S", "slides": [{
+            "id": "s1", "title": "One",
+            "objects": [
+                { "id": "decor_text", "decorative": true, "kind": { "type": "text", "text": "Ornament", "style": { "size": 10.0 } }, "frame": { "x": 10, "y": 10, "w": 100, "h": 30 } },
+                { "id": "divider", "kind": { "type": "shape", "shape": "rectangle", "fill": "#CCCCCC" }, "frame": { "x": 10, "y": 50, "w": 200, "h": 2 } },
+                { "id": "paused_audio", "kind": { "type": "audio", "src": "a.mp3", "autoplay": true, "captions": "a.vtt" }, "frame": { "x": 10, "y": 70, "w": 100, "h": 40 } },
+                { "id": "pause_btn", "kind": { "type": "button", "label": "Pause" }, "frame": { "x": 120, "y": 70, "w": 100, "h": 40 }, "phone": { "hide": true } },
+                { "id": "hidden_audio", "initial_state": "hidden", "kind": { "type": "audio", "src": "b.mp3", "autoplay": true, "captions": "b.vtt" }, "frame": { "x": 10, "y": 120, "w": 100, "h": 40 } },
+                { "id": "p1", "kind": { "type": "text", "text": "One" }, "frame": { "x": 10, "y": 170, "w": 100, "h": 40 }, "phone": { "order": 1200 } },
+                { "id": "p2", "kind": { "type": "text", "text": "Two" }, "frame": { "x": 120, "y": 170, "w": 100, "h": 40 }, "phone": { "order": 0 } }
+            ],
+            "triggers": [{
+                "when": { "event": "click", "object": "pause_btn" },
+                "action": { "action": "pause_media", "object": "paused_audio" }
+            }]
+        }] }]
+    }));
+    let steps = s.undo_len();
+    let out = run(
+        &mut s,
+        "course.fix_accessibility",
+        json!({ "fixes": [
+            { "check": "decorative-interactive", "slide": "s1", "object": "decor_text" },
+            { "check": "text-size", "slide": "s1", "object": "decor_text" },
+            { "check": "target-size", "slide": "s1", "object": "divider" },
+            { "check": "autoplay-control", "slide": "s1", "object": "paused_audio" },
+            { "check": "autoplay-control", "slide": "s1", "object": "hidden_audio" },
+            { "check": "phone-hidden-video", "slide": "s1", "object": "pause_btn" },
+            { "check": "phone-order", "slide": "s1", "object": "missing_obj" }
+        ] }),
+    );
+    assert_eq!(
+        out["fixed"], 0,
+        "none of these had the requested finding: {out}"
+    );
+    assert_eq!(out["skipped"].as_array().map(Vec::len), Some(7));
+    assert_eq!(s.undo_len(), steps);
+
+    // Targeting one specific object for phone-order only clears that object.
+    let out = run(
+        &mut s,
+        "course.fix_accessibility",
+        json!({ "fixes": [{ "check": "phone-order", "slide": "s1", "object": "p1" }] }),
+    );
+    assert_eq!(out["fixed"], 1);
+    let slide = s.course.slide("s1").expect("s1");
+    assert!(slide.object("p1").expect("p1").0.phone.is_none());
+    assert_eq!(
+        slide
+            .object("p2")
+            .expect("p2")
+            .0
+            .phone
+            .and_then(|p| p.order),
+        Some(0),
+        "p2 should not be modified when only p1 was requested"
+    );
+}
+
+#[test]
+fn slide_title_prefers_visible_non_decorative_text_over_hidden_or_decorative() {
+    let mut s = session_from(json!({
+        "schema_version": 1, "id": "c", "title": "C",
+        "scenes": [{ "id": "sc", "title": "S", "slides": [{
+            "id": "s1", "title": "",
+            "objects": [
+                { "id": "popup", "initial_state": "hidden", "kind": { "type": "text", "text": "Try again!" }, "frame": { "x": 10, "y": 10, "w": 200, "h": 40 } },
+                { "id": "badge", "decorative": true, "kind": { "type": "text", "text": "01" }, "frame": { "x": 10, "y": 60, "w": 60, "h": 40 } },
+                { "id": "heading", "kind": { "type": "text", "text": "Safety rules" }, "frame": { "x": 10, "y": 110, "w": 300, "h": 40 } }
+            ]
+        }] }]
+    }));
+    run(&mut s, "course.fix_accessibility", json!({}));
+    assert_eq!(s.course.slide("s1").expect("s1").title, "Safety rules");
+}

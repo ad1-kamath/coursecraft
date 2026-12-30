@@ -195,8 +195,8 @@ pub use audit::{
 
 pub use audit_fix::{
     AuditFix, AuditFixKind, AuditFixOutcome, AuditFixRequest, AuditRepair, AuditSkip, AuditTarget,
-    contrast_places as audit_contrast_places, fix_accessibility, safe_audit_fixes,
-    suggest_audit_fix, suggest_audit_fix_for, suggest_audit_fix_with_contrast,
+    contrast_places as audit_contrast_places, count_safe_audit_fixes, fix_accessibility,
+    safe_audit_fixes, suggest_audit_fix, suggest_audit_fix_for, suggest_audit_fix_with_contrast,
 };
 
 pub use contrast_fix::{

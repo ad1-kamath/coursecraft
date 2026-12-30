@@ -135,7 +135,7 @@ impl Course {
 
 /// The interactive groups of a slide and its layers that start hidden. Such a group has one
 /// state for all its members, whatever each member's own start state says.
-fn hidden_groups(slide: &Slide) -> BTreeSet<String> {
+pub(crate) fn hidden_groups(slide: &Slide) -> BTreeSet<String> {
     slide
         .groups
         .iter()
@@ -145,7 +145,7 @@ fn hidden_groups(slide: &Slide) -> BTreeSet<String> {
         .collect()
 }
 
-fn in_groups(object: &Object, groups: &BTreeSet<String>) -> bool {
+pub(crate) fn in_groups(object: &Object, groups: &BTreeSet<String>) -> bool {
     object.group.as_ref().is_some_and(|id| groups.contains(id))
 }
 
@@ -2393,7 +2393,7 @@ pub(crate) fn measure_background(
     composite_above(background, text, below)
 }
 
-fn is_interactive(slide: &Slide, object: &Object) -> bool {
+pub(crate) fn is_interactive(slide: &Slide, object: &Object) -> bool {
     matches!(
         object.kind,
         ObjectKind::Button { .. }
@@ -2413,7 +2413,7 @@ fn is_interactive(slide: &Slide, object: &Object) -> bool {
 /// Whether the player gives `object` a keyboard or screen-reader stop that a
 /// `decorative` mark would remove: anything [`is_interactive`], plus a video
 /// (it has controls) and text that carries a link.
-fn needs_keyboard_access(slide: &Slide, object: &Object) -> bool {
+pub(crate) fn needs_keyboard_access(slide: &Slide, object: &Object) -> bool {
     is_interactive(slide, object)
         || matches!(object.kind, ObjectKind::Video { .. })
         || has_object_key_trigger(slide, &object.id)
@@ -2467,7 +2467,7 @@ fn is_question_target(slide: &Slide, id: &str) -> bool {
             .any(|target| target.as_str() == id)
 }
 
-fn has_pause_or_stop(slide: &Slide, id: &str) -> bool {
+pub(crate) fn has_pause_or_stop(slide: &Slide, id: &str) -> bool {
     all_triggers(slide).any(|trigger| {
         match &trigger.action {
             crate::Action::PauseMedia { object }
