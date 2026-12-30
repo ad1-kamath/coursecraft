@@ -108,6 +108,18 @@ pub(crate) fn any_open_this_frame(ctx: &Context) -> bool {
         .is_some_and(|frame| frame == ctx.cumulative_frame_nr())
 }
 
+fn blocking_modal_id() -> Id {
+    Id::unique("coursecraft_blocking_modal_shown_frame")
+}
+
+/// Whether a [`confirm_blocking`] modal was drawn on this frame or the previous frame
+/// (app-level blocking modals such as unsaved-changes prompts draw after `Editor::show`).
+#[must_use]
+pub(crate) fn blocking_modal_open(ctx: &Context) -> bool {
+    ctx.data(|d| d.get_temp::<u64>(blocking_modal_id()))
+        .is_some_and(|frame| frame + 1 >= ctx.cumulative_frame_nr())
+}
+
 /// Record the y below the menu bar and toolbar. Dialogs open below it.
 pub(crate) fn set_top_inset(ctx: &Context, y: f32) {
     ctx.data_mut(|d| d.insert_temp(top_inset_id(), y));
@@ -625,6 +637,9 @@ pub fn confirm_blocking(
             close_clicked = title_bar(ui, text_shape, title_rect, title, true, None);
             clicked
         });
+    let frame = ctx.cumulative_frame_nr();
+    ctx.data_mut(|d| d.insert_temp(blocking_modal_id(), frame));
+    crate::tutorials::record_dialog(ctx, id, modal.response.rect);
     let dismissed = modal.should_close() || close_clicked;
     modal.inner.or(dismissed.then_some(Action::Cancel))
 }

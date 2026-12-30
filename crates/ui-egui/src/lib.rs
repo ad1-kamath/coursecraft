@@ -1734,6 +1734,8 @@ impl Editor {
         let had_chart_data = self.ui.chart_data.take().is_some();
         self.player_window = None;
         self.ui.trigger_form = None;
+        self.ui.tutorials.active = None;
+        self.ui.tutorials.show_picker = false;
         self.ui.timeline.timing_dialog = None;
         self.ui.crop_edit = None;
         self.ui.rulers.drag = None;
@@ -6520,6 +6522,11 @@ impl Editor {
                 }
                 requests.append(&mut preview.requests);
                 trigger_link = preview.pending_trigger_link.take();
+                if tutorials::is_recording(ui.ctx())
+                    && let Some(rect) = preview.window_rect
+                {
+                    tutorials::record_preview(ui.ctx(), rect);
+                }
             }
             tutorials::update_and_show(self, ui.ctx(), &mut requests);
             if let Some(link) = trigger_link {

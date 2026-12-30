@@ -185,10 +185,10 @@ impl TutorialState {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct TargetRects {
     pub tabs: BTreeMap<String, Rect>,
+    pub groups: BTreeMap<String, Rect>,
     pub items: BTreeMap<String, Rect>,
     pub panels: BTreeMap<String, Rect>,
     pub slides: BTreeMap<String, Rect>,
-    pub slide_order: Vec<String>,
     pub top_bar: BTreeMap<String, Rect>,
     pub dialogs: Vec<(Id, Rect)>,
     pub preview_rect: Option<Rect>,
@@ -239,11 +239,8 @@ fn with_rects(ctx: &Context, f: impl FnOnce(&mut TargetRects)) {
         return;
     }
     ctx.data_mut(|d| {
-        let mut rects = d
-            .get_temp::<TargetRects>(target_rects_id())
-            .unwrap_or_default();
-        f(&mut rects);
-        d.insert_temp(target_rects_id(), rects);
+        let rects = d.get_temp_mut_or_default::<TargetRects>(target_rects_id());
+        f(rects);
     });
 }
 
@@ -252,6 +249,15 @@ pub(crate) fn record_tab(ctx: &Context, tab_id: &str, rect: Rect) {
     if let Some(r) = valid_rect(rect) {
         with_rects(ctx, |rects| {
             rects.tabs.insert(tab_id.to_owned(), r);
+        });
+    }
+}
+
+/// Record the screen rect of a shrunk ribbon group button.
+pub(crate) fn record_group(ctx: &Context, group_id: &str, rect: Rect) {
+    if let Some(r) = valid_rect(rect) {
+        with_rects(ctx, |rects| {
+            rects.groups.insert(group_id.to_owned(), r);
         });
     }
 }
@@ -278,9 +284,6 @@ pub(crate) fn record_panel(ctx: &Context, panel: dock::Panel, rect: Rect) {
 pub(crate) fn record_slide(ctx: &Context, slide_id: &str, rect: Rect) {
     if let Some(r) = valid_rect(rect) {
         with_rects(ctx, |rects| {
-            if !rects.slides.contains_key(slide_id) {
-                rects.slide_order.push(slide_id.to_owned());
-            }
             rects.slides.insert(slide_id.to_owned(), r);
         });
     }
@@ -300,6 +303,15 @@ pub(crate) fn record_dialog(ctx: &Context, id: Id, rect: Rect) {
     if let Some(r) = valid_rect(rect) {
         with_rects(ctx, |rects| {
             rects.dialogs.push((id, r));
+        });
+    }
+}
+
+/// Record the screen rect of the open Preview window.
+pub(crate) fn record_preview(ctx: &Context, rect: Rect) {
+    if let Some(r) = valid_rect(rect) {
+        with_rects(ctx, |rects| {
+            rects.preview_rect = Some(r);
         });
     }
 }
@@ -334,6 +346,30 @@ pub fn tab_of_item(item_id: &str) -> Option<&'static str> {
         .iter()
         .find(|tab| ribbon::spec::tab_has_item(tab, item_id))
         .map(|tab| tab.id)
+}
+
+/// Find the owning group id for a ribbon item id.
+#[must_use]
+pub fn group_of_item(item_id: &str) -> Option<&'static str> {
+    for tab in ribbon::spec::TABS {
+        for group in tab.groups {
+            if group.items.iter().any(|item| item.id == item_id) {
+                return Some(group.id);
+            }
+        }
+        if let Some(map_groups) = tab.map_groups {
+            for group in map_groups {
+                if group.items.iter().any(|item| item.id == item_id) {
+                    return Some(group.id);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn dialog_matches_key(id: Id, key: &str) -> bool {
+    id == Id::unique(key) || id == Id::unique(("coursecraft_dialog", key))
 }
 
 /// Current slide being edited, if any.
@@ -422,86 +458,117 @@ fn resolve_target(
     target: Target,
     rects: &TargetRects,
 ) -> Option<Rect> {
-    match target {
+    let raw = match target {
         Target::RibbonTab(tab_id) => rects
             .tabs
             .get(tab_id)
             .copied()
             .or_else(|| rects.top_bar.get("ribbon.more_tabs").copied()),
-        Target::RibbonButton(item_id) => {
-            if let Some(r) = rects.items.get(item_id).copied() {
-                return Some(r);
-            }
-            // Out of sight: point at the tab that holds the button (or More tabs if overflowing).
-            if let Some(tab_id) = tab_of_item(item_id) {
-                return rects
-                    .tabs
-                    .get(tab_id)
-                    .copied()
-                    .or_else(|| rects.top_bar.get("ribbon.more_tabs").copied());
-            }
-            None
-        }
-        Target::RibbonButtonAny(item_ids) => {
-            for id in item_ids {
-                if let Some(r) = rects.items.get(*id).copied() {
-                    return Some(r);
-                }
-            }
-            if let Some(first) = item_ids.first()
-                && let Some(tab_id) = tab_of_item(first)
-            {
-                return rects
-                    .tabs
-                    .get(tab_id)
-                    .copied()
-                    .or_else(|| rects.top_bar.get("ribbon.more_tabs").copied());
-            }
-            None
-        }
+        Target::RibbonButton(item_id) => rects
+            .items
+            .get(item_id)
+            .copied()
+            .or_else(|| group_of_item(item_id).and_then(|gid| rects.groups.get(gid).copied()))
+            .or_else(|| {
+                tab_of_item(item_id).and_then(|tab_id| {
+                    rects
+                        .tabs
+                        .get(tab_id)
+                        .copied()
+                        .or_else(|| rects.top_bar.get("ribbon.more_tabs").copied())
+                })
+            }),
+        Target::RibbonButtonAny(item_ids) => item_ids
+            .iter()
+            .find_map(|id| rects.items.get(*id).copied())
+            .or_else(|| {
+                item_ids
+                    .iter()
+                    .find_map(|id| group_of_item(id).and_then(|gid| rects.groups.get(gid).copied()))
+            })
+            .or_else(|| {
+                item_ids.first().and_then(|first| {
+                    tab_of_item(first).and_then(|tab_id| {
+                        rects
+                            .tabs
+                            .get(tab_id)
+                            .copied()
+                            .or_else(|| rects.top_bar.get("ribbon.more_tabs").copied())
+                    })
+                })
+            }),
         Target::Panel(panel) => {
-            if let Some(r) = editor
-                .ui
-                .dock
-                .rect(panel)
-                .and_then(valid_rect)
-                .or_else(|| rects.panels.get(panel_key(panel)).copied())
-            {
-                return Some(r);
-            }
-            // Closed panel: point at View › More panels (or the View tab).
-            rects
-                .items
-                .get("view.more_panels")
-                .copied()
-                .or_else(|| rects.tabs.get("view").copied())
-                .or_else(|| rects.top_bar.get("ribbon.more_tabs").copied())
+            let panel_rect = if editor.ui.dock.enabled {
+                editor.ui.dock.rect(panel).and_then(valid_rect)
+            } else {
+                rects.panels.get(panel_key(panel)).copied()
+            };
+            panel_rect.or_else(|| {
+                // Closed panel: point at View › More panels (or its shrunk group / View tab).
+                rects
+                    .items
+                    .get("view.more_panels")
+                    .copied()
+                    .or_else(|| {
+                        group_of_item("view.more_panels")
+                            .and_then(|gid| rects.groups.get(gid).copied())
+                    })
+                    .or_else(|| rects.tabs.get("view").copied())
+                    .or_else(|| rects.top_bar.get("ribbon.more_tabs").copied())
+            })
         }
         Target::Dialog(key) => {
             if key == "preview" {
                 rects.preview_rect
             } else {
-                None
+                rects
+                    .dialogs
+                    .iter()
+                    .find_map(|(id, r)| dialog_matches_key(*id, key).then_some(*r))
             }
         }
-        Target::CanvasObject(matcher) => canvas_object_rect(editor, matcher)
-            .or_else(|| editor.ui.last_slide_rect.and_then(valid_rect)),
-        Target::Canvas => editor.ui.last_slide_rect.and_then(valid_rect),
-        Target::SlideInList(idx) => rects
-            .slide_order
-            .get(idx)
-            .and_then(|id| rects.slides.get(id).copied())
-            .or_else(|| rects.panels.get("slides").copied()),
+        Target::CanvasObject(matcher) => {
+            if !slide_canvas_visible(editor) {
+                None
+            } else {
+                canvas_object_rect(editor, matcher)
+                    .or_else(|| editor.ui.last_slide_rect.and_then(valid_rect))
+            }
+        }
+        Target::Canvas => {
+            if !slide_canvas_visible(editor) {
+                None
+            } else {
+                editor.ui.last_slide_rect.and_then(valid_rect)
+            }
+        }
+        Target::SlideInList(idx) => {
+            let slide_rect = editor
+                .session
+                .course
+                .slides()
+                .nth(idx)
+                .and_then(|s| rects.slides.get(&s.id).copied());
+            slide_rect
+                .or_else(|| resolve_target(editor, ctx, Target::Panel(dock::Panel::Slides), rects))
+        }
         Target::TopBarButton(id) => rects
             .top_bar
             .get(id)
             .copied()
             .or_else(|| rects.tabs.get(id).copied()),
-    }
-    .and_then(|r| {
+    };
+    raw.and_then(|r| {
         let screen = ctx.content_rect();
         if r.intersects(screen) { Some(r) } else { None }
     })
+}
+
+fn slide_canvas_visible(editor: &Editor) -> bool {
+    !editor.ui.story_view
+        && !editor.ui.master_view
+        && !editor.ui.feedback_layouts_view
+        && !crate::question_form::wanted(editor)
 }
 
 fn canvas_object_rect(editor: &Editor, matcher: ObjectMatcher) -> Option<Rect> {
@@ -611,8 +678,14 @@ pub fn update_and_show(editor: &mut Editor, ctx: &Context, _requests: &mut Vec<E
         editor.set_status(msg);
     }
 
-    // Wait while the welcome/file page, Tutorials picker, or an unexpected dialog is open.
-    if editor.ui.show_welcome || editor.ui.file_page.open || editor.ui.tutorials.show_picker {
+    // Wait while the welcome/file page, Tutorials picker, overlay, or an unexpected dialog is open.
+    if editor.ui.show_welcome
+        || editor.ui.file_page.open
+        || editor.ui.tutorials.show_picker
+        || editor.ui.command_search.open
+        || editor.ui.design_gallery.open
+        || crate::dialog::blocking_modal_open(ctx)
+    {
         return;
     }
 
@@ -626,12 +699,24 @@ pub fn update_and_show(editor: &mut Editor, ctx: &Context, _requests: &mut Vec<E
         // Lesson completed by opening Preview: don't cover Preview with the completion card.
         return;
     }
-    // Wait when any other modal/dialog is open.
-    if crate::dialog::any_open_this_frame(ctx) && expected_dialog.is_none() {
-        return;
+    // Wait when any dialog is open that is not the dialog this step specifically asks for.
+    if crate::dialog::any_open_this_frame(ctx) {
+        let only_expected = expected_dialog.is_some_and(|exp| {
+            !rects.dialogs.is_empty()
+                && rects
+                    .dialogs
+                    .iter()
+                    .all(|(id, _)| dialog_matches_key(*id, exp))
+        });
+        if !only_expected {
+            return;
+        }
     }
 
-    let avoid: Vec<Rect> = rects.dialogs.iter().map(|(_, r)| *r).collect();
+    let mut avoid: Vec<Rect> = rects.dialogs.iter().map(|(_, r)| *r).collect();
+    if let Some(pr) = rects.preview_rect {
+        avoid.push(pr);
+    }
 
     if finished {
         let action = card::show_complete_card(ctx, lesson, &avoid);
@@ -678,6 +763,7 @@ pub fn update_and_show(editor: &mut Editor, ctx: &Context, _requests: &mut Vec<E
             avoid_rects: &avoid,
             can_go_back: shown_idx > 0,
             is_reviewing_done,
+            above_foreground: preview_open,
         },
     );
 

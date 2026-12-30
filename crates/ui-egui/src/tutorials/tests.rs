@@ -329,6 +329,28 @@ fn deleting_object_returns_to_unfulfilled_step() {
     let _ = h.editor.session.undo();
     h.idle_frame();
     assert_eq!(active_step_id(&h), Some("preview-slide"));
+
+    // Adding and switching to an empty second slide must not strand the lesson:
+    // it returns to step 1 on the empty slide, and switching back returns to step 6.
+    let first_slide = current_slide_id(&h);
+    let scene_id = h.editor.session.course.scenes[0].id.clone();
+    let res = h
+        .editor
+        .run(
+            "slide.add",
+            json!({ "scene": scene_id, "title": "Slide 2" }),
+        )
+        .expect("add slide 2");
+    let second_slide = res["id"].as_str().expect("slide 2 id").to_owned();
+    h.editor.selection.slide = second_slide;
+    h.idle_frame();
+    assert_eq!(active_step_id(&h), Some("add-title"));
+    assert!(h.find_text("Step 1 of 6").is_some());
+
+    h.editor.selection.slide = first_slide;
+    h.idle_frame();
+    assert_eq!(active_step_id(&h), Some("preview-slide"));
+    assert!(h.find_text("Step 6 of 6").is_some());
 }
 
 #[test]
@@ -557,4 +579,258 @@ fn start_page_lists_tutorials_with_checkmark_when_done() {
 
     // Keyboard tabbing shouldn't crash; unused import guard.
     let _ = Event::PointerGone;
+}
+
+#[test]
+fn replace_course_ends_active_tutorial() {
+    let mut h = ribbon_harness((1280.0, 800.0));
+    assert!(h.editor.start_tutorial("first-slide"));
+    h.idle_frame();
+    assert!(h.editor.ui.tutorials.active.is_some());
+
+    // Opening another course must end the tutorial so it never runs on a user's course.
+    let user_course = Course::from_json(HELLO_COURSE).expect("hello course parses");
+    h.editor.replace_course(user_course);
+    h.idle_frame();
+    assert!(
+        h.editor.ui.tutorials.active.is_none(),
+        "replacing the course must end any active tutorial"
+    );
+    assert!(
+        h.find_text("Step 1 of 6").is_none(),
+        "tutorial card must not appear on the newly opened course"
+    );
+}
+
+#[test]
+fn step_3_shape_popup_sits_above_tutorial_card() {
+    let mut h = ribbon_harness((1400.0, 900.0));
+    assert!(h.editor.start_tutorial("first-slide"));
+    let _ = add_text_box(&mut h, "My Title");
+    h.editor.ui.ribbon.tab = "insert";
+    h.idle_frame();
+    assert_eq!(active_step_id(&h), Some("add-visual"));
+
+    // The tutorial card itself sits on Order::Middle (below Foreground popups) so it
+    // never covers or blocks the Shapes menu that opens directly under the Shape button.
+    let skip_pos = h.find_text("Skip step").expect("Skip step button");
+    let card_id = egui::Id::unique("coursecraft_tutorial_card");
+    let card_layer = h.ctx.layer_id_at(skip_pos);
+    assert_eq!(
+        card_layer,
+        Some(egui::LayerId::new(egui::Order::Middle, card_id)),
+        "tutorial card must sit on Order::Middle so Foreground ribbon popups paint above it"
+    );
+
+    // Click the Shape button on the Insert ribbon tab to open the shapes popup.
+    assert!(
+        click_text(&mut h, "Shape"),
+        "Shape button should be clickable on Insert tab"
+    );
+    h.idle_frame();
+    assert!(
+        egui::Popup::is_any_open(&h.ctx),
+        "Shape popup menu should open"
+    );
+}
+
+#[test]
+fn unrelated_dialog_on_preview_step_and_command_search_pause_card() {
+    let mut h = ribbon_harness((1280.0, 800.0));
+    assert!(h.editor.start_tutorial("first-slide"));
+    let _ = add_text_box(&mut h, "Title");
+    let shape_id = add_shape(&mut h);
+    h.idle_frame();
+    move_object(&mut h, &shape_id, 420.0, 320.0);
+    add_entrance(&mut h, &shape_id);
+    h.idle_frame();
+    assert_eq!(active_step_id(&h), Some("preview-slide"));
+    assert!(h.find_text("Step 6 of 6").is_some());
+
+    // Step 6 has expected_dialog = Some("preview"), NOT About.
+    // Opening About must pause the tutorial card.
+    h.editor.ui.show_about = true;
+    h.idle_frame();
+    assert!(
+        h.find_text("Step 6 of 6").is_none(),
+        "card must wait on step 6 when an unrelated dialog (About) is open"
+    );
+    h.editor.ui.show_about = false;
+    h.idle_frame();
+    assert!(h.find_text("Step 6 of 6").is_some());
+
+    // Command Search is an overlay dialog; the tutorial card must wait while it is open.
+    h.editor.ui.command_search.open_fresh();
+    h.idle_frame();
+    assert!(
+        h.find_text("Step 6 of 6").is_none(),
+        "card must wait while Command Search is open"
+    );
+    h.editor.ui.command_search.close();
+    h.idle_frame();
+    assert!(h.find_text("Step 6 of 6").is_some());
+}
+
+#[test]
+fn tutorials_picker_counts_as_modal_dialog() {
+    let mut h = ribbon_harness((1280.0, 800.0));
+    assert!(!h.editor.modal_dialog_open());
+    h.editor.open_tutorials_picker();
+    h.idle_frame();
+    assert!(
+        h.editor.modal_dialog_open(),
+        "Tutorials picker dialog must block global shortcuts via modal_dialog_open()"
+    );
+}
+
+#[test]
+fn shrunk_group_targets_group_button_not_already_open_tab() {
+    // At 720px wide on the Animations tab, Entrance Animations shrinks into a group button.
+    let mut h = ribbon_harness((720.0, 600.0));
+    assert!(h.editor.start_tutorial("first-slide"));
+    let _ = add_text_box(&mut h, "Title");
+    let shape_id = add_shape(&mut h);
+    h.idle_frame();
+    move_object(&mut h, &shape_id, 420.0, 320.0);
+    h.editor.selection.object = Some(shape_id);
+    h.editor.ui.ribbon.tab = "animations";
+    h.idle_frame();
+    h.idle_frame();
+    assert_eq!(active_step_id(&h), Some("animate-visual"));
+
+    let target = h
+        .editor
+        .ui
+        .tutorials
+        .active
+        .as_ref()
+        .and_then(|a| a.last_target_rect)
+        .expect("step 5 should resolve target rect");
+    // The ribbon tab strip is at the very top (~0..32px). When Animations is ALREADY
+    // open, the target must point into the ribbon body (either the gallery or its shrunk
+    // group button), not back up at the tab strip.
+    assert!(
+        target.min.y >= 26.0,
+        "when Animations tab is already active, target {target:?} must point at the control or shrunk group button in the ribbon body, not the tab strip"
+    );
+}
+
+#[test]
+fn target_resolution_handles_course_map_undocked_panels_and_dialogs() {
+    let mut h = ribbon_harness((1280.0, 800.0));
+    assert!(h.editor.start_tutorial("first-slide"));
+    let _ = add_text_box(&mut h, "");
+    h.idle_frame();
+    assert_eq!(active_step_id(&h), Some("type-title"));
+
+    // In Course Map, the slide canvas is not drawn; CanvasObject must not highlight a
+    // stale phantom rect from before entering Course Map.
+    h.editor.ui.story_view = true;
+    h.idle_frame();
+    let target_in_map = h
+        .editor
+        .ui
+        .tutorials
+        .active
+        .as_ref()
+        .and_then(|a| a.last_target_rect);
+    assert!(
+        target_in_map.is_none(),
+        "CanvasObject must not point at stale last_slide_rect in Course Map, got {target_in_map:?}"
+    );
+    h.editor.ui.story_view = false;
+    h.idle_frame();
+
+    // Target::Dialog("preview") must resolve to the preview window rect while Preview is open.
+    h.editor.open_preview();
+    h.idle_frame();
+    let rects = super::read_rects(&h.ctx);
+    let resolved_preview =
+        super::resolve_target(&h.editor, &h.ctx, super::Target::Dialog("preview"), &rects);
+    assert!(
+        resolved_preview.is_some(),
+        "Target::Dialog(\"preview\") must resolve while Preview is open"
+    );
+    h.editor.preview = None;
+    h.idle_frame();
+
+    // Target::Dialog("Shapes") must resolve while the Shapes dialog is open.
+    h.editor.ui.show_shape_gallery_window = true;
+    h.idle_frame();
+    let rects = super::read_rects(&h.ctx);
+    let resolved_shapes =
+        super::resolve_target(&h.editor, &h.ctx, super::Target::Dialog("Shapes"), &rects);
+    assert!(
+        resolved_shapes.is_some(),
+        "Target::Dialog(\"Shapes\") must resolve while Shapes dialog is open"
+    );
+    h.editor.ui.show_shape_gallery_window = false;
+    h.idle_frame();
+
+    // Target::Panel must not return a stale dock rect after docking is turned off and panel collapsed.
+    h.editor.ui.dock.enabled = false;
+    h.editor.ui.dock.collapsed.left = true;
+    h.editor.ui.ribbon.tab = "view";
+    h.idle_frame();
+    let rects = super::read_rects(&h.ctx);
+    let slides_target = super::resolve_target(
+        &h.editor,
+        &h.ctx,
+        super::Target::Panel(crate::dock::Panel::Slides),
+        &rects,
+    )
+    .expect("closed Slides panel should fall back to View > More panels");
+    assert!(
+        slides_target.max.y < 160.0,
+        "collapsed undocked Slides panel must point at View ribbon, not stale dock rect {slides_target:?}"
+    );
+}
+
+#[test]
+fn step_2_accepts_rich_text_runs_and_step_6_text_is_direction_neutral() {
+    let mut h = ribbon_harness((1280.0, 800.0));
+    assert!(h.editor.start_tutorial("first-slide"));
+    let slide = current_slide_id(&h);
+    h.editor
+        .run(
+            "object.add",
+            json!({
+                "slide": slide,
+                "kind": {
+                    "type": "text",
+                    "text": "",
+                    "runs": [{ "text": "Styled Title" }]
+                },
+                "frame": { "x": 120.0, "y": 80.0, "w": 400.0, "h": 72.0 }
+            }),
+        )
+        .expect("object.add rich text");
+    h.idle_frame();
+    assert_eq!(
+        active_step_id(&h),
+        Some("add-visual"),
+        "non-empty rich text runs must fulfill type-title"
+    );
+
+    let lesson = find_lesson("first-slide").expect("first-slide");
+    let step6_text = (lesson.steps[5].text)();
+    assert!(
+        !step6_text.to_ascii_lowercase().contains("top right"),
+        "step 6 instruction must not say 'top right' because Preview sits on the top left in RTL: {step6_text}"
+    );
+}
+
+#[test]
+fn place_card_uses_top_leading_corner_when_other_corners_blocked() {
+    let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 600.0));
+    let card_size = vec2(260.0, 140.0);
+    // Target covers the middle and right-hand areas; bottom-left is also blocked by a dialog.
+    let target = Rect::from_min_size(pos2(300.0, 20.0), vec2(590.0, 560.0));
+    let avoid = [Rect::from_min_size(pos2(0.0, 220.0), vec2(300.0, 380.0))];
+    let (pos, _) = place_card(screen, card_size, Some(target), &avoid, false);
+    let card = Rect::from_min_size(pos, card_size);
+    assert!(
+        !card.intersects(target) && !card.intersects(avoid[0]),
+        "card {card:?} should pick the free top-leading corner"
+    );
 }

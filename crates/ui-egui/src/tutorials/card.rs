@@ -39,6 +39,9 @@ pub struct StepCardParams<'a> {
     pub avoid_rects: &'a [Rect],
     pub can_go_back: bool,
     pub is_reviewing_done: bool,
+    /// Use `Order::Foreground` only when rendering alongside an expected `Foreground` modal (e.g. Preview);
+    /// otherwise use `Order::Middle` so ribbon popups (`Order::Foreground`) always appear on top.
+    pub above_foreground: bool,
 }
 
 /// User actions returned by the card.
@@ -132,7 +135,7 @@ pub fn place_card(
     let align_x_center = t.center().x - card_size.x * 0.5;
     let align_y_center = t.center().y - card_size.y * 0.5;
 
-    let candidates: [(Pos2, ArrowSide); 8] = [
+    let candidates: [(Pos2, ArrowSide); 9] = [
         // Below target (preferred for ribbon buttons & tabs)
         (pos2(align_x_center, t.max.y + TARGET_GAP), ArrowSide::Top),
         (pos2(align_x_start, t.max.y + TARGET_GAP), ArrowSide::Top),
@@ -171,6 +174,7 @@ pub fn place_card(
         (corner_trailing, ArrowSide::None),
         (corner_leading, ArrowSide::None),
         (top_trailing, ArrowSide::None),
+        (top_leading, ArrowSide::None),
     ];
 
     let mut best_pos = clamp_pos(candidates[0].0, card_size, screen);
@@ -238,9 +242,15 @@ pub fn show_step_card(ctx: &Context, params: StepCardParams<'_>) -> CardAction {
         rtl,
     );
 
+    let order = if params.above_foreground {
+        egui::Order::Foreground
+    } else {
+        egui::Order::Middle
+    };
+
     if let Some(target) = params.target_rect {
         let painter = ctx.layer_painter(egui::LayerId::new(
-            egui::Order::Foreground,
+            order,
             Id::unique("coursecraft_tutorial_highlight"),
         ));
         painter.rect_stroke(
@@ -262,23 +272,11 @@ pub fn show_step_card(ctx: &Context, params: StepCardParams<'_>) -> CardAction {
     let live_announcement = format!("{step_label}: {}", params.text);
 
     let area_resp = Area::new(Id::unique("coursecraft_tutorial_card"))
-        .order(egui::Order::Foreground)
+        .order(order)
         .fade_in(false)
         .constrain_to(screen)
         .fixed_pos(card_pos)
         .show(ctx, |ui| {
-            // Arrow pointing toward target
-            if let Some(target) = params.target_rect {
-                draw_arrow(
-                    ui,
-                    Rect::from_min_size(card_pos, vec2(width, est_h)),
-                    target,
-                    arrow_side,
-                    p.raised,
-                    p.accent,
-                );
-            }
-
             let frame = egui::Frame::NONE
                 .fill(p.raised)
                 .corner_radius(RADIUS_LG as u8)
@@ -362,10 +360,19 @@ pub fn show_step_card(ctx: &Context, params: StepCardParams<'_>) -> CardAction {
                 );
             });
 
+            let actual_rect = resp.response.rect;
+            // Draw the arrow after the frame using the actual card rect so it attaches
+            // cleanly with no border line cutting across its base.
+            if let Some(target) = params.target_rect {
+                draw_arrow(ui, actual_rect, target, arrow_side, p.raised, p.accent);
+            }
             ctx.data_mut(|d| {
-                d.insert_temp(card_height_id(), resp.response.rect.height());
+                d.insert_temp(card_height_id(), actual_rect.height());
             });
-            resp.response.rect
+            if (actual_rect.height() - est_h).abs() > 1.0 {
+                ctx.request_repaint();
+            }
+            actual_rect
         });
 
     action.card_rect = Some(area_resp.inner);
@@ -394,7 +401,7 @@ pub fn show_complete_card(ctx: &Context, lesson: &Lesson, avoid: &[Rect]) -> Car
     );
 
     let area_resp = Area::new(Id::unique("coursecraft_tutorial_card"))
-        .order(egui::Order::Foreground)
+        .order(egui::Order::Middle)
         .fade_in(false)
         .constrain_to(screen)
         .fixed_pos(card_pos)
@@ -471,9 +478,13 @@ pub fn show_complete_card(ctx: &Context, lesson: &Lesson, avoid: &[Rect]) -> Car
                     },
                 );
             });
+            let actual_h = resp.response.rect.height();
             ctx.data_mut(|d| {
-                d.insert_temp(card_height_id(), resp.response.rect.height());
+                d.insert_temp(card_height_id(), actual_h);
             });
+            if (actual_h - est_h).abs() > 1.0 {
+                ctx.request_repaint();
+            }
             resp.response.rect
         });
 
@@ -581,8 +592,27 @@ pub fn show_lesson_list(
         let summary = tl!(lesson.summary);
         let minutes =
             i18n::translate_with("{minutes} min", &[("minutes", &lesson.minutes.to_string())]);
-        let row_h = 56.0;
         let width = ui.available_width().max(180.0);
+        let minutes_galley = ui.painter().layout_no_wrap(
+            minutes.clone(),
+            FontId::proportional(SIZE_SMALL),
+            p.text_tertiary,
+        );
+        let text_pad_end = minutes_galley.size().x + 28.0;
+        let text_max_w = (width - 44.0 - text_pad_end).max(60.0);
+        let title_galley = ui.painter().layout(
+            title.to_owned(),
+            FontId::new(SIZE_BODY_STRONG, FontFamily::Proportional),
+            p.text,
+            text_max_w,
+        );
+        let summary_galley = ui.painter().layout(
+            summary.to_owned(),
+            FontId::proportional(SIZE_SMALL),
+            p.text_secondary,
+            text_max_w,
+        );
+        let row_h = (10.0 + title_galley.size().y + 4.0 + summary_galley.size().y + 10.0).max(56.0);
         let (rect, resp) = ui.allocate_exact_size(vec2(width, row_h), Sense::click());
         let bg = if resp.is_pointer_button_down_on() {
             p.pressed
@@ -621,41 +651,25 @@ pub fn show_lesson_list(
         );
 
         let minutes_pos = if rtl {
-            pos2(rect.min.x + 14.0, rect.center().y)
+            pos2(
+                rect.min.x + 14.0,
+                rect.center().y - minutes_galley.size().y * 0.5,
+            )
         } else {
-            pos2(rect.max.x - 14.0, rect.center().y)
+            pos2(
+                rect.max.x - 14.0 - minutes_galley.size().x,
+                rect.center().y - minutes_galley.size().y * 0.5,
+            )
         };
-        let minutes_align = if rtl {
-            Align2::LEFT_CENTER
-        } else {
-            Align2::RIGHT_CENTER
-        };
-        let minutes_galley = ui.painter().text(
-            minutes_pos,
-            minutes_align,
-            &minutes,
-            FontId::proportional(SIZE_SMALL),
-            p.text_tertiary,
-        );
+        ui.painter()
+            .galley(minutes_pos, minutes_galley, p.text_tertiary);
 
-        let text_pad_end = minutes_galley.width() + 28.0;
         let text_x = if rtl {
             rect.max.x - 44.0
         } else {
             rect.min.x + 44.0
         };
-        let text_max_w = (rect.width() - 44.0 - text_pad_end).max(60.0);
-        let title_align = if rtl {
-            Align2::RIGHT_TOP
-        } else {
-            Align2::LEFT_TOP
-        };
-        let title_galley = ui.painter().layout(
-            title.to_owned(),
-            FontId::new(SIZE_BODY_STRONG, FontFamily::Proportional),
-            p.text,
-            text_max_w,
-        );
+        let title_h = title_galley.size().y;
         let title_pos = if rtl {
             pos2(text_x - title_galley.size().x, rect.min.y + 10.0)
         } else {
@@ -663,20 +677,16 @@ pub fn show_lesson_list(
         };
         ui.painter().galley(title_pos, title_galley, p.text);
 
-        let summary_galley = ui.painter().layout(
-            summary.to_owned(),
-            FontId::proportional(SIZE_SMALL),
-            p.text_secondary,
-            text_max_w,
-        );
         let summary_pos = if rtl {
-            pos2(text_x - summary_galley.size().x, rect.min.y + 30.0)
+            pos2(
+                text_x - summary_galley.size().x,
+                rect.min.y + 10.0 + title_h + 4.0,
+            )
         } else {
-            pos2(text_x, rect.min.y + 30.0)
+            pos2(text_x, rect.min.y + 10.0 + title_h + 4.0)
         };
         ui.painter()
             .galley(summary_pos, summary_galley, p.text_secondary);
-        let _ = title_align;
 
         let a11y_label = if done {
             i18n::translate_with(

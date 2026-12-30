@@ -49,7 +49,9 @@ const FIRST_SLIDE_STEPS: &[Step] = &[
                 return false;
             };
             let committed = slide.objects.iter().any(|o| match &o.kind {
-                ObjectKind::Text { text, .. } => !text.trim().is_empty(),
+                ObjectKind::Text { text, runs, .. } => {
+                    !text.trim().is_empty() || runs.iter().any(|r| !r.text.trim().is_empty())
+                }
                 _ => false,
             });
             if committed {
@@ -120,7 +122,7 @@ const FIRST_SLIDE_STEPS: &[Step] = &[
         id: "preview-slide",
         text: || {
             translate_with(
-                "Click {preview} at the top right to see how your slide looks and moves.",
+                "Click {preview} at the top of the window to see how your slide looks and moves.",
                 &[("preview", tl!("Preview"))],
             )
         },

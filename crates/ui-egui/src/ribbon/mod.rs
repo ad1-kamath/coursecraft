@@ -3124,6 +3124,12 @@ fn shrunk_group(
         let look = (icon, paint);
         let (main, arrow) =
             widgets::large_sized(ui, look, caption, true, true, false, metrics.controls_h);
+        if crate::tutorials::is_recording(ui.ctx()) {
+            let rect = arrow
+                .as_ref()
+                .map_or(main.rect, |a| main.rect.union(a.rect));
+            crate::tutorials::record_group(ui.ctx(), group.id, rect);
+        }
         let main = main.on_hover_text(caption);
         if let Some(arrow) = arrow {
             let arrow = arrow.on_hover_text(caption);

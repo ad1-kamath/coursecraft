@@ -816,6 +816,7 @@ impl Editor {
             || ui.theme_dialog.confirm_reset
             || ui.show_shortcuts_dialog
             || ui.show_about
+            || ui.tutorials.show_picker
             || ui.narration_again.open
             || ui.show_outline_dialog
             || ui.show_export_video

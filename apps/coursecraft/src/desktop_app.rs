@@ -1344,6 +1344,7 @@ impl EditorApp {
                     | EditorRequest::Open
                     | EditorRequest::Save
                     | EditorRequest::SaveAs
+                    | EditorRequest::StartTutorial(_)
                     | EditorRequest::Quit
             )
     }
