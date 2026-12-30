@@ -356,6 +356,7 @@ fn layout_sweep_sees_dialogs_as_windows() {
                 | "tutorial-first-slide"
                 | "tutorial-first-quiz"
                 | "tutorial-publish"
+                | "tutorial-preview"
                 | "coach-1"
                 | "coach-2"
                 | "coach-3"

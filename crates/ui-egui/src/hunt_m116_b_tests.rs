@@ -538,3 +538,101 @@ fn hunt_b_phone_view_disables_controls_when_locked_object_selected_from_timeline
         "locked object cannot be hidden or moved via Phone view controls"
     );
 }
+
+/// The middles of the number fields of the Question panel, in reading order.
+fn panel_numbers(h: &TestHarness) -> Vec<egui::Pos2> {
+    let mut fields: Vec<egui::Pos2> = h
+        .last_widgets
+        .iter()
+        .filter(|w| w.role == egui::accesskit::Role::SpinButton)
+        .map(|w| w.bounds.center())
+        .filter(|pos| pos.x > 965.0 && pos.y < 670.0)
+        .collect();
+    fields.sort_by(|a, b| {
+        (a.y.round(), a.x)
+            .partial_cmp(&(b.y.round(), b.x))
+            .expect("finite")
+    });
+    fields
+}
+
+/// A value typed in one field is kept when the next click goes to another field, above or
+/// below it, and only the questions selected get it.
+#[test]
+fn typed_value_is_kept_when_clicking_from_field_to_field() {
+    for (typed_in, clicked) in [(0usize, 2usize), (2, 0), (2, 1), (0, 1)] {
+        let mut h = TestHarness::new(question_course());
+        h.editor.selection.slide = "q1".into();
+        h.editor.selection.also_slides = vec!["q2".into()];
+        h.show_question_panel();
+        h.idle_frame();
+        let fields = panel_numbers(&h);
+        assert!(fields.len() >= 3, "{fields:?}");
+        h.click_at(fields[typed_in]);
+        h.idle_frame();
+        h.press(egui::Key::A, Modifiers::COMMAND);
+        h.type_text("7");
+        h.idle_frame();
+        h.click_at(fields[clicked]);
+        for _ in 0..3 {
+            h.idle_frame();
+        }
+        for id in ["q1", "q2"] {
+            let q = h.editor.session.course.slide(id).unwrap();
+            let q = q.question.as_ref().unwrap();
+            let got = [q.points, q.penalty, q.attempts][typed_in];
+            assert_eq!(got, 7, "typed in {typed_in}, clicked {clicked}, {id}");
+        }
+        // The field clicked last is the one being typed in now, and one Undo takes back one value.
+        h.press(egui::Key::A, Modifiers::COMMAND);
+        h.type_text("4");
+        h.press(egui::Key::Enter, Modifiers::NONE);
+        h.idle_frame();
+        let value = |h: &TestHarness, field: usize| {
+            let slide = h.editor.session.course.slide("q2").unwrap();
+            let q = slide.question.as_ref().unwrap();
+            [q.points, q.penalty, q.attempts][field]
+        };
+        assert_eq!(value(&h, clicked), 4, "typed in {typed_in}, then {clicked}");
+        h.editor.run("edit.undo", json!({}));
+        assert_ne!(value(&h, clicked), 4);
+        assert_eq!(value(&h, typed_in), 7);
+        h.editor.run("edit.undo", json!({}));
+        assert_ne!(value(&h, typed_in), 7);
+        let q3 = h.editor.session.course.slide("q3").unwrap();
+        assert_eq!(q3.question.as_ref().unwrap().points, 10);
+    }
+}
+
+#[test]
+fn typed_seconds_are_kept_when_clicking_the_minutes() {
+    let mut course = question_course();
+    for slide in course.scenes[0].slides.iter_mut().take(2) {
+        slide.question.as_mut().unwrap().time_limit_s = Some(90);
+    }
+    let mut h = TestHarness::new(course);
+    h.editor.selection.slide = "q1".into();
+    h.editor.selection.also_slides = vec!["q2".into()];
+    h.show_question_panel();
+    h.idle_frame();
+    let fields = panel_numbers(&h);
+    assert_eq!(fields.len(), 5, "{fields:?}");
+    let (minutes, seconds) = (fields[3], fields[4]);
+    h.click_at(seconds);
+    h.idle_frame();
+    h.press(egui::Key::A, Modifiers::COMMAND);
+    h.type_text("45");
+    h.idle_frame();
+    h.click_at(minutes);
+    for _ in 0..3 {
+        h.idle_frame();
+    }
+    for id in ["q1", "q2"] {
+        let slide = h.editor.session.course.slide(id).unwrap();
+        assert_eq!(
+            slide.question.as_ref().unwrap().time_limit_s,
+            Some(105),
+            "{id}"
+        );
+    }
+}

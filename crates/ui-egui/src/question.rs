@@ -1433,6 +1433,7 @@ fn multi_applies_note(ui: &mut Ui, count: usize, total: usize) {
 fn multi_question_drag(
     editor: &mut crate::Editor,
     ui: &mut Ui,
+    actions: &mut Vec<(&'static str, Json)>,
     field: MultiQuestionField,
     slides: &[String],
     current: u32,
@@ -1468,6 +1469,14 @@ fn multi_question_drag(
                 draft.dirty = dirty;
                 draft.drawn_pass = pass;
             } else {
+                // A field drawn earlier took the focus: the one typed in before has not been
+                // drawn yet in this frame, so what was typed there is stored here.
+                if let Some(previous) = editor.ui.question.multi_draft.take()
+                    && previous.revision == editor.session.revision
+                    && let Some(command) = previous.to_command(&editor.session.course)
+                {
+                    actions.push(command);
+                }
                 editor.ui.question.multi_draft = Some(MultiQuestionDraft {
                     field,
                     slides: slides.to_vec(),
@@ -1545,6 +1554,7 @@ fn show_multi_question_body(
             let committed = multi_question_drag(
                 editor,
                 ui,
+                actions,
                 MultiQuestionField::Points,
                 &slide_ids,
                 points,
@@ -1574,6 +1584,7 @@ fn show_multi_question_body(
             let committed = multi_question_drag(
                 editor,
                 ui,
+                actions,
                 MultiQuestionField::Penalty,
                 &slide_ids,
                 penalty,
@@ -1603,6 +1614,7 @@ fn show_multi_question_body(
             let committed = multi_question_drag(
                 editor,
                 ui,
+                actions,
                 MultiQuestionField::Attempts,
                 &slide_ids,
                 attempts,
@@ -1719,6 +1731,7 @@ fn show_multi_question_body(
                 let minutes = multi_question_drag(
                     editor,
                     ui,
+                    actions,
                     MultiQuestionField::TimeMinutes,
                     &slide_ids,
                     first_limit / 60,
@@ -1734,6 +1747,7 @@ fn show_multi_question_body(
                 let seconds = multi_question_drag(
                     editor,
                     ui,
+                    actions,
                     MultiQuestionField::TimeSeconds,
                     &slide_ids,
                     first_limit % 60,

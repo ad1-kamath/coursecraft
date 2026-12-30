@@ -487,6 +487,13 @@ pub const WINDOWS: &[WindowSpec] = &[
     window!("tutorial-publish", "Skip step", |e| {
         crate::tutorials::start_lesson(e, "publish-course");
     }),
+    window!("tutorial-preview", "Skip step", |e| {
+        crate::tutorials::start_lesson(e, "button-opens-layer");
+        if let Some(active) = e.ui.tutorials.active.as_mut() {
+            active.skipped.extend(0..4);
+        }
+        e.open_preview();
+    }),
     window!("phone-view", "Phone view", |e| {
         crate::panels::open_at(e, crate::dock::Panel::Phone, None);
     }),

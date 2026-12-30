@@ -12,6 +12,8 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - **Guided lessons:** Help › Tutorials has four short lessons: your first slide, your first quiz, a button that opens a layer, and publishing. Each opens a practice course and points at the real buttons.
 - **The player in 14 more languages:** the buttons, messages and hints learners read (Next, Submit, Menu, quiz messages) now also come in Arabic, Bengali, Chinese (Traditional), Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Russian, Tamil, Telugu and Urdu. They follow the language of the course. With English that makes 29. Before, a course in these languages showed English buttons; publish it again to change that. Words you typed yourself stay.
 - **Right to left:** the names on the tabs of the player's panel are in the middle of their button in Arabic and Urdu too.
+- **Fixed:** a question you remove while still typing in it stays removed. Before, it came back with the text you had typed.
+- **Fixed:** in a narrow window, the note in Preview that only some slides are shown no longer runs into the buttons beside it.
 
 ## 0.24.0
 

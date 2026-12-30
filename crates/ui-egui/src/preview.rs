@@ -1875,9 +1875,22 @@ impl Preview {
                                     if let Some(count) = partial_count {
                                         let label = partial_label(count);
                                         ui.add_space(6.0);
-                                        ui.label(egui::RichText::new(label).small().color(
-                                            coursecraft_render::palette(ui.ctx()).text_secondary,
-                                        ));
+                                        // Shortened before it reaches the buttons at the end of the row.
+                                        let room = ui.available_width() - PREVIEW_ROW_END_WIDTH;
+                                        if room > 24.0 {
+                                            ui.scope(|ui| {
+                                                ui.set_max_width(room);
+                                                ui.add(
+                                                    egui::Label::new(
+                                                        egui::RichText::new(label).small().color(
+                                                            coursecraft_render::palette(ui.ctx())
+                                                                .text_secondary,
+                                                        ),
+                                                    )
+                                                    .truncate(),
+                                                );
+                                            });
+                                        }
                                     }
                                 };
                                 ui.horizontal(|ui| {
@@ -3021,6 +3034,9 @@ fn handle_resize_grips(
     }
     updated
 }
+
+/// Room kept for the settings, full screen and close buttons at the end of Preview's row.
+const PREVIEW_ROW_END_WIDTH: f32 = 116.0;
 
 /// What a preview of only some slides says about itself.
 fn partial_label(slides: usize) -> String {
