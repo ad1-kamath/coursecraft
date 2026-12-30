@@ -566,6 +566,7 @@
 	Apply to existing questions	Toepassen op bestaande vragen
 	Apply transition to all slides	Overgang op alle dia's toepassen
 	Apply {count}	{count} toepassen
+	Apr	apr
 	Arc	Boog
 	Around	Rondom
 	Around the slide	Rond de dia
@@ -624,6 +625,7 @@
 	Audio only	Alleen audio
 	Audio options…	Audio-opties…
 	Audio…	Audio…
+	Aug	aug
 	Author	Auteur
 	Auto	Automatisch
 	Auto-preview	Automatisch voorbeeld
@@ -715,6 +717,7 @@
 	Body text	Hoofdtekst
 	Body text sample	Voorbeeld van hoofdtekst
 	Bold	Vet
+	Bold / Italic / Underline	Vet / Cursief / Onderstrepen
 	Book	Boek
 	Border diagram	Randdiagram
 	Borders	Randen
@@ -929,6 +932,7 @@
 	Choose a .ccraft or course.json file to open.	Kies een .ccraft- of course.json-bestand om te openen.
 	Choose a drop target	Kies een doelgebied
 	Choose a file	Bestand kiezen
+	Choose a file to see it here, with the slides that use it.	Kies een bestand om het hier te bekijken, met de dia's die het gebruiken.
 	Choose a file…	Kies een bestand…
 	Choose a font family for the selected text.	Een lettertype kiezen voor de geselecteerde tekst.
 	Choose a hotspot image.	Kies een hotspotafbeelding.
@@ -1041,6 +1045,7 @@
 	Close and lose	Sluiten en verliezen
 	Close and reopen	Sluiten en opnieuw openen
 	Close component	Component sluiten
+	Close course	Cursus sluiten
 	Close feedback layouts	Feedbackindelingen sluiten
 	Close in	Naar binnen sluiten
 	Close is desktop-only, and needs an open course	Sluiten is alleen beschikbaar in de desktopapp en vereist een geopende cursus
@@ -1049,6 +1054,7 @@
 	Close preview	Voorbeeld sluiten
 	Close reply	Reactie sluiten
 	Close slide masters	Diamodellen sluiten
+	Close the audio window that is open first	Sluit eerst het geopende audiovenster
 	Close the trigger editor first	Sluit eerst de triggereditor
 	Close the trigger editor to duplicate triggers	Sluit de triggereditor om triggers te dupliceren
 	Close the trigger editor to reorder triggers	Sluit de triggereditor om triggers te herordenen
@@ -1135,6 +1141,7 @@
 	Component saved	Component opgeslagen
 	Component: {title}	Component: {title}
 	Components	Componenten
+	Components have no layers.	Componenten hebben geen lagen.
 	Components of this course	Componenten van deze cursus
 	Components…	Componenten…
 	Compression	Compressie
@@ -1173,6 +1180,7 @@
 	Copied {n} layers	{n} lagen gekopieerd
 	Copied {n} triggers	{n} triggers gekopieerd
 	Copied {objects}; skipped {skipped}	{objects} gekopieerd; {skipped} overgeslagen
+	Copies the feedback layer for this answer, so its text can be different	Kopieert de feedbacklaag voor dit antwoord, zodat de tekst anders kan zijn
 	Copy	Kopiëren
 	Copy %reference% for text	%verwijzing% voor tekst kopiëren
 	Copy System Info	Systeeminformatie kopiëren
@@ -1353,6 +1361,7 @@
 	Crosshair	Draadkruis
 	Ctrl	Ctrl
 	Ctrl + Drag	Ctrl + slepen
+	Ctrl + Wheel	Ctrl + Wiel
 	Ctrl-click the objects to light up, then press: the spotlight gets a hole for each.	Ctrl-klik op de objecten die je wilt uitlichten en druk op de knop: het spotlicht krijgt voor elk object een uitsnede.
 	Ctrl-click the objects to link as well as the spotlight	Ctrl-klik op de objecten die je wilt koppelen en op het spotlicht
 	Cube	Kubus
@@ -1407,6 +1416,7 @@
 	Dashed border	Gestreepte rand
 	Dashes	Streepjes
 	Data	Gegevens
+	Dec	dec
 	Decagon	Tienhoek
 	Decimal	Decimaal
 	Decimals to keep; 0 gives a whole number	Aantal te behouden decimalen; 0 geeft een geheel getal
@@ -1701,6 +1711,7 @@
 	Edit the question in a form instead of on the slide	De vraag bewerken in een formulier in plaats van op de dia
 	Edit the question's text, answers, feedback and scoring in one form.	De tekst, antwoorden, feedback en score van de vraag in één formulier bewerken.
 	Edit the slide instead	In plaats daarvan de dia bewerken
+	Edit the text of the selected object	De tekst van het geselecteerde object bewerken
 	Edit timeline cue point	Cuepunt op tijdlijn bewerken
 	Edit trigger	Trigger bewerken
 	Edit triggers	Triggers bewerken
@@ -1747,6 +1758,7 @@
 	End empty = to the end of the file	Einde leeg = tot het einde van het bestand
 	End here	Hier eindigen
 	Endpoint URL	Eindpunt-URL
+	Enter	Enter
 	Enter a duration from 0.1 to 86400 seconds	Vul een duur in van 0,1 tot 86400 seconden
 	Enter a layer name	Vul een laagnaam in
 	Enter a number or leave blank for Auto	Voer een getal in of laat leeg voor Automatisch
@@ -1886,6 +1898,7 @@
 	Fastest Whisper; rough word times that the helper then sharpens.	Snelste Whisper; grove woordtijden die de woordtiminghulp daarna verfijnt.
 	Feature tour	Rondleiding
 	Features	Functies
+	Feb	feb
 	Feedback	Feedback
 	Feedback Layouts	Feedbackindelingen
 	Feedback and branching	Feedback en vertakking
@@ -1907,6 +1920,7 @@
 	File replaced. 1 cue point is past the end of the new file; it will not play.	Bestand vervangen. 1 cuepunt valt na het einde van het nieuwe bestand en wordt niet afgespeeld.
 	File replaced. Its removed parts were cleared, because they belonged to the old file.	Bestand vervangen. De verwijderde delen zijn gewist, omdat ze bij het oude bestand hoorden.
 	File replaced. {n} cue points are past the end of the new file; they will not play.	Bestand vervangen. {n} cuepunten vallen na het einde van het nieuwe bestand en worden niet afgespeeld.
+	File size	Bestandsgrootte
 	File {file}, row {row}: {message}	Bestand {file}, rij {row}: {message}
 	File {file}: {message}	Bestand {file}: {message}
 	File {n} of {m}	Bestand {n} van {m}
@@ -1967,6 +1981,9 @@
 	Fix validation problems before testing	Los validatieproblemen op voordat je test
 	Fix: {fix}	Oplossing: {fix}
 	Fixed	Opgelost
+	Fixed on the slide	Vast op de dia
+	Fixed scale	Vaste schaal
+	Fixed scale: a second is as long on every slide. Ctrl + wheel zooms in and out. Off, the whole slide always fits (Alt+0).	Vaste schaal: één seconde is op elke dia even lang. Ctrl + wiel zoomt in en uit. Uitgeschakeld past de hele dia altijd (Alt+0).
 	Fixed side menu	Vast zijmenu
 	Flag	Vlag
 	Flashes off and on	Knippert uit en aan
@@ -2424,6 +2441,7 @@
 	Insert web object	Webobject invoegen
 	Insert word bank blank	Invulveld voor woordenbank invoegen
 	Insert {n} slides	{n} dia's invoegen
+	Insert/	Insert/
 	Inserted “{src}”.	“{src}” ingevoegd.
 	Insets	Binnenmarges
 	Inside	Binnen
@@ -2474,7 +2492,9 @@
 	Its trim, removed parts and split points go: the new sound plays whole.	Het bijsnijden, de verwijderde delen en de splitspunten vervallen: het nieuwe geluid speelt volledig.
 	JPEG	JPEG
 	JSON (*.json)	JSON (*.json)
+	Jan	jan
 	JavaScript cannot be empty	JavaScript mag niet leeg zijn
+	Jul	jul
 	Jump	Sprong
 	Jump to cue	Naar cue springen
 	Jump to scene {scene}	Springen naar scène {scene}
@@ -2482,6 +2502,7 @@
 	Jump to slide {slide}	Springen naar dia {slide}
 	Jump to this object	Naar dit object springen
 	Jump to {target}	Springen naar {target}
+	Jun	jun
 	Justify	Uitvullen
 	Keep	Behouden
 	Keep Source Formatting	Bronopmaak behouden
@@ -2541,6 +2562,8 @@
 	Larger of the two (max)	De grootste van de twee (max)
 	Larger text, high contrast, less motion and the list of keys.	Grotere tekst, hoog contrast, minder beweging en de lijst met toetsen.
 	Largest download and heaviest memory use; 16 GB of RAM or more is recommended.	Grootste download en hoogste geheugengebruik; 16 GB RAM of meer wordt aanbevolen.
+	Largest first	Grootste eerst
+	Last added	Laatst toegevoegd
 	Last column	Laatste kolom
 	Last visited	Laatst bezocht
 	Last visited slide	Laatst bezochte dia
@@ -2616,6 +2639,7 @@
 	Left-right-up arrow	Pijl links-rechts-omhoog
 	Left-up arrow	Pijl links-omhoog
 	Legend	Legenda
+	Length	Duur
 	Less	Minder
 	Less than	Kleiner dan
 	Less than or equal to	Kleiner dan of gelijk aan
@@ -2661,6 +2685,7 @@
 	Links and files the learner can open from the player's Resources tab.	Links en bestanden die de cursist kan openen via het tabblad Bronnen van de speler.
 	Links on “{name}”	Koppelingen op “{name}”
 	Link…	Koppeling…
+	List	Lijst
 	List animation effects	Animatie-effecten weergeven
 	List built-in slide designs	Ingebouwde diaontwerpen weergeven
 	List built-in theme packs	Ingebouwde themapakketten weergeven
@@ -2738,6 +2763,7 @@
 	Manual operation	Handmatige bewerking
 	Map	Overzicht
 	Maps	Kaarten
+	Mar	mrt
 	Margin bottom	Marge onder
 	Margin left	Marge links
 	Margin right	Marge rechts
@@ -2789,6 +2815,7 @@
 	Maximum number of options reached	Maximumaantal opties bereikt
 	Maximum number of series reached	Maximumaantal reeksen bereikt
 	Maximum of {max} cues reached.	Maximum van {max} cues bereikt.
+	May	mei
 	Meadow	Weide
 	Medal	Medaille
 	Media	Media
@@ -2874,6 +2901,8 @@
 	Mouse	Muis
 	Mouse cursor	Muisaanwijzer
 	Move Down	Omlaag verplaatsen
+	Move Scene Down	Scène omlaag verplaatsen
+	Move Scene Up	Scène omhoog verplaatsen
 	Move Up	Omhoog verplaatsen
 	Move a menu entry	Menu-item verplaatsen
 	Move a player button	Spelerknop verplaatsen
@@ -2898,6 +2927,7 @@
 	Move out a level	Een niveau uitspringen
 	Move resource	Bron verplaatsen
 	Move right	Naar rechts verplaatsen
+	Move scene	Scène verplaatsen
 	Move series earlier	Reeks eerder plaatsen
 	Move series later	Reeks later plaatsen
 	Move slide	Dia verplaatsen
@@ -3074,6 +3104,7 @@
 	No image yet	Nog geen afbeelding
 	No images in project	Geen afbeeldingen in project
 	No images need alt text.	Geen enkele afbeelding heeft alt-tekst nodig.
+	No language matches	Geen enkele taal komt overeen
 	No layers on this slide	Geen lagen op deze dia
 	No linked objects	Geen gekoppelde objecten
 	No locked objects on this slide	Geen vergrendelde objecten op deze dia
@@ -3188,6 +3219,7 @@
 	Nothing uses this file yet.	Dit bestand wordt nog nergens gebruikt.
 	Nothing would change: the course already has this look.	Er zou niets veranderen: de cursus heeft deze stijl al.
 	Notification	Melding
+	Nov	nov
 	Now	Nu
 	Now only clips have captions in this language. The first change adds it to the course.	Nu hebben alleen clips ondertiteling in deze taal. Bij de eerste wijziging wordt de taal aan de cursus toegevoegd.
 	Nudge / move clip parts (Shift: larger)	Verschuiven / clipdelen verplaatsen (Shift: grotere stappen)
@@ -3216,6 +3248,7 @@
 	Object properties	Objecteigenschappen
 	Object state	Objectstatus
 	Object that asks the question:	Object dat de vraag stelt:
+	Object timeline	Objecttijdlijn
 	Object visited	Object bezocht
 	Objectives, tabbed steps and summary	Leerdoelen, stappen in tabbladen en samenvatting
 	Objects	Objecten
@@ -3223,6 +3256,7 @@
 	Objects stop intersecting	Objecten overlappen niet meer
 	Objects you add appear here on the timeline.	Objecten die je toevoegt verschijnen hier op de tijdlijn.
 	Ocean	Oceaan
+	Oct	okt
 	Octagon	Achthoek
 	Off	Uit
 	Off, learners move only with your own buttons and triggers.	Als dit uit staat, navigeren cursisten alleen met je eigen knoppen en triggers.
@@ -3262,8 +3296,10 @@
 	One per target	Eén per doelgebied
 	One quarter	Een kwart
 	One way takes {seconds} s	Eén richting duurt {seconds} s
+	Only a path relative to the object can move on: change Path position	Alleen een pad relatief aan het object kan doorgaan: wijzig Padpositie
 	Only available for Tablet or Phone	Alleen beschikbaar voor tablet of telefoon
 	Only clips have captions in this language. Remove them in the clip's properties.	Alleen clips hebben ondertiteling in deze taal. Verwijder die in de eigenschappen van de clip.
+	Only from a trigger	Alleen via een trigger
 	Only if a condition is true	Alleen als een voorwaarde waar is
 	Only its captions are translated: the slides look the same	Alleen de ondertiteling is vertaald: de dia's zien er hetzelfde uit
 	Only multiple choice and true/false questions have feedback by choice	Alleen meerkeuze- en waar/onwaar-vragen hebben feedback per antwoordoptie
@@ -3400,6 +3436,8 @@
 	PDF for review…	PDF voor beoordeling…
 	PNG	PNG
 	PNG image (*.png)	PNG-afbeelding (*.png)
+	Package size: about {before} → {after} (estimate)	Pakketgrootte: ongeveer {before} → {after} (schatting)
+	Package size: about {size} (estimate)	Pakketgrootte: ongeveer {size} (schatting)
 	Padding	Binnenmarge
 	Pair left	Paar links
 	Pair prompts on the left with matching items on the right.	Koppel items links aan de bijbehorende items rechts.
@@ -3435,6 +3473,7 @@
 	Paste Special	Speciaal plakken
 	Paste Special…	Speciaal plakken…
 	Paste a document first	Plak eerst een document
+	Paste an outline. Start a line with # for a scene, ## for a slide, - for text on the slide, > for speaker notes, ? for a question, [x] for a right answer and [ ] for a wrong one.	Plak een opzet. Begin een regel met # voor een scène, ## voor een dia, - voor tekst op de dia, > voor sprekersnotities, ? voor een vraag, [x] voor een goed antwoord en [ ] voor een fout antwoord.
 	Paste as	Plakken als
 	Paste chart data	Grafiekgegevens plakken
 	Paste clipboard items using the destination theme formatting.	Items van het klembord plakken met de opmaak van het doelthema.
@@ -3472,6 +3511,7 @@
 	Pasted {pasted} triggers; skipped {skipped} that do not fit here	{pasted} triggers geplakt; {skipped} overgeslagen die hier niet passen
 	Path	Pad
 	Path Options	Padopties
+	Path position	Padpositie
 	Pattern	Patroon
 	Patterns	Patronen
 	Pause	Pauze
@@ -3591,6 +3631,7 @@
 	Play circle	Afspelen in cirkel
 	Play media	Media afspelen
 	Play media {media}	Media {media} afspelen
+	Play or pause the timeline	De tijdlijn afspelen of pauzeren
 	Play selection	Selectie afspelen
 	Play the course through by itself and report what happens	De hele cursus automatisch doorlopen en melden wat er gebeurt
 	Play the current slide as a learner sees it.	De huidige dia afspelen zoals een cursist deze ziet.
@@ -3808,6 +3849,7 @@
 	Regroup	Opnieuw groeperen
 	Regular	Standaard
 	Rejected rows: {n}	Afgewezen rijen: {n}
+	Relative to the object	Relatief aan het object
 	Remainder (modulo)	Rest (modulo)
 	Remove	Verwijderen
 	Remove All Cue Points	Alle cuepunten verwijderen
@@ -3999,6 +4041,7 @@
 	Reset zoom to 100%	Zoom terugzetten op 100%
 	Reset {label} to Normal	{label} herstellen naar Normaal
 	Resize box to fit text	Vak aanpassen aan tekst
+	Resize selected objects (Shift: larger)	Formaat van geselecteerde objecten aanpassen (Shift: grotere stappen)
 	Resize table	Tabelgrootte wijzigen
 	Resources	Bronnen
 	Restart course	Cursus opnieuw starten
@@ -4119,6 +4162,7 @@
 	Same as the component	Zoals de component
 	Same as the main language	Zoals de hoofdtaal
 	Same size	Gelijke grootte
+	Same text as {answers}: a change here changes them all.	Zelfde tekst als {answers}: een wijziging hier past ze allemaal aan.
 	Sample author	Voorbeeldauteur
 	Sample closed caption text	Voorbeeldtekst voor ondertiteling
 	Sample rate	Samplefrequentie
@@ -4174,6 +4218,7 @@
 	Saving files is desktop-only in this version	Bestanden opslaan is in deze versie alleen beschikbaar in de desktopapp
 	Saving video…	Video opslaan…
 	Saving…	Opslaan…
+	Say which language the course is written in	Geef aan in welke taal de cursus is geschreven
 	Scale	Schaal
 	Scale height	Hoogte schalen
 	Scale to fit	Passend schalen
@@ -4206,6 +4251,7 @@
 	Scrolling Panel	Scrollpaneel
 	Scrolling panel	Scrollpaneel
 	Search	Zoeken
+	Search by file name	Zoeken op bestandsnaam
 	Search by name	Zoeken op naam
 	Search commands, slides, objects…	Opdrachten, dia's en objecten zoeken…
 	Search comments	Opmerkingen doorzoeken
@@ -4215,6 +4261,7 @@
 	Search icons	Pictogrammen zoeken
 	Search icons by name	Pictogrammen zoeken op naam
 	Search labels…	Labels zoeken…
+	Search languages	Talen zoeken
 	Search shapes	Vormen zoeken
 	Search slides & questions…	Dia's en vragen zoeken…
 	Search text is too long	Zoektekst is te lang
@@ -4224,6 +4271,8 @@
 	Secondary background	Secundaire achtergrond
 	Secondary text	Secundaire tekst
 	Seconds	Seconden
+	Seconds after the object appears	Seconden nadat het object verschijnt
+	Seconds after the slide or layer starts	Seconden nadat de dia of laag begint
 	Secret	Secret
 	Section	Paragraaf
 	Section colour	Sectiekleur
@@ -4319,6 +4368,7 @@
 	Select at least two objects	Selecteer minstens twee objecten
 	Select every trigger in the list	Alle triggers in de lijst selecteren
 	Select media {name}	Media {name} selecteren
+	Select more cells of a table	Meer cellen van een tabel selecteren
 	Select one audio clip that has its file	Selecteer één audioclip waarvan het bestand aanwezig is
 	Select one button	Selecteer één knop
 	Select one button with an icon	Selecteer één knop met een pictogram
@@ -4368,7 +4418,9 @@
 	Sends results to a Learning Record Store.	Stuurt resultaten naar een Learning Record Store.
 	Sentence	Zin
 	Sentence case	Als in een zin
+	Sep	sep
 	Separate file (.srt)	Apart bestand (.srt)
+	Separate text for {answer}	Aparte tekst voor {answer}
 	Sepia	Sepia
 	Sequence	Volgorde
 	Sequential access	Sequentiële toegang
@@ -4658,6 +4710,7 @@
 	Slide options	Dia-opties
 	Slide player settings	Spelerinstellingen voor dia
 	Slide properties	Dia-eigenschappen
+	Slide saved as a template	Dia opgeslagen als sjabloon
 	Slide size	Diagrootte
 	Slide size ({ratio}) — click to change	Diagrootte ({ratio}) — klik om te wijzigen
 	Slide size is already at these dimensions	De diagrootte heeft al deze afmetingen
@@ -4666,6 +4719,7 @@
 	Slide templates	Diasjablonen
 	Slide text	Diatekst
 	Slide texts	Diateksten
+	Slide timeline	Diatijdlijn
 	Slide title	Diatitel
 	Slide transition	Diaovergang
 	Slide {number}	Dia {number}
@@ -4683,6 +4737,7 @@
 	Slides can't be pasted as text	Dia's kunnen niet als tekst worden geplakt
 	Slides from Outline…	Dia's uit opzet…
 	Slides from a .pptx file.	Dia's uit een .pptx-bestand.
+	Slides from a Word, text or Markdown document.	Dia's uit een Word-, tekst- of Markdown-document.
 	Slides from outline	Dia's uit opzet
 	Slides from outline…	Dia's uit opzet…
 	Slides in the menu	Dia's in het menu
@@ -4730,6 +4785,7 @@
 	Some transcript captions were shortened or left out at the 100-hour caption limit.	Enkele ondertitels uit het transcript zijn ingekort of weggelaten vanwege de limiet van 100 uur.
 	Sort	Sorteren
 	Sort A–Z	Sorteren A–Z
+	Sort by	Sorteren op
 	Sort glossary	Woordenlijst sorteren
 	Sort glossary terms alphabetically (A–Z)	Begrippen in de woordenlijst alfabetisch sorteren (A–Z)
 	Sort:	Sorteren:
@@ -4742,6 +4798,7 @@
 	Source document	Brondocument
 	Source scenes	Bronscènes
 	Source variable cannot be empty	Bronvariabele mag niet leeg zijn
+	Space	Spatie
 	Space + Drag	Spatie + slepen
 	Space after	Ruimte na
 	Space before	Ruimte voor
@@ -4807,6 +4864,7 @@
 	Start with the sound off	Starten met geluid uit
 	Starting camera preview…	Cameravoorbeeld starten…
 	Starting in {secs}…	Start over {secs}…
+	Starts	Start
 	Starts from the scenes and slides	Begint bij de scènes en dia's
 	Starts hidden	Begint verborgen
 	Starts with a condition you edit in the Question panel.	Begint met een voorwaarde die je in het paneel Vraag bewerkt.
@@ -5065,6 +5123,7 @@
 	The course title.	De titel van de cursus.
 	The course's colours are the pack's own. A variant keeps the colours the course has when you add it.	De kleuren van de cursus zijn de eigen kleuren van het pakket. Een variant bewaart de kleuren die de cursus heeft wanneer je hem toevoegt.
 	The course's embedded fonts.	De ingesloten lettertypen van de cursus.
+	The course's files and the player that opens them. A file is kept as it is when re-encoding would not make it smaller. Resources are never re-encoded.	De bestanden van de cursus en de speler die ze opent. Een bestand blijft zoals het is als opnieuw coderen het niet kleiner maakt. Bronnen worden nooit opnieuw gecodeerd.
 	The course's languages and translation files.	De talen van de cursus en de vertaalbestanden.
 	The current scene's position in the course (1 is the first scene).	De positie van de huidige scène in de cursus (1 is de eerste scène).
 	The current scene's title.	De titel van de huidige scène.
@@ -5098,6 +5157,7 @@
 	The image file is missing.	Het afbeeldingsbestand ontbreekt.
 	The labels marked in red are too long. Shorten them before applying.	De rood gemarkeerde labels zijn te lang. Kort ze in vóór het toepassen.
 	The language the canvas and Preview show	De taal die canvas en Voorbeeld tonen
+	The language the course is written in. Changing it translates nothing. Screen readers use it too.	De taal waarin de cursus is geschreven. Dit wijzigen vertaalt niets. Schermlezers gebruiken dit ook.
 	The learner gives a whole number from 0, typed or changed with plus and minus buttons	De cursist geeft een geheel getal vanaf 0, getypt of gewijzigd met plus- en minknoppen
 	The learner passes with this many points. The passing score in percent is then not used.	De cursist slaagt met dit aantal punten. De slagingsscore in procenten wordt dan niet gebruikt.
 	The learner picks objects on the slide	De cursist kiest objecten op de dia
@@ -5132,6 +5192,11 @@
 	The pack's own colours	De eigen kleuren van het pakket
 	The passing score as a percentage.	De slagingsscore als percentage.
 	The path '{src}' used by object {object} can't be included in a published package.	Het pad '{src}' dat door object {object} wordt gebruikt kan niet worden opgenomen in een gepubliceerd pakket.
+	The path has its own place on the slide, wherever the object is.	Het pad heeft een vaste plek op de dia, waar het object ook staat.
+	The path starts by itself. Its start is counted from the start of the slide or layer, and stays there when you move the object on the Timeline.	Het pad start vanzelf. De start wordt geteld vanaf het begin van de dia of laag en blijft daar staan als je het object op de tijdlijn verplaatst.
+	The path starts by itself. Its start is counted from when the object appears, and moves with the object on the Timeline.	Het pad start vanzelf. De start wordt geteld vanaf het moment dat het object verschijnt en beweegt mee met het object op de tijdlijn.
+	The path starts where the object is, and moves with it.	Het pad begint waar het object staat en beweegt mee.
+	The path waits for a trigger with the Move on path action.	Het pad wacht op een trigger met de actie Verplaatsen over pad.
 	The percentage of the course's slides the learner has viewed (0 to 100).	Het percentage dia's van de cursus dat de cursist heeft bekeken (0 tot 100).
 	The percentage of the current scene's slides the learner has viewed (0 to 100).	Het percentage dia's van de huidige scène dat de cursist heeft bekeken (0 tot 100).
 	The percentage of the menu's slides the learner has viewed (0 to 100).	Het percentage dia's uit het menu dat de cursist heeft bekeken (0 tot 100).
@@ -5187,15 +5252,20 @@
 	The strip with the controls. Off, the slide has the whole window.	De strook met de bediening. Uit: de dia heeft het hele venster.
 	The template “{name}”, which cannot work outside this course	Het sjabloon “{name}”, dat buiten deze cursus niet kan werken
 	The text has no highlight.	De tekst heeft geen markering.
+	The text of {n} question slide did not fit, so it is in the slide's notes.	De tekst van {n} vraagdia paste niet en staat daarom in de dianotities.
+	The text of {n} question slides did not fit, so it is in the slides' notes.	De tekst van {n} vraagdia's paste niet en staat daarom in de dianotities.
 	The text places of slides follow it until their text is changed.	De tekstplaatsen van dia's volgen het tot hun tekst wordt gewijzigd.
 	The texts went into {language}. The main language stays as it was.	De teksten zijn in {language} geplaatst. De hoofdtaal is gebleven zoals ze was.
+	The timeline ends before this start, so the path never plays. Start it earlier or make the timeline longer.	De tijdlijn eindigt vóór deze start, dus het pad wordt nooit afgespeeld. Start eerder of maak de tijdlijn langer.
 	The transcript has too many words to save. The previous transcript was kept.	Het transcript bevat te veel woorden om op te slaan. Het vorige transcript is behouden.
 	The transcript is too large to save (over 4 MB). The previous transcript was kept.	Het transcript is te groot om op te slaan (meer dan 4 MB). Het vorige transcript is behouden.
 	The translations are shown here first. Nothing changes until you click Apply.	De vertalingen worden eerst hier getoond. Er verandert niets totdat je op Toepassen klikt.
 	The trigger changed or was removed while the editor was open, so it was not saved. Open it again to edit it.	De trigger is gewijzigd of verwijderd terwijl de editor open stond en is daarom niet opgeslagen. Open hem opnieuw om te bewerken.
 	The variables are open in their own window.	De variabelen staan open in een eigen venster.
+	The web player in this program is from another version, so the course may not open. Run `cargo xtask build-player`, then build the editor again.	De webspeler in dit programma is van een andere versie, dus de cursus opent mogelijk niet. Voer `cargo xtask build-player` uit en bouw de editor opnieuw.
 	The word-timing helper can align a script. Download a transcription model for audio-only transcription.	De woordtiminghulp kan een script uitlijnen. Download een transcriptiemodel voor transcriptie van alleen audio.
 	The word-timing helper is included, so word times are sharpened automatically.	De woordtiminghulp is inbegrepen, dus woordtijden worden automatisch verfijnd.
+	The word-timing helper knows English only.	De woordtiminghulp kent alleen Engels.
 	Theme	Thema
 	Theme Fonts	Themalettertypen
 	Theme Options	Thema-opties
@@ -5264,6 +5334,8 @@
 	This format can't be sent.	Dit formaat kan niet worden verstuurd.
 	This icon has no such style	Dit pictogram heeft deze stijl niet
 	This is a theme pack, not a course. Open it from Design, Themes, Open theme pack.	Dit is een themapakket, geen cursus. Open het via Ontwerp, Thema's, Themapakket openen.
+	This is already the first scene	Dit is al de eerste scène
+	This is already the last scene	Dit is al de laatste scène
 	This is everything that would be shared besides your text.	Dit is alles wat naast je tekst zou worden gedeeld.
 	This is the end of the preview	Dit is het einde van het voorbeeld
 	This label is too long	Dit label is te lang
@@ -5272,6 +5344,8 @@
 	This layer	Deze laag
 	This layer has no text box	Deze laag heeft geen tekstvak
 	This look has a problem that stops it being saved as a pack.	Deze stijl heeft een probleem waardoor deze niet als pakket kan worden opgeslagen.
+	This model follows the course's language ({language}).	Dit model volgt de cursustaal ({language}).
+	This model understands English only.	Dit model begrijpt alleen Engels.
 	This object already has the maximum of {max} states. Skipped 1 file.	Dit object heeft al het maximum van {max} statussen. 1 bestand overgeslagen.
 	This object already has the maximum of {max} states. Skipped {skipped} files.	Dit object heeft al het maximum van {max} statussen. {skipped} bestanden overgeslagen.
 	This object already has the maximum of {n} states.	Dit object heeft al het maximum van {n} statussen.
@@ -5308,6 +5382,7 @@
 	This slide already uses the theme background	Deze dia gebruikt al de thema-achtergrond
 	This slide draws questions from a bank. Edit the draw in Properties.	Deze dia trekt vragen uit een vragenbank. Bewerk de selectie in Eigenschappen.
 	This slide has no master	Deze dia heeft geen diamodel
+	This slide has no notes. Text written in its notes shows here, to read while recording.	Deze dia heeft geen notities. Tekst in de notities verschijnt hier om voor te lezen tijdens het opnemen.
 	This slide has no picture to use.	Deze dia heeft geen afbeelding om te gebruiken.
 	This slide has no question	Deze dia heeft geen vraag
 	This slide has no question.	Deze dia heeft geen vraag.
@@ -5548,6 +5623,7 @@
 	Until end of slide	Tot einde van dia
 	Until slide end	Tot einde dia
 	Untitled slide	Naamloze dia
+	Unused	Ongebruikt
 	Unzip and upload the folder to any web server. Results are not reported to an LMS.	Pak de map uit en upload deze naar een webserver. Resultaten worden niet aan een LMS gerapporteerd.
 	Unzip the review copy and keep the media folder beside review.html.	Pak de beoordelingskopie uit en houd de mediamap naast review.html.
 	Up arrow	Pijl omhoog
@@ -5760,6 +5836,7 @@
 	When shown again	Bij opnieuw tonen
 	When started again	Bij opnieuw starten
 	When the course counts as complete is set where you publish it.	Wanneer de cursus als voltooid telt, stel je in waar je hem publiceert.
+	When the object's motion path starts, where it is, and how the object travels along it.	Wanneer het bewegingspad van het object start, waar het staat en hoe het object het volgt.
 	When the preview opens	Wanneer het voorbeeld opent
 	When the timeline ends	Wanneer de tijdlijn eindigt
 	When videos are watched	Wanneer de video's zijn bekeken
@@ -5770,6 +5847,7 @@
 	While this layer shows	Terwijl deze laag zichtbaar is
 	Whisper Base (English)	Whisper Base (Engels)
 	Whisper Large v3 Turbo	Whisper Large v3 Turbo
+	Whisper Large v3 Turbo and the Cohere models follow the course's language. The other models understand English only.	Whisper Large v3 Turbo en de Cohere-modellen volgen de cursustaal. De andere modellen begrijpen alleen Engels.
 	Whisper Medium (English)	Whisper Medium (Engels)
 	Whisper Small (English)	Whisper Small (Engels)
 	Whisper Tiny (English)	Whisper Tiny (Engels)
@@ -5782,6 +5860,7 @@
 	Whole seconds left in the quiz (0 without a time limit).	Resterende hele seconden in de quiz (0 zonder tijdslimiet).
 	Whole seconds left on this slide's timer	Hele seconden over op de timer van deze dia
 	Whole slide	Hele dia
+	Whole slide / Fixed scale at its normal distance	Hele dia / Vaste schaal op normale afstand
 	Whole table: click an edge to add or remove it	Hele tabel: klik op een rand om deze toe te voegen of te verwijderen
 	Whole word	Heel woord
 	Why?	Waarom?
@@ -5878,6 +5957,7 @@
 	Zoom In	Inzoomen
 	Zoom Out	Uitzoomen
 	Zoom Picture	Afbeelding zoomen
+	Zoom canvas or timeline	In- of uitzoomen op canvas of tijdlijn
 	Zoom in	Inzoomen
 	Zoom in / out	In- / uitzoomen
 	Zoom in on the slide canvas.	Inzoomen op het diacanvas.
@@ -6068,6 +6148,7 @@
 	{action} when {when}	{action} wanneer {when}
 	{action} when {when} if {condition}	{action} wanneer {when}, als {condition}
 	{action}: {name}	{action}: {name}
+	{added}. {moved}	{added}. {moved}
 	{audit_errors} accessibility findings. You can still publish.	{audit_errors} toegankelijkheidsbevindingen. Je kunt nog steeds publiceren.
 	{bank}: {title}	{bank}: {title}
 	{base} ({formatted})	{base} ({formatted})
@@ -6082,6 +6163,7 @@
 	{count}	{count}
 	{count} triggers use "{name}". Deleting this cue also removes those triggers.	{count} triggers gebruiken "{name}". Als je deze cue verwijdert, worden die triggers ook verwijderd.
 	{cur_cols}	{cur_cols}
+	{day} {month} {year}, {time}	{day} {month} {year}, {time}
 	{done} of {total}	{done} van {total}
 	{done} of {total} MB	{done} van {total} MB
 	{done} of {total} texts translated	{done} van {total} teksten vertaald
@@ -6108,6 +6190,7 @@
 	{item} belongs on {target}	{item} hoort bij {target}
 	{kb} KB	{kb} KB
 	{kind} (reset to restore)	{kind} (opnieuw instellen om te herstellen)
+	{kind} ({count})	{kind} ({count})
 	{kind} {n}	{kind} {n}
 	{label}  ({px} px)	{label}  ({px} px)
 	{label} (Auto)	{label} (Automatisch)
@@ -6162,6 +6245,7 @@
 	{name}: wrong	{name}: onjuist
 	{name}\n{help_line}	{name}\n{help_line}
 	{name}\n{reason}	{name}\n{reason}
+	{number} {title}	{number} {title}
 	{number}.	{number}.
 	{number}. {title}	{number}. {title}
 	{n}	{n}
@@ -6233,6 +6317,8 @@
 	{n} triggers on this slide need attention	{n} triggers op deze dia hebben aandacht nodig
 	{n} triggers point at objects not on this slide	{n} triggers verwijzen naar objecten die niet op deze dia staan
 	{n} triggers selected	{n} triggers geselecteerd
+	{n} use	{n} keer gebruikt
+	{n} uses	{n} keer gebruikt
 	{n} video, this design has room for {room}	{n} video, dit ontwerp heeft plek voor {room}
 	{n} videos, this design has room for {room}	{n} video's, dit ontwerp heeft plek voor {room}
 	{n} warning. You can still publish.	{n} waarschuwing. Je kunt nog steeds publiceren.
@@ -6270,6 +6356,7 @@
 	{reason} — needs a manual test	{reason} — handmatige test nodig
 	{reason}, if {condition}	{reason}, als {condition}
 	{rows} × {columns} table	Tabel van {rows} × {columns}
+	{sc} / Ctrl+Shift+Z	{sc} / Ctrl+Shift+Z
 	{seconds} s	{seconds} s
 	{setting}: these slides use their own setting: {slides}	{setting}: deze dia's gebruiken hun eigen instelling: {slides}
 	{severity} [{criterion}]{object} — {message}	{severity} [{criterion}]{object} — {message}
@@ -6313,6 +6400,7 @@
 	{weight} px	{weight} px
 	{what}; clip length unknown	{what}; cliplengte onbekend
 	{what}; clip length {length}	{what}; cliplengte {length}
+	{width} × {height} px	{width} × {height} px
 	{words} words	{words} woorden
 	{word}	{word}
 	{w} px	{w} px
@@ -6587,6 +6675,7 @@
 @id	results.insert	Resultaatdia
 @id	scene.add	Nieuwe scène
 @id	scene.delete	Scène verwijderen
+@id	scene.move	Scène verplaatsen
 @id	scene.update	Scène-eigenschappen
 @id	shape.change_kind	Vorm wijzigen
 @id	slide.add	Nieuwe dia
@@ -6675,37 +6764,185 @@
 @msg	"{category}" is not an icon category	"{category}" is geen pictogramcategorie
 @msg	"{layout}" is not a layout	"{layout}" is geen indeling
 @msg	"{name}" is not in the icon library	"{name}" staat niet in de pictogrambibliotheek
+@msg	1 object is off the slide and can still be read by screen readers, reached by keyboard, or play sound: {names}.	1 object staat buiten de dia en kan nog steeds door schermlezers worden voorgelezen, met het toetsenbord worden bereikt of geluid afspelen: {names}.
+@msg	Add a Pause timer or Reset timer trigger so learners can extend or stop the countdown.	Voeg een trigger Timer pauzeren of Timer herstellen toe zodat cursisten het aftellen kunnen verlengen of stoppen.
+@msg	Add a WebVTT captions file in the object's Properties panel.	Voeg een WebVTT-ondertitelingsbestand toe in het paneel Eigenschappen van het object.
+@msg	Add a WebVTT captions file, or make a transcript available elsewhere.	Voeg een WebVTT-ondertitelingsbestand toe of bied ergens anders een transcript aan.
+@msg	Add a chart title or an accessibility description explaining what the chart shows.	Voeg een diagramtitel of een toegankelijkheidsbeschrijving toe die uitlegt wat het diagram laat zien.
+@msg	Add a click or key press trigger on the same object so keyboard users can reach it.	Voeg een klik- of toetstrigger toe aan hetzelfde object zodat toetsenbordgebruikers het kunnen bereiken.
+@msg	Add a clickable or key-triggered Pause timeline action, or let the learner advance with Next.	Voeg een actie Tijdlijn pauzeren toe via klik of toets, of laat de cursist doorgaan met Volgende.
+@msg	Add a description or name to the group, or give one of its members text or alt text.	Voeg een beschrijving of naam toe aan de groep, of geef een van de onderdelen tekst of alt-tekst.
+@msg	Add a description that says what the video shows, or mark it decorative.	Voeg een beschrijving toe die vertelt wat de video laat zien, of markeer deze als decoratief.
+@msg	Add a label or description that names what it does, or mark it decorative.	Voeg een label of beschrijving toe die aangeeft wat het doet, of markeer het als decoratief.
+@msg	Add a screen-reader label to each hotspot area, including incorrect ones.	Voeg een schermlezerlabel toe aan elk hotspotgebied, ook de foute.
+@msg	Add a trigger that pauses or stops it, or turn off autoplay.	Voeg een trigger toe die dit pauzeert of stopt, of zet automatisch afspelen uit.
+@msg	Add alt text that says what the answer picture shows, or remove the picture.	Voeg alt-tekst toe die vertelt wat de afbeelding bij het antwoord laat zien, of verwijder de afbeelding.
+@msg	Add alt text that says what the image shows, or mark it decorative.	Voeg alt-tekst toe die vertelt wat de afbeelding laat zien, of markeer deze als decoratief.
+@msg	Add at least one incorrect hotspot region with a screen-reader label.	Voeg minstens één fout hotspotgebied met een schermlezerlabel toe.
+@msg	Answer input	Antwoordveld
+@msg	Bars that do not start at zero can mislead.	Staven die niet bij nul beginnen kunnen misleidend zijn.
+@msg	Best practice	Goede gewoonte
+@msg	Button label "{text}"	Knoplabel "{text}"
 @msg	Charts can't be placed on a slide master.	Diagrammen kunnen niet op een diamodel worden geplaatst.
+@msg	Check it in Preview at a phone size, or set Phone layout to Whole slide for this slide.	Controleer de dia in Voorbeeld op telefoonformaat, of zet Telefoonindeling voor deze dia op Hele dia.
+@msg	Check the text where it appears and keep enough contrast on every part of the background. The player may scale text.	Controleer de tekst waar deze staat en zorg voor genoeg contrast op elk deel van de achtergrond. De speler kan tekst schalen.
+@msg	Choice "{text}"	Keuze "{text}"
+@msg	Could not initialize player.	Kan de speler niet initialiseren.
+@msg	Double-click has no keyboard equivalent; add a click or key trigger too.	Dubbelklikken heeft geen alternatief voor het toetsenbord; voeg ook een klik- of toetstrigger toe.
+@msg	Fail (with retry) failed: {reason}	Gezakt (met herkansing): test mislukt – {reason}
+@msg	Fail (with retry) needs manual test ({note})	Gezakt (met herkansing): moet handmatig worden getest ({note})
+@msg	Fail (with retry) stuck on '{slide}'	Gezakt (met herkansing): blijft hangen op "{slide}"
+@msg	Fail (with retry) works ✓	Gezakt (met herkansing): werkt ✓
+@msg	Fail failed: {reason}	Gezakt: test mislukt – {reason}
+@msg	Fail learner did not run.	Gezakt: de test is niet uitgevoerd.
+@msg	Fail needs manual test ({note})	Gezakt: moet handmatig worden getest ({note})
+@msg	Fail stuck on '{slide}'	Gezakt: blijft hangen op "{slide}"
+@msg	Fail works ✓	Gezakt: werkt ✓
+@msg	Freeform or variable/state-graded question needs a manual test.	Een vraag met vrije vorm of een vraag die met variabelen of statussen wordt beoordeeld moet handmatig worden getest.
+@msg	Give each object its own focus_order, or remove it to keep the default reading order.	Geef elk object een eigen focus_order, of verwijder deze om de standaard leesvolgorde te behouden.
+@msg	Give it a place from 1 on, or none.	Geef het een plek vanaf 1, of geen.
+@msg	Hotspot area "{area}" has its centre outside the hotspot image.	Hotspotgebied "{area}" heeft het middelpunt buiten de hotspotafbeelding.
+@msg	Incorrect hotspot area "{area}" has its centre inside a correct area, so choosing it would grade as correct.	Het foute hotspotgebied "{area}" heeft het middelpunt binnen een goed gebied, dus het kiezen ervan zou als goed worden beoordeeld.
+@msg	Interactive group "{group}" has no label.	Interactieve groep "{group}" heeft geen label.
+@msg	Label some incorrect areas too, or the list gives the answer away.	Geef ook enkele foute gebieden een label, anders verklapt de lijst het antwoord.
+@msg	Made no progress on this slide.	Geen voortgang op deze dia.
+@msg	Make the clickable area at least 24 by 24 slide px, or move the action to a larger control.	Maak het klikbare gebied minstens 24 bij 24 dia-px, of verplaats de actie naar een groter bedieningselement.
+@msg	Make the control higher or its label shorter.	Maak het bedieningselement hoger of het label korter.
+@msg	Match item "{text}"	Koppelitem "{text}"
+@msg	Match target "{text}"	Koppeldoel "{text}"
+@msg	Move the hotspot area so its centre lies inside the hotspot image.	Verplaats het hotspotgebied zodat het middelpunt binnen de hotspotafbeelding ligt.
+@msg	Move the incorrect hotspot area so its centre does not overlap a correct area.	Verplaats het foute hotspotgebied zodat het middelpunt niet op een goed gebied ligt.
+@msg	Move the object onto the slide, hide it in the editor, or remove it if it is a draft.	Verplaats het object naar de dia, verberg het in de editor of verwijder het als het een concept is.
+@msg	Move the text apart from what it overlaps, make it larger, or hide the block on phones.	Haal de tekst weg bij wat hij overlapt, maak hem groter of verberg het blok op telefoons.
+@msg	No enabled navigation, trigger, or Next button can advance from this slide.	Geen enkele ingeschakelde navigatie, trigger of knop Volgende kan verder vanaf deze dia.
+@msg	Objects {objects} share focus_order {order}.	Objecten {objects} delen focus_order {order}.
+@msg	On a phone Next stays locked on this slide: it waits until a video is watched, but the video is hidden on phones and nothing starts it.	Op een telefoon blijft Volgende geblokkeerd op deze dia: de knop wacht tot een video is bekeken, maar de video is verborgen op telefoons en niets start hem.
+@msg	On a phone a control on this slide gets narrower, and its label may need more lines than it has room for.	Op een telefoon wordt een bedieningselement op deze dia smaller en heeft het label mogelijk meer regels nodig dan er ruimte is.
+@msg	On a phone nothing on this slide leads on, because what does is hidden on phones.	Op een telefoon leidt niets op deze dia verder, omdat wat dat doet verborgen is op telefoons.
+@msg	On a phone some text on this slide is smaller than 14 points, because it is part of a control or drawn as one block with what is around it.	Op een telefoon is sommige tekst op deze dia kleiner dan 14 punten, omdat die deel uitmaakt van een bedieningselement of als één blok met de omgeving wordt getekend.
+@msg	On a phone this slide shows whole, because {reason}.	Op een telefoon wordt deze dia helemaal getoond, want {reason}.
+@msg	Pass failed: {reason}	Geslaagd: test mislukt – {reason}
+@msg	Pass learner did not pass the quiz.	De test voor geslaagd heeft de quiz niet gehaald.
+@msg	Pass learner did not run.	Geslaagd: de test is niet uitgevoerd.
+@msg	Pass needs manual test ({note})	Geslaagd: moet handmatig worden getest ({note})
+@msg	Pass stuck on '{slide}'	Geslaagd: blijft hangen op "{slide}"
+@msg	Pass works ✓	Geslaagd: werkt ✓
+@msg	Peak resume data: {size}/{limit} characters	Maximale grootte van hervattingsgegevens: {size}/{limit} tekens
+@msg	Peak resume data: {size}/{limit} characters (OVERFLOW)	Maximale grootte van hervattingsgegevens: {size}/{limit} tekens (TE GROOT)
+@msg	Pie and doughnut charts ignore negative values.	Cirkel- en ringdiagrammen negeren negatieve waarden.
+@msg	Pie and doughnut charts plot only the first series.	Cirkel- en ringdiagrammen tonen alleen de eerste reeks.
+@msg	Player state invalid ({n} issue(s)).	Ongeldige spelerstatus ({n} probleem/problemen).
+@msg	Question bank: {passed}/{total} seeds passed	Vragenbank: {passed}/{total} trekkingen geslaagd
+@msg	Question prompt "{text}"	Vraagtekst "{text}"
+@msg	Raise it to at least 16 slide px. The player may scale text, so treat this as a floor.	Vergroot dit tot minstens 16 dia-px. De speler kan tekst schalen, dus beschouw dit als een minimum.
+@msg	Reached step cap ({n} steps).	Stappenlimiet bereikt ({n} stappen).
+@msg	Reached total step cap ({n}).	Totale stappenlimiet bereikt ({n}).
+@msg	Remove `decorative` and give the object a label, or stop it taking clicks.	Verwijder `decorative` en geef het object een label, of zorg dat het geen klikken aanneemt.
+@msg	Resume failed: {reason}	Hervatten: test mislukt – {reason}
+@msg	Resume learner did not run.	Hervatten: de test is niet uitgevoerd.
+@msg	Resume needs manual test ({note})	Hervatten: moet handmatig worden getest ({note})
+@msg	Resume returns to slide {n} ({title}) ✓	Hervatten: keert terug naar dia {n} ({title}) ✓
+@msg	Resume returns to slide {n} ✓	Hervatten: keert terug naar dia {n} ✓
+@msg	Resume stuck on '{slide}'	Hervatten: blijft hangen op "{slide}"
+@msg	Resume works ✓	Hervatten: werkt ✓
+@msg	Resumed state invalid ({n} issue(s)).	Ongeldige hervatte status ({n} probleem/problemen).
+@msg	Run JavaScript needs a manual test in a browser.	JavaScript uitvoeren moet handmatig in een browser worden getest.
+@msg	Screen-reader users can't answer this hotspot. Give its areas a screen-reader label.	Gebruikers van schermlezers kunnen deze hotspot niet beantwoorden. Geef de gebieden een schermlezerlabel.
+@msg	Set a link colour that contrasts at least 4.5:1 with the theme background.	Stel een kleur voor koppelingen in met minstens 4.5:1 contrast met de thema-achtergrond.
+@msg	Set a secondary text colour and secondary background colour that contrast at least 4.5:1.	Stel een secundaire tekstkleur en secundaire achtergrondkleur in met minstens 4.5:1 contrast.
+@msg	Set a visited link colour that contrasts at least 4.5:1 with the theme background.	Stel een kleur voor bezochte koppelingen in met minstens 4.5:1 contrast met de thema-achtergrond.
+@msg	Shape text "{text}"	Vormtekst "{text}"
+@msg	Show the object on phones, or show Previous and Next on this slide.	Toon het object op telefoons, of toon Vorige en Volgende op deze dia.
+@msg	Show the video on phones, let it start by itself, or change when Next unlocks on this slide.	Toon de video op telefoons, laat hem vanzelf starten of wijzig wanneer Volgende op deze dia wordt ontgrendeld.
+@msg	Skipped after reaching total step cap.	Overgeslagen nadat de totale stappenlimiet is bereikt.
+@msg	Text "{text}"	Tekst "{text}"
+@msg	Text "{text}" is {size} slide px, under 16 px (12 pt).	Tekst "{text}" is {size} dia-px, kleiner dan 16 px (12 pt).
+@msg	The audio has no captions.	De audio heeft geen ondertiteling.
+@msg	The audio plays automatically and no trigger pauses or stops it.	De audio speelt automatisch af en geen enkele trigger pauzeert of stopt hem.
+@msg	The chart has no title or description.	Het diagram heeft geen titel of beschrijving.
+@msg	The course title is empty.	De cursustitel is leeg.
+@msg	The image has no alt text.	De afbeelding heeft geen alt-tekst.
+@msg	The interactive area is {width} by {height} slide px, under 24 by 24 px.	Het interactieve gebied is {width} bij {height} dia-px, kleiner dan 24 bij 24 px.
+@msg	The interactive object has no label.	Het interactieve object heeft geen label.
+@msg	The legend may have no room for every name. Make the chart larger, its text smaller or its names shorter.	De legenda heeft mogelijk geen ruimte voor alle namen. Maak het diagram groter, de tekst kleiner of de namen korter.
+@msg	The object is marked decorative but takes pointer input.	Het object is gemarkeerd als decoratief, maar reageert op de aanwijzer.
+@msg	The picture for choice "{choice}" has no alt text.	De afbeelding bij keuze "{choice}" heeft geen alt-tekst.
+@msg	The place of an object in the phone's column is not between 1 and 999.	De positie van een object in de telefoonkolom ligt niet tussen 1 en 999.
+@msg	The slide title is empty.	De diatitel is leeg.
+@msg	The video has no captions.	De video heeft geen ondertiteling.
+@msg	The video has no description.	De video heeft geen beschrijving.
+@msg	The video plays automatically and no trigger pauses or stops it.	De video speelt automatisch af en geen enkele trigger pauzeert of stopt hem.
+@msg	This slide advances automatically when its timeline ends or reaches a cue, without a pause control.	Deze dia gaat automatisch verder wanneer de tijdlijn eindigt of een cuepunt bereikt, zonder pauzeknop.
+@msg	Timer "{timer}" advances or submits automatically when it ends without a pause or reset control.	De timer "{timer}" gaat automatisch verder of dient in wanneer hij eindigt, zonder pauzeer- of herstelknop.
+@msg	Trigger can never run because an earlier trigger on the same event leaves the slide.	De trigger kan nooit worden uitgevoerd omdat een eerdere trigger bij dezelfde gebeurtenis de dia verlaat.
+@msg	Use a darker or lighter colour for the text or its background. The player may scale text, so check the slide at the size it will be shown.	Gebruik een donkerdere of lichtere kleur voor de tekst of de achtergrond. De speler kan tekst schalen, dus controleer de dia op het formaat waarop deze wordt getoond.
+@msg	Word bank sentence "{text}"	Zin uit woordenbank "{text}"
+@msg	Word bank word "{text}"	Woord uit woordenbank "{text}"
+@msg	Write a title that describes the slide.	Schrijf een titel die de dia beschrijft.
+@msg	Write a title that names the course.	Schrijf een titel die de cursus benoemt.
 @msg	`{key}` is too long	`{key}` is te lang
 @msg	`{key}` must be a colour like #RRGGBB	`{key}` moet een kleur zijn zoals #RRGGBB
 @msg	`{key}` must be a finite number	`{key}` moet een eindig getal zijn
 @msg	`{key}` must be at most {max}	`{key}` mag maximaal {max} zijn
 @msg	a comment with id "{id}" already exists	er bestaat al een opmerking met ID "{id}"
+@msg	all conditions must be met	alle voorwaarden moeten kloppen
+@msg	an object can be dragged anywhere on it	een object kan er overal op worden gesleept
 @msg	bad params for {cmd}: {detail}	ongeldige parameters voor {cmd}: {detail}
 @msg	bank "{id}" does not exist	vragenbank "{id}" bestaat niet
 @msg	bank "{id}" is drawn from; remove those draws first	er wordt uit vragenbank "{id}" geselecteerd; verwijder die selecties eerst
+@msg	blocks clicks on the slide	blokkeert klikken op de dia
 @msg	color "{color}" is not #RRGGBB or #RRGGBBAA	kleur "{color}" is niet in het formaat #RRGGBB of #RRGGBBAA
 @msg	comment "{id}" does not exist	opmerking "{id}" bestaat niet
 @msg	comment cannot be written: {error}	opmerking kan niet worden opgeslagen: {error}
 @msg	comments cannot be exported: {error}	opmerkingen kunnen niet worden geëxporteerd: {error}
+@msg	condition nesting limit reached	limiet voor geneste voorwaarden bereikt
 @msg	cue "{cue}" is not defined	cue "{cue}" bestaat niet
 @msg	cue "{cue}" is not defined on "{object}"	cue "{cue}" bestaat niet op "{object}"
 @msg	cue "{cue}" is not on "{object}"	cue "{cue}" staat niet op "{object}"
 @msg	cue "{cue}" not found	cue "{cue}" niet gevonden
 @msg	effect "{effect}" is only for a spotlight	effect "{effect}" werkt alleen voor een spotlicht
+@msg	error	fout
+@msg	every entry of the menu is hidden: the player's menu is empty	elk menu-item is verborgen: het spelermenu is leeg
+@msg	everything on it overlaps or belongs together	alles erop overlapt elkaar of hoort bij elkaar
 @msg	glossary entry "{id}" does not exist	woordenlijstitem "{id}" bestaat niet
+@msg	group "{group}" has only one member on this layer	groep "{group}" heeft maar één onderdeel op deze laag
 @msg	group "{group}" is not on slide "{slide}"	groep "{group}" staat niet op dia "{slide}"
 @msg	id "{id}" must contain only [A-Za-z0-9_-]	ID "{id}" mag alleen [A-Za-z0-9_-] bevatten
 @msg	invalid animation: {error}	ongeldige animatie: {error}
 @msg	invalid color hex "{hex}"	ongeldige hexkleur "{hex}"
 @msg	invalid player preset JSON: {error}	ongeldige JSON voor spelervoorinstelling: {error}
+@msg	it has a spotlight	er is een spotlicht
 @msg	layer "{layer}" is not on slide "{slide}"	laag "{layer}" staat niet op dia "{slide}"
 @msg	layer "{layer}" is not on this slide	laag "{layer}" staat niet op deze dia
 @msg	master "{id}" does not exist	diamodel "{id}" bestaat niet
 @msg	missing `{key}`	`{key}` ontbreekt
+@msg	negated condition was true	de omgekeerde voorwaarde was waar
+@msg	no alternative condition matched	geen enkele alternatieve voorwaarde kwam overeen
+@msg	no control on this slide submits the question: add a Submit button or turn on the player bar's Submit	geen enkel bedieningselement op deze dia dient de vraag in: voeg een knop Indienen toe of zet Indienen aan op de spelerbalk
 @msg	no table cell {row},{column}	tabelcel {row},{column} bestaat niet
 @msg	no table column {index}	tabelkolom {index} bestaat niet
 @msg	no table row {index}	tabelrij {index} bestaat niet
+@msg	no trigger runs submit_question, so this question can never be graded	geen enkele trigger voert submit_question uit, dus deze vraag kan nooit worden beoordeeld
+@msg	not ({object} has been visited)	niet ({object} is bezocht)
+@msg	not ({object} has not been visited)	niet ({object} is niet bezocht)
+@msg	not ({object} state is not {state}) ({name} state is {actual})	niet (de status van {object} is niet {state}) (de status van {name} is {actual})
+@msg	not ({object} state is {state}) ({name} state is {actual})	niet (de status van {object} is {state}) (de status van {name} is {actual})
+@msg	not ({variable} < {value}) ({name} is {actual})	niet ({variable} < {value}) ({name} is {actual})
+@msg	not ({variable} <= {value}) ({name} is {actual})	niet ({variable} <= {value}) ({name} is {actual})
+@msg	not ({variable} > {value}) ({name} is {actual})	niet ({variable} > {value}) ({name} is {actual})
+@msg	not ({variable} >= {value}) ({name} is {actual})	niet ({variable} >= {value}) ({name} is {actual})
+@msg	not ({variable} contains (ignore case) {value}) ({name} is {actual})	niet ({variable} bevat (hoofdletterongevoelig) {value}) ({name} is {actual})
+@msg	not ({variable} contains {value}) ({name} is {actual})	niet ({variable} bevat {value}) ({name} is {actual})
+@msg	not ({variable} does not equal {value}) ({name} is {actual})	niet ({variable} is niet gelijk aan {value}) ({name} is {actual})
+@msg	not ({variable} ends with (ignore case) {value}) ({name} is {actual})	niet ({variable} eindigt op (hoofdletterongevoelig) {value}) ({name} is {actual})
+@msg	not ({variable} ends with {value}) ({name} is {actual})	niet ({variable} eindigt op {value}) ({name} is {actual})
+@msg	not ({variable} equals (ignore case) {value}) ({name} is {actual})	niet ({variable} is gelijk aan (hoofdletterongevoelig) {value}) ({name} is {actual})
+@msg	not ({variable} equals {value}) ({name} is {actual})	niet ({variable} is gelijk aan {value}) ({name} is {actual})
+@msg	not ({variable} is empty) ({name} is {actual})	niet ({variable} is leeg) ({name} is {actual})
+@msg	not ({variable} starts with (ignore case) {value}) ({name} is {actual})	niet ({variable} begint met (hoofdletterongevoelig) {value}) ({name} is {actual})
+@msg	not ({variable} starts with {value}) ({name} is {actual})	niet ({variable} begint met {value}) ({name} is {actual})
+@msg	note	opmerking
+@msg	nothing but a background shows on its base layer	alleen een achtergrond is zichtbaar op de basislaag
 @msg	object "{id}" has text, and the new shape cannot hold text	object "{id}" bevat tekst, en de nieuwe vorm kan geen tekst bevatten
 @msg	object "{id}" is not a Lottie object	object "{id}" is geen Lottie-object
 @msg	object "{id}" is not a button	object "{id}" is geen knop
@@ -6728,6 +6965,7 @@
 @msg	palette colour "{id}" does not exist	paletkleur "{id}" bestaat niet
 @msg	resource "{id}" does not exist	bron "{id}" bestaat niet
 @msg	scene "{id}" does not exist	scène "{id}" bestaat niet
+@msg	scene "{scene}" has no slides	scène "{scene}" heeft geen dia's
 @msg	scrolling panel "{id}" cannot be inside another panel	scrollpaneel "{id}" kan niet in een ander scrollpaneel staan
 @msg	slide "{id}" does not exist	dia "{id}" bestaat niet
 @msg	state "{state}" already exists	status "{state}" bestaat al
@@ -6735,7 +6973,9 @@
 @msg	state "{state}" not found on object "{id}"	status "{state}" niet gevonden op object "{id}"
 @msg	state '{state}' already exists	status '{state}' bestaat al
 @msg	status "{status}" is not open, fixed, or won't fix	status "{status}" moet open, fixed of won't fix zijn
+@msg	submit trigger on a slide without a question never fires	een indientrigger op een dia zonder vraag gaat nooit af
 @msg	text style "{id}" does not exist	tekststijl "{id}" bestaat niet
+@msg	the question's {what} is not fully inside the slide	{what} van de vraag valt niet helemaal binnen de dia
 @msg	trigger "{id}" does not exist	trigger "{id}" bestaat niet
 @msg	unknown command "{cmd}"	onbekende opdracht "{cmd}"
 @msg	unknown parameter `{key}`	onbekende parameter `{key}`
@@ -6743,8 +6983,32 @@
 @msg	variable "{name}" already exists	variabele "{name}" bestaat al
 @msg	variable "{name}" does not exist	variabele "{name}" bestaat niet
 @msg	variable "{name}" is not true/false	variabele "{name}" is geen waar/onwaar-variabele
+@msg	warning	waarschuwing
 @msg	web URL "{url}" must be an https:// address or iframe embed code	web-URL "{url}" moet een https://-adres of iframe-insluitcode zijn
+@msg	what stands on its picture would be too small to touch	wat op de afbeelding staat zou te klein zijn om aan te raken
 @msg	which must be 'entrance' or 'exit', got "{which}"	which moet 'entrance' of 'exit' zijn, niet "{which}"
+@msg	{n} LMS issue(s)	{n} LMS-probleem/-problemen
+@msg	{n} item(s) need manual test	{n} item(s) moeten handmatig worden getest
+@msg	{n} objects are off the slide and can still be read by screen readers, reached by keyboard, or play sound: {names}.	{n} objecten staan buiten de dia en kunnen nog steeds door schermlezers worden voorgelezen, met het toetsenbord worden bereikt of geluid afspelen: {names}.
+@msg	{object} state is {actual} (expected not {state})	de status van {object} is {actual} (verwacht niet {state})
+@msg	{object} state is {actual} (expected {state})	de status van {object} is {actual} (verwacht {state})
+@msg	{subject} colour has {ratio}:1 contrast against its background; {minimum}:1 is the minimum here.	{subject}: de kleur heeft {ratio}:1 contrast met de achtergrond; het minimum is hier {minimum}:1.
+@msg	{subject} has {ratio}:1 contrast against its background; {minimum}:1 is the minimum here.	{subject} heeft {ratio}:1 contrast met de achtergrond; het minimum is hier {minimum}:1.
+@msg	{subject} sits over an image, video, control or partly covering shape, so its background cannot be measured.	{subject} staat boven een afbeelding, video, bedieningselement of gedeeltelijk afdekkende vorm, dus de achtergrond kan niet worden gemeten.
+@msg	{variable} < {value} ({name} is {actual})	{variable} < {value} ({name} is {actual})
+@msg	{variable} <= {value} ({name} is {actual})	{variable} <= {value} ({name} is {actual})
+@msg	{variable} > {value} ({name} is {actual})	{variable} > {value} ({name} is {actual})
+@msg	{variable} >= {value} ({name} is {actual})	{variable} >= {value} ({name} is {actual})
+@msg	{variable} contains (ignore case) {value} ({name} is {actual})	{variable} bevat (hoofdletterongevoelig) {value} ({name} is {actual})
+@msg	{variable} contains {value} ({name} is {actual})	{variable} bevat {value} ({name} is {actual})
+@msg	{variable} does not equal {value} ({name} is {actual})	{variable} is niet gelijk aan {value} ({name} is {actual})
+@msg	{variable} ends with (ignore case) {value} ({name} is {actual})	{variable} eindigt op (hoofdletterongevoelig) {value} ({name} is {actual})
+@msg	{variable} ends with {value} ({name} is {actual})	{variable} eindigt op {value} ({name} is {actual})
+@msg	{variable} equals (ignore case) {value} ({name} is {actual})	{variable} is gelijk aan (hoofdletterongevoelig) {value} ({name} is {actual})
+@msg	{variable} equals {value} ({name} is {actual})	{variable} is gelijk aan {value} ({name} is {actual})
+@msg	{variable} is empty ({name} is {actual})	{variable} is leeg ({name} is {actual})
+@msg	{variable} starts with (ignore case) {value} ({name} is {actual})	{variable} begint met (hoofdletterongevoelig) {value} ({name} is {actual})
+@msg	{variable} starts with {value} ({name} is {actual})	{variable} begint met {value} ({name} is {actual})
 @plural	+ {n} more LMS problem|+ {n} more LMS problems	+ nog {n} LMS-probleem|+ nog {n} LMS-problemen
 @plural	+ {n} more warning|+ {n} more warnings	+ nog {n} waarschuwing|+ nog {n} waarschuwingen
 @plural	Add its {n} slide template|Add its {n} slide templates	{n} bijbehorend diasjabloon toevoegen|{n} bijbehorende diasjablonen toevoegen
@@ -6774,6 +7038,7 @@
 @plural	Skipped {n} image that changed or no longer exists.|Skipped {n} images that changed or no longer exist.	{n} afbeelding overgeslagen die is gewijzigd of niet meer bestaat.|{n} afbeeldingen overgeslagen die zijn gewijzigd of niet meer bestaan.
 @plural	Skipped {n} inside a variable reference.|Skipped {n} inside variable references.	{n} overgeslagen in een variabeleverwijzing.|{n} overgeslagen in variabeleverwijzingen.
 @plural	Skipped {n} text that would be left empty, such as a glossary term or a title.|Skipped {n} texts that would be left empty, such as a glossary term or a title.	{n} tekst overgeslagen die leeg zou blijven, zoals een begrip uit de woordenlijst of een titel.|{n} teksten overgeslagen die leeg zouden blijven, zoals een begrip uit de woordenlijst of een titel.
+@plural	The text of {n} question slide did not fit, so it is in the slide's notes.|The text of {n} question slides did not fit, so it is in the slides' notes.	De tekst van {n} vraagdia paste niet en staat daarom in de dianotities.|De tekst van {n} vraagdia's paste niet en staat daarom in de dianotities.
 @plural	Theme applied: {n} place changed|Theme applied: {n} places changed	Thema toegepast: {n} plek gewijzigd|Thema toegepast: {n} plekken gewijzigd
 @plural	This course has {n} problem to fix before publishing.|This course has {n} problems to fix before publishing.	Deze cursus heeft {n} probleem dat je vóór het publiceren moet oplossen.|Deze cursus heeft {n} problemen die je vóór het publiceren moet oplossen.
 @plural	Updated {n} image.|Updated {n} images.	{n} afbeelding bijgewerkt.|{n} afbeeldingen bijgewerkt.
@@ -6822,6 +7087,7 @@
 @plural	{n} translation is not applied. Close and lose it?|{n} translations are not applied. Close and lose them?	{n} vertaling is niet toegepast. Sluiten en de vertaling verliezen?|{n} vertalingen zijn niet toegepast. Sluiten en de vertalingen verliezen?
 @plural	{n} translation is not applied. Translate again and lose it?|{n} translations are not applied. Translate again and lose them?	{n} vertaling is niet toegepast. Opnieuw vertalen en deze verliezen?|{n} vertalingen zijn niet toegepast. Opnieuw vertalen en deze verliezen?
 @plural	{n} trigger|{n} triggers	{n} trigger|{n} triggers
+@plural	{n} use|{n} uses	{n} keer gebruikt|{n} keer gebruikt
 @plural	{n} video, this design has room for {room}|{n} videos, this design has room for {room}	{n} video, dit ontwerp heeft plek voor {room}|{n} video's, dit ontwerp heeft plek voor {room}
 @plural	{n} warning. You can still publish.|{n} warnings. You can still publish.	{n} waarschuwing. Je kunt nog steeds publiceren.|{n} waarschuwingen. Je kunt nog steeds publiceren.
 @plural	{status}; {n} copy of a component became ordinary objects|{status}; {n} copies of components became ordinary objects	{status}; {n} kopie van een component is gewone objecten geworden|{status}; {n} kopieën van componenten zijn gewone objecten geworden
@@ -6873,4 +7139,4 @@ timeline target	this layer	tijdlijn van deze laag
 timeline target	timeline	tijdlijn
 verb	Format	Opmaak
 verb	Open…	Openen…
-# end-of-catalog 6862
+# end-of-catalog 7128

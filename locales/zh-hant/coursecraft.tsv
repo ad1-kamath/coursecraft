@@ -566,6 +566,7 @@
 	Apply to existing questions	套用至現有題目
 	Apply transition to all slides	將轉場套用至所有投影片
 	Apply {count}	套用 {count} 筆
+	Apr	4月
 	Arc	弧形
 	Around	四周
 	Around the slide	投影片周圍
@@ -624,6 +625,7 @@
 	Audio only	僅音訊
 	Audio options…	音訊選項…
 	Audio…	音訊…
+	Aug	8月
 	Author	作者
 	Auto	自動
 	Auto-preview	自動預覽
@@ -715,6 +717,7 @@
 	Body text	內文
 	Body text sample	內文範例
 	Bold	粗體
+	Bold / Italic / Underline	粗體 / 斜體 / 底線
 	Book	書本
 	Border diagram	框線示意圖
 	Borders	框線
@@ -929,6 +932,7 @@
 	Choose a .ccraft or course.json file to open.	請選擇要開啟的 .ccraft 或 course.json 檔案。
 	Choose a drop target	選擇放置目標
 	Choose a file	選擇檔案
+	Choose a file to see it here, with the slides that use it.	選擇一個檔案即可在此預覽，並查看使用它的投影片。
 	Choose a file…	選擇檔案…
 	Choose a font family for the selected text.	為選取的文字選擇字型。
 	Choose a hotspot image.	請選擇熱點圖片。
@@ -1041,6 +1045,7 @@
 	Close and lose	關閉並捨棄
 	Close and reopen	關閉並重新開啟
 	Close component	關閉元件
+	Close course	關閉課程
 	Close feedback layouts	關閉回饋版面配置
 	Close in	向內收合
 	Close is desktop-only, and needs an open course	「關閉」僅適用於桌面版，且需先開啟課程
@@ -1049,6 +1054,7 @@
 	Close preview	關閉預覽
 	Close reply	關閉回覆
 	Close slide masters	關閉投影片母片
+	Close the audio window that is open first	請先關閉已開啟的音訊視窗
 	Close the trigger editor first	請先關閉觸發動作編輯器
 	Close the trigger editor to duplicate triggers	請關閉觸發動作編輯器以製作觸發動作複本
 	Close the trigger editor to reorder triggers	請關閉觸發動作編輯器以重新排列觸發動作
@@ -1135,6 +1141,7 @@
 	Component saved	已儲存元件
 	Component: {title}	元件：{title}
 	Components	元件
+	Components have no layers.	元件沒有圖層。
 	Components of this course	本課程的元件
 	Components…	元件…
 	Compression	壓縮
@@ -1173,6 +1180,7 @@
 	Copied {n} layers	已複製 {n} 個圖層
 	Copied {n} triggers	已複製 {n} 個觸發動作
 	Copied {objects}; skipped {skipped}	已複製 {objects}；略過 {skipped}
+	Copies the feedback layer for this answer, so its text can be different	為此答案複製回饋圖層，以便分別修改文字
 	Copy	複製
 	Copy %reference% for text	複製文字用的 %reference%
 	Copy System Info	複製系統資訊
@@ -1353,6 +1361,7 @@
 	Crosshair	準星
 	Ctrl	Ctrl
 	Ctrl + Drag	Ctrl + 拖曳
+	Ctrl + Wheel	Ctrl + 滾輪
 	Ctrl-click the objects to light up, then press: the spotlight gets a hole for each.	按住 Ctrl 點選要強調的物件再按下此鍵：聚光燈會為每個物件建立開孔。
 	Ctrl-click the objects to link as well as the spotlight	按住 Ctrl 並點選聚光燈與要連結的物件
 	Cube	立方體
@@ -1407,6 +1416,7 @@
 	Dashed border	虛線框線
 	Dashes	虛線
 	Data	資料
+	Dec	12月
 	Decagon	十邊形
 	Decimal	數字
 	Decimals to keep; 0 gives a whole number	保留的小數位數；0 表示整數
@@ -1701,6 +1711,7 @@
 	Edit the question in a form instead of on the slide	改以表單方式編輯題目，而非直接在投影片上編輯
 	Edit the question's text, answers, feedback and scoring in one form.	在單一表單中編輯題目的文字、答案、回饋與計分。
 	Edit the slide instead	改為編輯投影片
+	Edit the text of the selected object	編輯所選物件的文字
 	Edit timeline cue point	編輯時間軸提示點
 	Edit trigger	編輯觸發動作
 	Edit triggers	編輯觸發動作
@@ -1747,6 +1758,7 @@
 	End empty = to the end of the file	結尾留空 = 直到檔案結尾
 	End here	在此結束
 	Endpoint URL	端點 URL
+	Enter	Enter
 	Enter a duration from 0.1 to 86400 seconds	請輸入 0.1 到 86400 秒之間的持續時間
 	Enter a layer name	請輸入圖層名稱
 	Enter a number or leave blank for Auto	輸入數字，或留空以使用自動
@@ -1886,6 +1898,7 @@
 	Fastest Whisper; rough word times that the helper then sharpens.	最快的 Whisper 模型；字詞時間點較粗略，會由輔助模型進一步微調對齊。
 	Feature tour	功能導覽
 	Features	功能
+	Feb	2月
 	Feedback	回饋
 	Feedback Layouts	回饋版面配置
 	Feedback and branching	回饋與分支跳轉
@@ -1907,6 +1920,7 @@
 	File replaced. 1 cue point is past the end of the new file; it will not play.	已取代檔案。有 1 個提示點超出新檔案的長度，將不會觸發。
 	File replaced. Its removed parts were cleared, because they belonged to the old file.	已取代檔案。原有的已移除區段屬於舊檔案，因此已清除。
 	File replaced. {n} cue points are past the end of the new file; they will not play.	已取代檔案。有 {n} 個提示點超出新檔案的長度，將不會觸發。
+	File size	檔案大小
 	File {file}, row {row}: {message}	檔案 {file} 第 {row} 列：{message}
 	File {file}: {message}	檔案 {file}：{message}
 	File {n} of {m}	第 {n} / {m} 個檔案
@@ -1967,6 +1981,9 @@
 	Fix validation problems before testing	請先修復驗證問題再進行測試
 	Fix: {fix}	修正：{fix}
 	Fixed	已修正
+	Fixed on the slide	固定在投影片上
+	Fixed scale	固定比例
+	Fixed scale: a second is as long on every slide. Ctrl + wheel zooms in and out. Off, the whole slide always fits (Alt+0).	固定比例：每張投影片上 1 秒的長度都相同。Ctrl + 滾輪可放大與縮小。關閉後會一律顯示整張投影片（Alt+0）。
 	Fixed side menu	固定側邊選單
 	Flag	旗幟
 	Flashes off and on	閃爍亮暗
@@ -2424,6 +2441,7 @@
 	Insert web object	插入網頁物件
 	Insert word bank blank	插入字庫空格
 	Insert {n} slides	插入 {n} 張投影片
+	Insert/	Insert/
 	Inserted “{src}”.	已插入「{src}」。
 	Insets	內邊界
 	Inside	內側
@@ -2474,7 +2492,9 @@
 	Its trim, removed parts and split points go: the new sound plays whole.	其修剪、移除的部分和分割點會消失：新的聲音會完整播放。
 	JPEG	JPEG
 	JSON (*.json)	JSON (*.json)
+	Jan	1月
 	JavaScript cannot be empty	JavaScript 不可為空白
+	Jul	7月
 	Jump	跳轉
 	Jump to cue	跳至提示點
 	Jump to scene {scene}	跳轉至場景 {scene}
@@ -2482,6 +2502,7 @@
 	Jump to slide {slide}	跳轉至投影片 {slide}
 	Jump to this object	跳至這個物件
 	Jump to {target}	跳轉至{target}
+	Jun	6月
 	Justify	兩端對齊
 	Keep	保留
 	Keep Source Formatting	保留來源格式設定
@@ -2541,6 +2562,8 @@
 	Larger of the two (max)	兩者中較大者 (max)
 	Larger text, high contrast, less motion and the list of keys.	大字體、高對比、減少動態效果和按鍵清單。
 	Largest download and heaviest memory use; 16 GB of RAM or more is recommended.	下載檔案最大且記憶體用量最高；建議配備 16 GB 以上記憶體。
+	Largest first	由大到小
+	Last added	最新加入
 	Last column	最後一欄
 	Last visited	上次造訪
 	Last visited slide	上次造訪的投影片
@@ -2616,6 +2639,7 @@
 	Left-right-up arrow	三向箭頭
 	Left-up arrow	左上雙箭頭
 	Legend	圖例
+	Length	長度
 	Less	較少
 	Less than	小於
 	Less than or equal to	小於或等於
@@ -2661,6 +2685,7 @@
 	Links and files the learner can open from the player's Resources tab.	學員可從播放器「資源」分頁開啟的連結與檔案。
 	Links on “{name}”	「{name}」上的連結
 	Link…	連結…
+	List	清單
 	List animation effects	列出動畫效果
 	List built-in slide designs	列出內建投影片設計
 	List built-in theme packs	列出內建佈景主題包
@@ -2738,6 +2763,7 @@
 	Manual operation	手動操作
 	Map	地圖
 	Maps	地圖
+	Mar	3月
 	Margin bottom	下邊界
 	Margin left	左邊界
 	Margin right	右邊界
@@ -2789,6 +2815,7 @@
 	Maximum number of options reached	已達選項數量上限
 	Maximum number of series reached	已達數列數量上限
 	Maximum of {max} cues reached.	已達上限（最多 {max} 段字幕）。
+	May	5月
 	Meadow	草地
 	Medal	獎牌
 	Media	媒體
@@ -2874,6 +2901,8 @@
 	Mouse	滑鼠
 	Mouse cursor	滑鼠指標
 	Move Down	下移
+	Move Scene Down	下移場景
+	Move Scene Up	上移場景
 	Move Up	上移
 	Move a menu entry	移動選單項目
 	Move a player button	移動播放器按鈕
@@ -2898,6 +2927,7 @@
 	Move out a level	升一層
 	Move resource	移動資源
 	Move right	右移
+	Move scene	移動場景
 	Move series earlier	前移數列
 	Move series later	後移數列
 	Move slide	移動投影片
@@ -3074,6 +3104,7 @@
 	No image yet	尚未選擇圖片
 	No images in project	專案中沒有圖片
 	No images need alt text.	沒有需要填寫替代文字的圖片。
+	No language matches	沒有符合的語言
 	No layers on this slide	這張投影片沒有圖層
 	No linked objects	沒有已連結的物件
 	No locked objects on this slide	這張投影片上沒有鎖定物件
@@ -3188,6 +3219,7 @@
 	Nothing uses this file yet.	目前沒有任何項目使用這個檔案。
 	Nothing would change: the course already has this look.	不會有任何變更：課程已經套用這個外觀。
 	Notification	通知
+	Nov	11月
 	Now	現在
 	Now only clips have captions in this language. The first change adds it to the course.	目前只有片段有這種語言的字幕。第一次變更時會將該語言加入課程。
 	Nudge / move clip parts (Shift: larger)	微調／移動片段區段（按住 Shift 加大幅度）
@@ -3216,6 +3248,7 @@
 	Object properties	物件屬性
 	Object state	物件狀態
 	Object that asks the question:	作為題目的物件：
+	Object timeline	物件時間軸
 	Object visited	物件已瀏覽
 	Objectives, tabbed steps and summary	學習目標、分頁步驟與重點摘要
 	Objects	物件
@@ -3223,6 +3256,7 @@
 	Objects stop intersecting	物件不再重疊
 	Objects you add appear here on the timeline.	您新增的物件會顯示在這裡的時間軸上。
 	Ocean	海洋藍
+	Oct	10月
 	Octagon	八邊形
 	Off	關
 	Off, learners move only with your own buttons and triggers.	關閉時，學員只能透過您自訂的按鈕與觸發動作切換頁面。
@@ -3262,8 +3296,10 @@
 	One per target	每個目標限放一項
 	One quarter	四分之一
 	One way takes {seconds} s	單程需 {seconds} 秒
+	Only a path relative to the object can move on: change Path position	只有「相對於物件」的路徑可以繼續移動：請變更「路徑位置」
 	Only available for Tablet or Phone	僅適用於平板或手機
 	Only clips have captions in this language. Remove them in the clip's properties.	只有片段有這種語言的字幕。請在片段的屬性中移除。
+	Only from a trigger	僅由觸發動作啟動
 	Only if a condition is true	僅在條件成立時
 	Only its captions are translated: the slides look the same	只翻譯了字幕：投影片看起來不變
 	Only multiple choice and true/false questions have feedback by choice	只有單選題與是非題支援依選項顯示回饋
@@ -3400,6 +3436,8 @@
 	PDF for review…	審閱用 PDF…
 	PNG	PNG
 	PNG image (*.png)	PNG 圖片 (*.png)
+	Package size: about {before} → {after} (estimate)	套件大小：約 {before} → {after}（預估）
+	Package size: about {size} (estimate)	套件大小：約 {size}（預估）
 	Padding	內距
 	Pair left	配對左側
 	Pair prompts on the left with matching items on the right.	將左側項目與右側相符項目配對。
@@ -3435,6 +3473,7 @@
 	Paste Special	選擇性貼上
 	Paste Special…	選擇性貼上…
 	Paste a document first	請先貼上文件內容
+	Paste an outline. Start a line with # for a scene, ## for a slide, - for text on the slide, > for speaker notes, ? for a question, [x] for a right answer and [ ] for a wrong one.	貼上大綱。每行以 # 開頭表示場景、## 表示投影片、- 表示投影片文字、> 表示備忘稿、? 表示題目、[x] 表示正確答案、[ ] 表示錯誤答案。
 	Paste as	貼上為
 	Paste chart data	貼上圖表資料
 	Paste clipboard items using the destination theme formatting.	套用目的佈景主題格式來貼上剪貼簿項目。
@@ -3472,6 +3511,7 @@
 	Pasted {pasted} triggers; skipped {skipped} that do not fit here	已貼上 {pasted} 個觸發動作；略過 {skipped} 個不適用的項目
 	Path	路徑
 	Path Options	路徑選項
+	Path position	路徑位置
 	Pattern	圖樣
 	Patterns	圖樣
 	Pause	暫停
@@ -3591,6 +3631,7 @@
 	Play circle	圓形播放
 	Play media	播放媒體
 	Play media {media}	播放媒體 {media}
+	Play or pause the timeline	播放或暫停時間軸
 	Play selection	播放選取範圍
 	Play the course through by itself and report what happens	自動完整播放課程並回報執行結果
 	Play the current slide as a learner sees it.	以學員視角預覽目前投影片。
@@ -3808,6 +3849,7 @@
 	Regroup	重新群組
 	Regular	標準
 	Rejected rows: {n}	已略過無效列：{n}
+	Relative to the object	相對於物件
 	Remainder (modulo)	餘數（模數）
 	Remove	移除
 	Remove All Cue Points	移除所有提示點
@@ -3999,6 +4041,7 @@
 	Reset zoom to 100%	將縮放重設為 100%
 	Reset {label} to Normal	將 {label} 重設為「正常」
 	Resize box to fit text	調整方塊大小以符合文字
+	Resize selected objects (Shift: larger)	調整所選物件大小（Shift：幅度更大）
 	Resize table	調整表格大小
 	Resources	資源
 	Restart course	重新開始課程
@@ -4119,6 +4162,7 @@
 	Same as the component	與元件相同
 	Same as the main language	與主要語言相同
 	Same size	相同大小
+	Same text as {answers}: a change here changes them all.	與 {answers} 共用相同文字：在此修改會同時變更它們。
 	Sample author	範例作者
 	Sample closed caption text	字幕範例文字
 	Sample rate	取樣率
@@ -4174,6 +4218,7 @@
 	Saving files is desktop-only in this version	此版本的儲存檔案功能僅適用於桌面版
 	Saving video…	正在儲存影片…
 	Saving…	正在儲存…
+	Say which language the course is written in	指定課程使用的語言
 	Scale	縮放
 	Scale height	縮放高度
 	Scale to fit	縮放至符合大小
@@ -4206,6 +4251,7 @@
 	Scrolling Panel	捲動面板
 	Scrolling panel	捲動面板
 	Search	搜尋
+	Search by file name	依檔案名稱搜尋
 	Search by name	依名稱搜尋
 	Search commands, slides, objects…	搜尋指令、投影片、物件…
 	Search comments	搜尋註解
@@ -4215,6 +4261,7 @@
 	Search icons	搜尋圖示
 	Search icons by name	依名稱搜尋圖示
 	Search labels…	搜尋標籤…
+	Search languages	搜尋語言
 	Search shapes	搜尋圖案
 	Search slides & questions…	搜尋投影片與題目…
 	Search text is too long	搜尋文字過長
@@ -4224,6 +4271,8 @@
 	Secondary background	次要背景
 	Secondary text	次要文字
 	Seconds	秒
+	Seconds after the object appears	物件出現後的秒數
+	Seconds after the slide or layer starts	投影片或圖層開始後的秒數
 	Secret	密鑰
 	Section	章節符號
 	Section colour	章節色塊
@@ -4319,6 +4368,7 @@
 	Select at least two objects	請至少選取兩個物件
 	Select every trigger in the list	選取清單中的所有觸發動作
 	Select media {name}	選取媒體 {name}
+	Select more cells of a table	選取表格中的更多儲存格
 	Select one audio clip that has its file	請選取單一具有檔案的音訊片段
 	Select one button	請選取單一按鈕
 	Select one button with an icon	請選取一個含有圖示的按鈕
@@ -4368,7 +4418,9 @@
 	Sends results to a Learning Record Store.	將結果傳送至學習記錄儲存庫（LRS）。
 	Sentence	句子
 	Sentence case	句首大寫
+	Sep	9月
 	Separate file (.srt)	個別檔案 (.srt)
+	Separate text for {answer}	為 {answer} 使用個別文字
 	Sepia	棕褐色
 	Sequence	順序
 	Sequential access	循序存取
@@ -4658,6 +4710,7 @@
 	Slide options	投影片選項
 	Slide player settings	投影片播放器設定
 	Slide properties	投影片屬性
+	Slide saved as a template	已將投影片儲存為範本
 	Slide size	投影片大小
 	Slide size ({ratio}) — click to change	投影片大小（{ratio}）——按一下以變更
 	Slide size is already at these dimensions	投影片大小已經是這個尺寸
@@ -4666,6 +4719,7 @@
 	Slide templates	投影片範本
 	Slide text	投影片文字
 	Slide texts	投影片文字
+	Slide timeline	投影片時間軸
 	Slide title	投影片標題
 	Slide transition	投影片轉場
 	Slide {number}	投影片 {number}
@@ -4683,6 +4737,7 @@
 	Slides can't be pasted as text	投影片無法貼上為文字
 	Slides from Outline…	從大綱建立投影片…
 	Slides from a .pptx file.	從 .pptx 檔案匯入投影片。
+	Slides from a Word, text or Markdown document.	從 Word、純文字或 Markdown 文件建立投影片。
 	Slides from outline	從大綱建立投影片
 	Slides from outline…	從大綱建立投影片…
 	Slides in the menu	選單中的投影片
@@ -4730,6 +4785,7 @@
 	Some transcript captions were shortened or left out at the 100-hour caption limit.	部分逐字稿字幕因超過 100 小時字幕上限，已遭縮短或省略。
 	Sort	排序
 	Sort A–Z	依 A–Z 排序
+	Sort by	排序方式
 	Sort glossary	排序詞彙表
 	Sort glossary terms alphabetically (A–Z)	依字母順序（A–Z）排列詞彙表項目
 	Sort:	排序：
@@ -4742,6 +4798,7 @@
 	Source document	來源文件
 	Source scenes	來源場景
 	Source variable cannot be empty	來源變數不可為空白
+	Space	Space
 	Space + Drag	Space + 拖曳
 	Space after	段落後間距
 	Space before	段落前間距
@@ -4807,6 +4864,7 @@
 	Start with the sound off	以靜音開始
 	Starting camera preview…	正在啟動攝影機預覽…
 	Starting in {secs}…	將於 {secs} 秒後開始…
+	Starts	開始
 	Starts from the scenes and slides	從場景和投影片開始
 	Starts hidden	開始時隱藏
 	Starts with a condition you edit in the Question panel.	會先建立一個條件，之後可在「題目」面板中編輯。
@@ -5065,6 +5123,7 @@
 	The course title.	課程標題。
 	The course's colours are the pack's own. A variant keeps the colours the course has when you add it.	課程目前的色彩會作為主題包的預設色彩。新增配色變化時，會記錄當下課程的色彩。
 	The course's embedded fonts.	管理課程內嵌的字型。
+	The course's files and the player that opens them. A file is kept as it is when re-encoding would not make it smaller. Resources are never re-encoded.	包含課程檔案以及開啟課程的播放器。若重新編碼不會讓檔案更小，則保留原檔案。資源檔案不會被重新編碼。
 	The course's languages and translation files.	課程的語言和翻譯檔。
 	The current scene's position in the course (1 is the first scene).	目前場景在課程中的順序（1 為第一個場景）。
 	The current scene's title.	目前場景的標題。
@@ -5098,6 +5157,7 @@
 	The image file is missing.	找不到圖片檔案。
 	The labels marked in red are too long. Shorten them before applying.	標示為紅色的標籤過長，請在套用前縮短。
 	The language the canvas and Preview show	畫布和預覽顯示的語言
+	The language the course is written in. Changing it translates nothing. Screen readers use it too.	課程所使用的語言。變更此設定不會翻譯任何內容。螢幕閱讀器也會使用這項設定。
 	The learner gives a whole number from 0, typed or changed with plus and minus buttons	學員填入 0 以上的整數，可直接輸入，或用加減按鈕調整
 	The learner passes with this many points. The passing score in percent is then not used.	學員達到此分數即及格。此時不使用百分比及格分數。
 	The learner picks objects on the slide	學員點選投影片上的物件
@@ -5132,6 +5192,11 @@
 	The pack's own colours	主題包原本的色彩
 	The passing score as a percentage.	及格分數的百分比。
 	The path '{src}' used by object {object} can't be included in a published package.	物件 {object} 使用的路徑「{src}」無法包含在發布套件中。
+	The path has its own place on the slide, wherever the object is.	無論物件位於何處，路徑都會固定在投影片上的相同位置。
+	The path starts by itself. Its start is counted from the start of the slide or layer, and stays there when you move the object on the Timeline.	路徑會自動開始。開始時間從投影片或圖層開頭計算，在時間軸上移動物件時不會跟著改變。
+	The path starts by itself. Its start is counted from when the object appears, and moves with the object on the Timeline.	路徑會自動開始。開始時間從物件出現時計算，在時間軸上移動物件時會跟著移動。
+	The path starts where the object is, and moves with it.	路徑從物件所在位置開始，並隨物件一起移動。
+	The path waits for a trigger with the Move on path action.	路徑會等待包含「沿路徑移動」動作的觸發動作。
 	The percentage of the course's slides the learner has viewed (0 to 100).	學員已檢視課程投影片的百分比（0 到 100）。
 	The percentage of the current scene's slides the learner has viewed (0 to 100).	學員已檢視目前場景投影片的百分比（0 到 100）。
 	The percentage of the menu's slides the learner has viewed (0 to 100).	學員已檢視選單投影片的百分比（0 到 100）。
@@ -5187,15 +5252,20 @@
 	The strip with the controls. Off, the slide has the whole window.	放控制項的控制列。關閉後，投影片使用整個視窗。
 	The template “{name}”, which cannot work outside this course	範本「{name}」無法在此課程外運作
 	The text has no highlight.	此文字沒有醒目提示色彩。
+	The text of {n} question slide did not fit, so it is in the slide's notes.	有 {n} 張題目投影片的文字放不下，已移至投影片的備忘稿。
+	The text of {n} question slides did not fit, so it is in the slides' notes.	有 {n} 張題目投影片的文字放不下，已移至投影片的備忘稿。
 	The text places of slides follow it until their text is changed.	投影片的文字位置在其文字被變更前都會跟隨它。
 	The texts went into {language}. The main language stays as it was.	文字已寫入{language}。主要語言維持不變。
+	The timeline ends before this start, so the path never plays. Start it earlier or make the timeline longer.	時間軸在此開始時間之前就結束了，因此路徑不會播放。請提前開始時間或拉長時間軸。
 	The transcript has too many words to save. The previous transcript was kept.	逐字稿字數過多，無法儲存，已保留先前的逐字稿。
 	The transcript is too large to save (over 4 MB). The previous transcript was kept.	逐字稿檔案過大，無法儲存（超過 4 MB），已保留先前的逐字稿。
 	The translations are shown here first. Nothing changes until you click Apply.	翻譯會先顯示在這裡。按一下「套用」之前不會有任何變更。
 	The trigger changed or was removed while the editor was open, so it was not saved. Open it again to edit it.	開啟編輯器期間，這個觸發動作已被修改或移除，因此未儲存。請重新開啟以編輯。
 	The variables are open in their own window.	變數已在獨立視窗中開啟。
+	The web player in this program is from another version, so the course may not open. Run `cargo xtask build-player`, then build the editor again.	本程式內的網頁播放器版本不符，課程可能無法開啟。請執行 `cargo xtask build-player`，再重新編譯編輯器。
 	The word-timing helper can align a script. Download a transcription model for audio-only transcription.	字詞時間對齊工具可用於對齊既有文稿；如需純音訊轉錄，請下載語音轉錄模型。
 	The word-timing helper is included, so word times are sharpened automatically.	已包含字詞時間對齊工具，因此會自動精準微調字詞時間點。
+	The word-timing helper knows English only.	字詞時間對齊工具僅支援英文。
 	Theme	佈景主題
 	Theme Fonts	佈景主題字型
 	Theme Options	佈景主題選項
@@ -5264,6 +5334,8 @@
 	This format can't be sent.	無法傳送這種圖片格式。
 	This icon has no such style	這個圖示沒有此樣式
 	This is a theme pack, not a course. Open it from Design, Themes, Open theme pack.	這是佈景主題包，不是課程。請從「設計 › 佈景主題 › 開啟佈景主題包」開啟。
+	This is already the first scene	這已經是第一個場景
+	This is already the last scene	這已經是最後一個場景
 	This is everything that would be shared besides your text.	除了您的文字以外，這些就是將會分享的全部資訊。
 	This is the end of the preview	預覽已結束
 	This label is too long	此標籤過長
@@ -5272,6 +5344,8 @@
 	This layer	此圖層
 	This layer has no text box	這個圖層沒有文字方塊
 	This look has a problem that stops it being saved as a pack.	此設計發生問題，無法另存為主題包。
+	This model follows the course's language ({language}).	此模型會跟隨課程語言（{language}）。
+	This model understands English only.	此模型僅支援英文。
 	This object already has the maximum of {max} states. Skipped 1 file.	此物件已達 {max} 個狀態上限，已略過 1 個檔案。
 	This object already has the maximum of {max} states. Skipped {skipped} files.	此物件已達 {max} 個狀態上限，已略過 {skipped} 個檔案。
 	This object already has the maximum of {n} states.	此物件已達 {n} 個狀態上限。
@@ -5308,6 +5382,7 @@
 	This slide already uses the theme background	這張投影片已使用佈景主題背景
 	This slide draws questions from a bank. Edit the draw in Properties.	這張投影片會從題庫抽題，請在「屬性」面板中編輯抽題設定。
 	This slide has no master	這張投影片沒有母片
+	This slide has no notes. Text written in its notes shows here, to read while recording.	這張投影片沒有備忘稿。寫在備忘稿裡的文字會顯示在這裡，方便錄音時照著唸。
 	This slide has no picture to use.	這張投影片沒有可用的圖片。
 	This slide has no question	這張投影片沒有題目
 	This slide has no question.	這張投影片沒有題目。
@@ -5548,6 +5623,7 @@
 	Until end of slide	直到投影片結束
 	Until slide end	直到投影片結束
 	Untitled slide	未命名投影片
+	Unused	未使用
 	Unzip and upload the folder to any web server. Results are not reported to an LMS.	解壓縮後將資料夾上傳至任意網頁伺服器。結果不會回報給 LMS。
 	Unzip the review copy and keep the media folder beside review.html.	請解壓縮審閱副本，並確保 media 資料夾與 review.html 位於同一層。
 	Up arrow	向上箭頭
@@ -5760,6 +5836,7 @@
 	When shown again	再次顯示時
 	When started again	再次開始時
 	When the course counts as complete is set where you publish it.	課程何時算作完成，是在發布畫面中設定的。
+	When the object's motion path starts, where it is, and how the object travels along it.	設定物件移動路徑何時開始、位於何處，以及如何沿路徑移動。
 	When the preview opens	開啟預覽時
 	When the timeline ends	時間軸結束時
 	When videos are watched	影片觀看完成時
@@ -5770,6 +5847,7 @@
 	While this layer shows	當此圖層顯示時
 	Whisper Base (English)	Whisper Base（英文）
 	Whisper Large v3 Turbo	Whisper Large v3 Turbo
+	Whisper Large v3 Turbo and the Cohere models follow the course's language. The other models understand English only.	Whisper Large v3 Turbo 與 Cohere 模型會跟隨課程語言；其他模型僅支援英文。
 	Whisper Medium (English)	Whisper Medium（英文）
 	Whisper Small (English)	Whisper Small（英文）
 	Whisper Tiny (English)	Whisper Tiny（英文）
@@ -5782,6 +5860,7 @@
 	Whole seconds left in the quiz (0 without a time limit).	測驗剩餘的整秒數（無時間限制時為 0）。
 	Whole seconds left on this slide's timer	此投影片計時器剩餘的整數秒數
 	Whole slide	整張投影片
+	Whole slide / Fixed scale at its normal distance	整張投影片／固定比例（標準比例）
 	Whole table: click an edge to add or remove it	整個表格：按一下邊緣即可加上或移除框線
 	Whole word	全字拼寫須相符
 	Why?	為什麼？
@@ -5878,6 +5957,7 @@
 	Zoom In	放大顯示
 	Zoom Out	縮小顯示
 	Zoom Picture	圖片縮放
+	Zoom canvas or timeline	縮放畫布或時間軸
 	Zoom in	放大
 	Zoom in / out	放大 / 縮小
 	Zoom in on the slide canvas.	放大投影片畫布。
@@ -6068,6 +6148,7 @@
 	{action} when {when}	當{when}時，{action}
 	{action} when {when} if {condition}	當{when}時，若{condition}，則{action}
 	{action}: {name}	{action}：{name}
+	{added}. {moved}	{added}。{moved}
 	{audit_errors} accessibility findings. You can still publish.	有 {audit_errors} 項無障礙檢查提醒，您仍可繼續發布。
 	{bank}: {title}	{bank}：{title}
 	{base} ({formatted})	{base}（{formatted}）
@@ -6082,6 +6163,7 @@
 	{count}	{count}
 	{count} triggers use "{name}". Deleting this cue also removes those triggers.	有 {count} 個觸發動作使用「{name}」。刪除此提示點會一併移除這些觸發動作。
 	{cur_cols}	{cur_cols}
+	{day} {month} {year}, {time}	{year}年{month}{day}日 {time}
 	{done} of {total}	{done} / {total}
 	{done} of {total} MB	已完成 {done} / {total} MB
 	{done} of {total} texts translated	已翻譯 {done}/{total} 段文字
@@ -6108,6 +6190,7 @@
 	{item} belongs on {target}	{item} 配對至 {target}
 	{kb} KB	{kb} KB
 	{kind} (reset to restore)	{kind}（重設即可還原）
+	{kind} ({count})	{kind}（{count}）
 	{kind} {n}	{kind} {n}
 	{label}  ({px} px)	{label}（{px} px）
 	{label} (Auto)	{label}（自動）
@@ -6162,6 +6245,7 @@
 	{name}: wrong	{name}：錯誤
 	{name}\n{help_line}	{name}\n{help_line}
 	{name}\n{reason}	{name}\n{reason}
+	{number} {title}	{number} {title}
 	{number}.	{number}.
 	{number}. {title}	{number}. {title}
 	{n}	{n}
@@ -6233,6 +6317,8 @@
 	{n} triggers on this slide need attention	此投影片上有 {n} 個觸發動作需要注意
 	{n} triggers point at objects not on this slide	有 {n} 個觸發動作指向不在此投影片上的物件
 	{n} triggers selected	已選取 {n} 個觸發動作
+	{n} use	使用 {n} 次
+	{n} uses	使用 {n} 次
 	{n} video, this design has room for {room}	{n} 段影片，此設計可容納 {room} 段
 	{n} videos, this design has room for {room}	{n} 段影片，此設計可容納 {room} 段
 	{n} warning. You can still publish.	有 {n} 則警告，您仍可繼續發布。
@@ -6270,6 +6356,7 @@
 	{reason} — needs a manual test	{reason} —— 需要手動測試
 	{reason}, if {condition}	{reason}，若{condition}
 	{rows} × {columns} table	{rows} × {columns} 表格
+	{sc} / Ctrl+Shift+Z	{sc} / Ctrl+Shift+Z
 	{seconds} s	{seconds} 秒
 	{setting}: these slides use their own setting: {slides}	{setting}：這些投影片使用各自的設定：{slides}
 	{severity} [{criterion}]{object} — {message}	{severity} [{criterion}]{object} — {message}
@@ -6313,6 +6400,7 @@
 	{weight} px	{weight} px
 	{what}; clip length unknown	{what}；片段長度未知
 	{what}; clip length {length}	{what}；片段長度 {length}
+	{width} × {height} px	{width} × {height} px
 	{words} words	{words} 個字
 	{word}	{word}
 	{w} px	{w} px
@@ -6587,6 +6675,7 @@
 @id	results.insert	結果投影片
 @id	scene.add	新增場景
 @id	scene.delete	刪除場景
+@id	scene.move	移動場景
 @id	scene.update	場景屬性
 @id	shape.change_kind	變更圖案
 @id	slide.add	新增投影片
@@ -6675,37 +6764,185 @@
 @msg	"{category}" is not an icon category	「{category}」不是圖示分類
 @msg	"{layout}" is not a layout	「{layout}」不是版面配置
 @msg	"{name}" is not in the icon library	圖示庫中找不到「{name}」
+@msg	1 object is off the slide and can still be read by screen readers, reached by keyboard, or play sound: {names}.	有 1 個物件在投影片外，但仍可能被螢幕閱讀器讀取、被鍵盤選取或播放聲音：{names}。
+@msg	Add a Pause timer or Reset timer trigger so learners can extend or stop the countdown.	請新增「暫停計時器」或「重設計時器」觸發動作，讓學員可以延長或停止倒數。
+@msg	Add a WebVTT captions file in the object's Properties panel.	請在物件的「屬性」面板中新增 WebVTT 字幕檔。
+@msg	Add a WebVTT captions file, or make a transcript available elsewhere.	請新增 WebVTT 字幕檔，或在其他位置提供逐字稿。
+@msg	Add a chart title or an accessibility description explaining what the chart shows.	請新增圖表標題或無障礙描述，說明圖表呈現的內容。
+@msg	Add a click or key press trigger on the same object so keyboard users can reach it.	請在同一物件上新增點擊或按鍵觸發動作，讓鍵盤使用者也能操作。
+@msg	Add a clickable or key-triggered Pause timeline action, or let the learner advance with Next.	請新增可用滑鼠或鍵盤觸發的「暫停時間軸」動作，或讓學員用「下一頁」前進。
+@msg	Add a description or name to the group, or give one of its members text or alt text.	請為群組新增描述或名稱，或為其中任一成員新增文字或替代文字。
+@msg	Add a description that says what the video shows, or mark it decorative.	請新增描述說明影片內容，或將它標記為裝飾。
+@msg	Add a label or description that names what it does, or mark it decorative.	請新增標籤或描述說明它的用途，或將它標記為裝飾。
+@msg	Add a screen-reader label to each hotspot area, including incorrect ones.	請為每個熱點區域（包含錯誤區域）加上螢幕閱讀器標籤。
+@msg	Add a trigger that pauses or stops it, or turn off autoplay.	請新增用來暫停或停止它的觸發動作，或關閉自動播放。
+@msg	Add alt text that says what the answer picture shows, or remove the picture.	請為答案圖片新增說明內容的替代文字，或移除該圖片。
+@msg	Add alt text that says what the image shows, or mark it decorative.	請新增說明圖片內容的替代文字，或將它標記為裝飾。
+@msg	Add at least one incorrect hotspot region with a screen-reader label.	請至少新增一個附有螢幕閱讀器標籤的錯誤熱點區域。
+@msg	Answer input	作答欄位
+@msg	Bars that do not start at zero can mislead.	未從零開始的長條圖可能會造成誤導。
+@msg	Best practice	最佳實務
+@msg	Button label "{text}"	按鈕標籤「{text}」
 @msg	Charts can't be placed on a slide master.	圖表無法放置在投影片母片上。
+@msg	Check it in Preview at a phone size, or set Phone layout to Whole slide for this slide.	請在「預覽」中以手機尺寸檢查，或將此投影片的「手機版面配置」設為「整張投影片」。
+@msg	Check the text where it appears and keep enough contrast on every part of the background. The player may scale text.	請在文字出現的位置檢查效果，確保背景每個地方都有足夠的對比。播放器可能會縮放文字。
+@msg	Choice "{text}"	選項「{text}」
+@msg	Could not initialize player.	無法初始化播放器。
+@msg	Double-click has no keyboard equivalent; add a click or key trigger too.	連按兩下沒有對應的鍵盤操作，請同時新增點擊或按鍵觸發動作。
+@msg	Fail (with retry) failed: {reason}	未通過（重試）：測試失敗（{reason}）
+@msg	Fail (with retry) needs manual test ({note})	未通過（重試）：需要手動測試（{note}）
+@msg	Fail (with retry) stuck on '{slide}'	未通過（重試）：卡在「{slide}」
+@msg	Fail (with retry) works ✓	未通過（重試）：正常 ✓
+@msg	Fail failed: {reason}	未通過：測試失敗（{reason}）
+@msg	Fail learner did not run.	未通過：模擬學員未執行。
+@msg	Fail needs manual test ({note})	未通過：需要手動測試（{note}）
+@msg	Fail stuck on '{slide}'	未通過：卡在「{slide}」
+@msg	Fail works ✓	未通過：正常 ✓
+@msg	Freeform or variable/state-graded question needs a manual test.	自由圖案題或以變數／狀態計分的題目需要手動測試。
+@msg	Give each object its own focus_order, or remove it to keep the default reading order.	請為每個物件設定不同的 focus_order，或將它移除以維持預設閱讀順序。
+@msg	Give it a place from 1 on, or none.	請輸入 1 以上的數字，或留空。
+@msg	Hotspot area "{area}" has its centre outside the hotspot image.	熱點區域「{area}」的中心點位於熱點圖片之外。
+@msg	Incorrect hotspot area "{area}" has its centre inside a correct area, so choosing it would grade as correct.	錯誤的熱點區域「{area}」中心點落在正確區域內，選擇它會被判為答對。
+@msg	Interactive group "{group}" has no label.	互動群組「{group}」沒有標籤。
+@msg	Label some incorrect areas too, or the list gives the answer away.	請也為部分錯誤區域加上標籤，否則清單會直接洩漏答案。
+@msg	Made no progress on this slide.	在此投影片上無法繼續前進。
+@msg	Make the clickable area at least 24 by 24 slide px, or move the action to a larger control.	請讓可點擊區域至少為 24 × 24 投影片像素，或將動作移到較大的控制項上。
+@msg	Make the control higher or its label shorter.	請增加控制項高度，或縮短其標籤文字。
+@msg	Match item "{text}"	配對項目「{text}」
+@msg	Match target "{text}"	配對目標「{text}」
+@msg	Move the hotspot area so its centre lies inside the hotspot image.	請移動熱點區域，讓中心點落在熱點圖片內。
+@msg	Move the incorrect hotspot area so its centre does not overlap a correct area.	請移動錯誤的熱點區域，讓中心點不要與正確區域重疊。
+@msg	Move the object onto the slide, hide it in the editor, or remove it if it is a draft.	請將物件移回投影片內、在編輯器中隱藏，或刪除草稿物件。
+@msg	Move the text apart from what it overlaps, make it larger, or hide the block on phones.	請將文字移離重疊處、放大字級，或在手機上隱藏此區塊。
+@msg	No enabled navigation, trigger, or Next button can advance from this slide.	這張投影片沒有可用的導覽、觸發動作或「下一頁」按鈕可以前進。
+@msg	Objects {objects} share focus_order {order}.	物件 {objects} 共用了相同的 focus_order：{order}。
+@msg	On a phone Next stays locked on this slide: it waits until a video is watched, but the video is hidden on phones and nothing starts it.	在手機上，此投影片的「下一頁」會一直鎖定：它等待影片看完，但影片在手機上已隱藏且沒有任何方式能啟動它。
+@msg	On a phone a control on this slide gets narrower, and its label may need more lines than it has room for.	在手機上，此投影片的某個控制項會變窄，標籤文字可能需要比可用空間更多的行數。
+@msg	On a phone nothing on this slide leads on, because what does is hidden on phones.	在手機上，此投影片沒有任何東西能帶學員前進，因為負責前進的元素在手機上已隱藏。
+@msg	On a phone some text on this slide is smaller than 14 points, because it is part of a control or drawn as one block with what is around it.	在手機上，此投影片有部分文字小於 14 pt，因為它屬於某個控制項，或與周圍內容合併繪製成單一區塊。
+@msg	On a phone this slide shows whole, because {reason}.	在手機上，此投影片會完整顯示，因為{reason}。
+@msg	Pass failed: {reason}	通過：測試失敗（{reason}）
+@msg	Pass learner did not pass the quiz.	通過：模擬學員未通過測驗。
+@msg	Pass learner did not run.	通過：模擬學員未執行。
+@msg	Pass needs manual test ({note})	通過：需要手動測試（{note}）
+@msg	Pass stuck on '{slide}'	通過：卡在「{slide}」
+@msg	Pass works ✓	通過：正常 ✓
+@msg	Peak resume data: {size}/{limit} characters	接續進度資料峰值：{size}/{limit} 個字元
+@msg	Peak resume data: {size}/{limit} characters (OVERFLOW)	接續進度資料峰值：{size}/{limit} 個字元（超過上限）
+@msg	Pie and doughnut charts ignore negative values.	圓餅圖與環圈圖會忽略負值。
+@msg	Pie and doughnut charts plot only the first series.	圓餅圖與環圈圖只會顯示第一個數列。
+@msg	Player state invalid ({n} issue(s)).	播放器狀態無效（{n} 個問題）。
+@msg	Question bank: {passed}/{total} seeds passed	題庫：{passed}/{total} 組隨機抽題通過
+@msg	Question prompt "{text}"	題目文字「{text}」
+@msg	Raise it to at least 16 slide px. The player may scale text, so treat this as a floor.	請提高到至少 16 投影片像素。播放器可能會縮放文字，請將此視為下限。
+@msg	Reached step cap ({n} steps).	已達到步驟上限（{n} 步）。
+@msg	Reached total step cap ({n}).	已達到總步驟上限（{n}）。
+@msg	Remove `decorative` and give the object a label, or stop it taking clicks.	請移除 `decorative` 並為物件加上標籤，或停止接收點擊。
+@msg	Resume failed: {reason}	接續：測試失敗（{reason}）
+@msg	Resume learner did not run.	接續：模擬學員未執行。
+@msg	Resume needs manual test ({note})	接續：需要手動測試（{note}）
+@msg	Resume returns to slide {n} ({title}) ✓	接續：回到投影片 {n}（{title}）✓
+@msg	Resume returns to slide {n} ✓	接續：回到投影片 {n} ✓
+@msg	Resume stuck on '{slide}'	接續：卡在「{slide}」
+@msg	Resume works ✓	接續：正常 ✓
+@msg	Resumed state invalid ({n} issue(s)).	接續後的狀態無效（{n} 個問題）。
+@msg	Run JavaScript needs a manual test in a browser.	「執行 JavaScript」需要在瀏覽器中手動測試。
+@msg	Screen-reader users can't answer this hotspot. Give its areas a screen-reader label.	螢幕閱讀器使用者無法回答此熱點題。請為各區域加上螢幕閱讀器標籤。
+@msg	Set a link colour that contrasts at least 4.5:1 with the theme background.	請設定與佈景主題背景對比至少 4.5:1 的連結色彩。
+@msg	Set a secondary text colour and secondary background colour that contrast at least 4.5:1.	請設定對比至少 4.5:1 的次要文字色彩與次要背景色彩。
+@msg	Set a visited link colour that contrasts at least 4.5:1 with the theme background.	請設定與佈景主題背景對比至少 4.5:1 的已造訪連結色彩。
+@msg	Shape text "{text}"	圖案文字「{text}」
+@msg	Show the object on phones, or show Previous and Next on this slide.	請在手機上顯示該物件，或在此投影片顯示「上一頁」和「下一頁」。
+@msg	Show the video on phones, let it start by itself, or change when Next unlocks on this slide.	請在手機上顯示該影片、讓它自動播放，或變更此投影片解鎖「下一頁」的條件。
+@msg	Skipped after reaching total step cap.	已達到總步驟上限，已略過。
+@msg	Text "{text}"	文字「{text}」
+@msg	Text "{text}" is {size} slide px, under 16 px (12 pt).	文字「{text}」為 {size} 投影片像素，小於 16 px（12 pt）。
+@msg	The audio has no captions.	此音訊沒有字幕。
+@msg	The audio plays automatically and no trigger pauses or stops it.	此音訊會自動播放，但沒有觸發動作可以暫停或停止它。
+@msg	The chart has no title or description.	此圖表沒有標題或描述。
+@msg	The course title is empty.	課程標題為空。
+@msg	The image has no alt text.	此圖片沒有替代文字。
+@msg	The interactive area is {width} by {height} slide px, under 24 by 24 px.	互動區域為 {width} × {height} 投影片像素，小於 24 × 24 px。
+@msg	The interactive object has no label.	此互動物件沒有標籤。
+@msg	The legend may have no room for every name. Make the chart larger, its text smaller or its names shorter.	圖例可能放不下所有名稱。請放大圖表、縮小文字或縮短名稱。
+@msg	The object is marked decorative but takes pointer input.	此物件標記為裝飾，但仍會接收指標操作。
+@msg	The picture for choice "{choice}" has no alt text.	選項「{choice}」的圖片沒有替代文字。
+@msg	The place of an object in the phone's column is not between 1 and 999.	物件在手機直向欄位中的位置不在 1 到 999 之間。
+@msg	The slide title is empty.	投影片標題為空。
+@msg	The video has no captions.	此影片沒有字幕。
+@msg	The video has no description.	此影片沒有描述。
+@msg	The video plays automatically and no trigger pauses or stops it.	此影片會自動播放，但沒有觸發動作可以暫停或停止它。
+@msg	This slide advances automatically when its timeline ends or reaches a cue, without a pause control.	這張投影片會在時間軸結束或到達提示點時自動前進，但沒有暫停控制項。
+@msg	Timer "{timer}" advances or submits automatically when it ends without a pause or reset control.	計時器「{timer}」結束時會自動前進或送出，但沒有暫停或重設控制項。
+@msg	Trigger can never run because an earlier trigger on the same event leaves the slide.	此觸發動作永遠不會執行，因為同一事件中較早的觸發動作已離開此投影片。
+@msg	Use a darker or lighter colour for the text or its background. The player may scale text, so check the slide at the size it will be shown.	請為文字或背景使用較深或較淺的色彩。播放器可能會縮放文字，請依實際顯示尺寸檢查投影片。
+@msg	Word bank sentence "{text}"	字庫填空句子「{text}」
+@msg	Word bank word "{text}"	字庫填空詞彙「{text}」
+@msg	Write a title that describes the slide.	請填寫能說明投影片內容的標題。
+@msg	Write a title that names the course.	請填寫課程名稱作為標題。
 @msg	`{key}` is too long	「{key}」太長
 @msg	`{key}` must be a colour like #RRGGBB	「{key}」必須是 #RRGGBB 格式的色碼
 @msg	`{key}` must be a finite number	「{key}」必須是有限數字
 @msg	`{key}` must be at most {max}	「{key}」最多只能是 {max}
 @msg	a comment with id "{id}" already exists	ID 為「{id}」的註解已經存在
+@msg	all conditions must be met	必須符合所有條件
+@msg	an object can be dragged anywhere on it	物件可在其中任意拖曳
 @msg	bad params for {cmd}: {detail}	{cmd} 的參數無效：{detail}
 @msg	bank "{id}" does not exist	找不到題庫「{id}」
 @msg	bank "{id}" is drawn from; remove those draws first	仍有抽題使用題庫「{id}」，請先移除這些抽題
+@msg	blocks clicks on the slide	會阻擋投影片上的點擊
 @msg	color "{color}" is not #RRGGBB or #RRGGBBAA	色彩「{color}」不符合 #RRGGBB 或 #RRGGBBAA 格式
 @msg	comment "{id}" does not exist	找不到註解「{id}」
 @msg	comment cannot be written: {error}	無法寫入註解：{error}
 @msg	comments cannot be exported: {error}	無法匯出註解：{error}
+@msg	condition nesting limit reached	已達到條件巢狀上限
 @msg	cue "{cue}" is not defined	尚未定義提示點「{cue}」
 @msg	cue "{cue}" is not defined on "{object}"	「{object}」上尚未定義提示點「{cue}」
 @msg	cue "{cue}" is not on "{object}"	「{object}」上沒有提示點「{cue}」
 @msg	cue "{cue}" not found	找不到提示點「{cue}」
 @msg	effect "{effect}" is only for a spotlight	效果「{effect}」僅適用於聚光燈
+@msg	error	錯誤
+@msg	every entry of the menu is hidden: the player's menu is empty	選單中所有項目都已隱藏：播放器選單是空的
+@msg	everything on it overlaps or belongs together	上面的內容相互重疊或屬於同一組
 @msg	glossary entry "{id}" does not exist	找不到詞彙表項目「{id}」
+@msg	group "{group}" has only one member on this layer	群組「{group}」在此圖層中只有一個成員
 @msg	group "{group}" is not on slide "{slide}"	投影片「{slide}」上沒有群組「{group}」
 @msg	id "{id}" must contain only [A-Za-z0-9_-]	ID「{id}」只能包含英文字母、數字、底線與連字號 [A-Za-z0-9_-]
 @msg	invalid animation: {error}	無效的動畫：{error}
 @msg	invalid color hex "{hex}"	無效的十六進位色碼「{hex}」
 @msg	invalid player preset JSON: {error}	無效的播放器預設集 JSON：{error}
+@msg	it has a spotlight	含有聚光燈
 @msg	layer "{layer}" is not on slide "{slide}"	投影片「{slide}」上沒有圖層「{layer}」
 @msg	layer "{layer}" is not on this slide	這張投影片上沒有圖層「{layer}」
 @msg	master "{id}" does not exist	找不到母片「{id}」
 @msg	missing `{key}`	缺少「{key}」
+@msg	negated condition was true	反向後的條件成立
+@msg	no alternative condition matched	沒有符合的備選條件
+@msg	no control on this slide submits the question: add a Submit button or turn on the player bar's Submit	這張投影片沒有用來送出題目的控制項：請新增「送出」按鈕，或在播放器控制列中開啟「送出」
 @msg	no table cell {row},{column}	找不到表格儲存格 ({row}, {column})
 @msg	no table column {index}	找不到表格第 {index} 欄
 @msg	no table row {index}	找不到表格第 {index} 列
+@msg	no trigger runs submit_question, so this question can never be graded	沒有觸發動作執行 submit_question，因此這題永遠無法評分
+@msg	not ({object} has been visited)	不符合（{object} 已瀏覽）
+@msg	not ({object} has not been visited)	不符合（{object} 尚未瀏覽）
+@msg	not ({object} state is not {state}) ({name} state is {actual})	不符合（{object} 的狀態不是 {state}）（{name} 的狀態為 {actual}）
+@msg	not ({object} state is {state}) ({name} state is {actual})	不符合（{object} 的狀態是 {state}）（{name} 的狀態為 {actual}）
+@msg	not ({variable} < {value}) ({name} is {actual})	不符合（{variable} < {value}）（{name} 為 {actual}）
+@msg	not ({variable} <= {value}) ({name} is {actual})	不符合（{variable} <= {value}）（{name} 為 {actual}）
+@msg	not ({variable} > {value}) ({name} is {actual})	不符合（{variable} > {value}）（{name} 為 {actual}）
+@msg	not ({variable} >= {value}) ({name} is {actual})	不符合（{variable} >= {value}）（{name} 為 {actual}）
+@msg	not ({variable} contains (ignore case) {value}) ({name} is {actual})	不符合（{variable} 包含（不分大小寫）{value}）（{name} 為 {actual}）
+@msg	not ({variable} contains {value}) ({name} is {actual})	不符合（{variable} 包含 {value}）（{name} 為 {actual}）
+@msg	not ({variable} does not equal {value}) ({name} is {actual})	不符合（{variable} 不等於 {value}）（{name} 為 {actual}）
+@msg	not ({variable} ends with (ignore case) {value}) ({name} is {actual})	不符合（{variable} 以 {value} 結尾（不分大小寫））（{name} 為 {actual}）
+@msg	not ({variable} ends with {value}) ({name} is {actual})	不符合（{variable} 以 {value} 結尾）（{name} 為 {actual}）
+@msg	not ({variable} equals (ignore case) {value}) ({name} is {actual})	不符合（{variable} 等於（不分大小寫）{value}）（{name} 為 {actual}）
+@msg	not ({variable} equals {value}) ({name} is {actual})	不符合（{variable} 等於 {value}）（{name} 為 {actual}）
+@msg	not ({variable} is empty) ({name} is {actual})	不符合（{variable} 為空）（{name} 為 {actual}）
+@msg	not ({variable} starts with (ignore case) {value}) ({name} is {actual})	不符合（{variable} 以 {value} 開頭（不分大小寫））（{name} 為 {actual}）
+@msg	not ({variable} starts with {value}) ({name} is {actual})	不符合（{variable} 以 {value} 開頭）（{name} 為 {actual}）
+@msg	note	附註
+@msg	nothing but a background shows on its base layer	基本圖層上只有背景
 @msg	object "{id}" has text, and the new shape cannot hold text	物件「{id}」包含文字，但新圖案無法容納文字
 @msg	object "{id}" is not a Lottie object	物件「{id}」不是 Lottie 物件
 @msg	object "{id}" is not a button	物件「{id}」不是按鈕
@@ -6728,6 +6965,7 @@
 @msg	palette colour "{id}" does not exist	找不到配色色彩「{id}」
 @msg	resource "{id}" does not exist	找不到資源「{id}」
 @msg	scene "{id}" does not exist	找不到場景「{id}」
+@msg	scene "{scene}" has no slides	場景「{scene}」沒有投影片
 @msg	scrolling panel "{id}" cannot be inside another panel	捲動面板「{id}」不能放在另一個捲動面板裡面
 @msg	slide "{id}" does not exist	找不到投影片「{id}」
 @msg	state "{state}" already exists	狀態「{state}」已經存在
@@ -6735,7 +6973,9 @@
 @msg	state "{state}" not found on object "{id}"	物件「{id}」上找不到狀態「{state}」
 @msg	state '{state}' already exists	狀態「{state}」已經存在
 @msg	status "{status}" is not open, fixed, or won't fix	狀態「{status}」無效，必須是 open、fixed 或 won't fix
+@msg	submit trigger on a slide without a question never fires	沒有題目的投影片上的送出觸發動作永遠不會執行
 @msg	text style "{id}" does not exist	找不到文字樣式「{id}」
+@msg	the question's {what} is not fully inside the slide	題目的{what}未完全位於投影片內
 @msg	trigger "{id}" does not exist	找不到觸發動作「{id}」
 @msg	unknown command "{cmd}"	未知的指令「{cmd}」
 @msg	unknown parameter `{key}`	未知的參數「{key}」
@@ -6743,8 +6983,32 @@
 @msg	variable "{name}" already exists	變數「{name}」已經存在
 @msg	variable "{name}" does not exist	找不到變數「{name}」
 @msg	variable "{name}" is not true/false	變數「{name}」不是真／假類型
+@msg	warning	警告
 @msg	web URL "{url}" must be an https:// address or iframe embed code	網頁網址「{url}」必須是 https:// 網址或 iframe 內嵌程式碼
+@msg	what stands on its picture would be too small to touch	圖片上的元素太小，不方便觸控
 @msg	which must be 'entrance' or 'exit', got "{which}"	which 必須是 'entrance' 或 'exit'，但收到「{which}」
+@msg	{n} LMS issue(s)	{n} 個 LMS 問題
+@msg	{n} item(s) need manual test	{n} 個項目需要手動測試
+@msg	{n} objects are off the slide and can still be read by screen readers, reached by keyboard, or play sound: {names}.	有 {n} 個物件在投影片外，但仍可能被螢幕閱讀器讀取、被鍵盤選取或播放聲音：{names}。
+@msg	{object} state is {actual} (expected not {state})	{object} 的狀態為 {actual}（預期不是 {state}）
+@msg	{object} state is {actual} (expected {state})	{object} 的狀態為 {actual}（預期為 {state}）
+@msg	{subject} colour has {ratio}:1 contrast against its background; {minimum}:1 is the minimum here.	{subject} 的色彩與背景對比為 {ratio}:1，此處最低標準為 {minimum}:1。
+@msg	{subject} has {ratio}:1 contrast against its background; {minimum}:1 is the minimum here.	{subject} 與背景對比為 {ratio}:1，此處最低標準為 {minimum}:1。
+@msg	{subject} sits over an image, video, control or partly covering shape, so its background cannot be measured.	{subject} 位於圖片、影片、控制項或部分遮蓋的圖案上方，因此無法量測背景。
+@msg	{variable} < {value} ({name} is {actual})	{variable} < {value}（{name} 為 {actual}）
+@msg	{variable} <= {value} ({name} is {actual})	{variable} <= {value}（{name} 為 {actual}）
+@msg	{variable} > {value} ({name} is {actual})	{variable} > {value}（{name} 為 {actual}）
+@msg	{variable} >= {value} ({name} is {actual})	{variable} >= {value}（{name} 為 {actual}）
+@msg	{variable} contains (ignore case) {value} ({name} is {actual})	{variable} 包含（不分大小寫）{value}（{name} 為 {actual}）
+@msg	{variable} contains {value} ({name} is {actual})	{variable} 包含 {value}（{name} 為 {actual}）
+@msg	{variable} does not equal {value} ({name} is {actual})	{variable} 不等於 {value}（{name} 為 {actual}）
+@msg	{variable} ends with (ignore case) {value} ({name} is {actual})	{variable} 以 {value} 結尾（不分大小寫）（{name} 為 {actual}）
+@msg	{variable} ends with {value} ({name} is {actual})	{variable} 以 {value} 結尾（{name} 為 {actual}）
+@msg	{variable} equals (ignore case) {value} ({name} is {actual})	{variable} 等於（不分大小寫）{value}（{name} 為 {actual}）
+@msg	{variable} equals {value} ({name} is {actual})	{variable} 等於 {value}（{name} 為 {actual}）
+@msg	{variable} is empty ({name} is {actual})	{variable} 為空（{name} 為 {actual}）
+@msg	{variable} starts with (ignore case) {value} ({name} is {actual})	{variable} 以 {value} 開頭（不分大小寫）（{name} 為 {actual}）
+@msg	{variable} starts with {value} ({name} is {actual})	{variable} 以 {value} 開頭（{name} 為 {actual}）
 @plural	+ {n} more LMS problem|+ {n} more LMS problems	另有 {n} 個 LMS 問題
 @plural	+ {n} more warning|+ {n} more warnings	另有 {n} 則警告
 @plural	Add its {n} slide template|Add its {n} slide templates	加入其 {n} 個投影片範本
@@ -6774,6 +7038,7 @@
 @plural	Skipped {n} image that changed or no longer exists.|Skipped {n} images that changed or no longer exist.	已略過 {n} 張已變更或不存在的圖片。
 @plural	Skipped {n} inside a variable reference.|Skipped {n} inside variable references.	已略過 {n} 處位於變數參照內的項目。
 @plural	Skipped {n} text that would be left empty, such as a glossary term or a title.|Skipped {n} texts that would be left empty, such as a glossary term or a title.	已略過 {n} 處取代後會變成空白的文字（例如詞彙表項目或標題）。
+@plural	The text of {n} question slide did not fit, so it is in the slide's notes.|The text of {n} question slides did not fit, so it is in the slides' notes.	有 {n} 張題目投影片的文字放不下，已移至投影片的備忘稿。
 @plural	Theme applied: {n} place changed|Theme applied: {n} places changed	已套用佈景主題：共變更 {n} 處
 @plural	This course has {n} problem to fix before publishing.|This course has {n} problems to fix before publishing.	發布前，這個課程還有 {n} 個問題需要修正。
 @plural	Updated {n} image.|Updated {n} images.	已更新 {n} 張圖片。
@@ -6822,6 +7087,7 @@
 @plural	{n} translation is not applied. Close and lose it?|{n} translations are not applied. Close and lose them?	有 {n} 筆翻譯未套用。要關閉並捨棄嗎？
 @plural	{n} translation is not applied. Translate again and lose it?|{n} translations are not applied. Translate again and lose them?	有 {n} 筆翻譯未套用。要重新翻譯並捨棄這些翻譯嗎？
 @plural	{n} trigger|{n} triggers	{n} 個觸發動作
+@plural	{n} use|{n} uses	使用 {n} 次
 @plural	{n} video, this design has room for {room}|{n} videos, this design has room for {room}	{n} 段影片，此設計可容納 {room} 段
 @plural	{n} warning. You can still publish.|{n} warnings. You can still publish.	有 {n} 則警告，您仍可繼續發布。
 @plural	{status}; {n} copy of a component became ordinary objects|{status}; {n} copies of components became ordinary objects	{status}；{n} 個元件複本變成一般物件
@@ -6873,4 +7139,4 @@ timeline target	this layer	此圖層時間軸
 timeline target	timeline	時間軸
 verb	Format	格式
 verb	Open…	開啟…
-# end-of-catalog 6862
+# end-of-catalog 7128

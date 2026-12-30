@@ -566,6 +566,7 @@
 	Apply to existing questions	应用到现有题目
 	Apply transition to all slides	将过渡效果应用到所有幻灯片
 	Apply {count}	应用 {count} 条
+	Apr	4月
 	Arc	弧形
 	Around	环绕
 	Around the slide	幻灯片周围
@@ -624,6 +625,7 @@
 	Audio only	仅音频
 	Audio options…	音频选项…
 	Audio…	音频…
+	Aug	8月
 	Author	作者
 	Auto	自动
 	Auto-preview	自动预览
@@ -715,6 +717,7 @@
 	Body text	正文
 	Body text sample	正文文字示例
 	Bold	粗体
+	Bold / Italic / Underline	粗体 / 斜体 / 下划线
 	Book	书本
 	Border diagram	边框示意图
 	Borders	边框
@@ -929,6 +932,7 @@
 	Choose a .ccraft or course.json file to open.	请选择要打开的 .ccraft 或 course.json 文件。
 	Choose a drop target	选择放置目标
 	Choose a file	选择文件
+	Choose a file to see it here, with the slides that use it.	选择一个文件即可在此预览，并查看使用它的幻灯片。
 	Choose a file…	选择文件…
 	Choose a font family for the selected text.	为所选文字选择字体。
 	Choose a hotspot image.	请选择一张热区图片。
@@ -1041,6 +1045,7 @@
 	Close and lose	关闭并丢弃
 	Close and reopen	关闭并重新打开
 	Close component	关闭组件
+	Close course	关闭课程
 	Close feedback layouts	关闭反馈布局
 	Close in	向内闭合
 	Close is desktop-only, and needs an open course	关闭仅在桌面版可用，且需先打开课程
@@ -1049,6 +1054,7 @@
 	Close preview	关闭预览
 	Close reply	关闭回复
 	Close slide masters	关闭幻灯片母版
+	Close the audio window that is open first	请先关闭已打开的音频窗口
 	Close the trigger editor first	请先关闭触发器编辑器
 	Close the trigger editor to duplicate triggers	请先关闭触发器编辑器再创建触发器副本
 	Close the trigger editor to reorder triggers	请先关闭触发器编辑器再调整触发器顺序
@@ -1135,6 +1141,7 @@
 	Component saved	组件已保存
 	Component: {title}	组件：{title}
 	Components	组件
+	Components have no layers.	组件没有图层。
 	Components of this course	本课程的组件
 	Components…	组件…
 	Compression	压缩
@@ -1173,6 +1180,7 @@
 	Copied {n} layers	已复制 {n} 个图层
 	Copied {n} triggers	已复制 {n} 个触发器
 	Copied {objects}; skipped {skipped}	已复制 {objects}；已跳过 {skipped}
+	Copies the feedback layer for this answer, so its text can be different	为此答案复制反馈图层，以便单独修改文本
 	Copy	复制
 	Copy %reference% for text	复制用于文字的 %reference%
 	Copy System Info	复制系统信息
@@ -1353,6 +1361,7 @@
 	Crosshair	准星
 	Ctrl	Ctrl
 	Ctrl + Drag	Ctrl + 拖动
+	Ctrl + Wheel	Ctrl + 滚轮
 	Ctrl-click the objects to light up, then press: the spotlight gets a hole for each.	按住 Ctrl 键单击要高亮的对象，然后点击此按钮，聚光灯会为每个对象创建镂空区域。
 	Ctrl-click the objects to link as well as the spotlight	按住 Ctrl 键单击要关联的对象以及聚光灯
 	Cube	立方体
@@ -1407,6 +1416,7 @@
 	Dashed border	虚线边框
 	Dashes	虚线样式
 	Data	数据
+	Dec	12月
 	Decagon	十边形
 	Decimal	小数点对齐
 	Decimals to keep; 0 gives a whole number	保留的小数位数；0 表示整数
@@ -1701,6 +1711,7 @@
 	Edit the question in a form instead of on the slide	以表单形式编辑题目，而非在幻灯片上直接编辑
 	Edit the question's text, answers, feedback and scoring in one form.	在单个表单中编辑题干、选项、反馈和计分。
 	Edit the slide instead	改为编辑幻灯片
+	Edit the text of the selected object	编辑所选对象的文本
 	Edit timeline cue point	编辑时间轴提示点
 	Edit trigger	编辑触发器
 	Edit triggers	编辑触发器
@@ -1747,6 +1758,7 @@
 	End empty = to the end of the file	结束时间留空表示到文件末尾
 	End here	在此结束
 	Endpoint URL	端点 URL
+	Enter	Enter
 	Enter a duration from 0.1 to 86400 seconds	请输入 0.1 到 86400 秒之间的时长
 	Enter a layer name	请输入图层名称
 	Enter a number or leave blank for Auto	输入数字，留空则为自动
@@ -1886,6 +1898,7 @@
 	Fastest Whisper; rough word times that the helper then sharpens.	速度最快的 Whisper 模型；词语时间戳较粗略，会由辅助模型进一步校准。
 	Feature tour	功能导览
 	Features	功能
+	Feb	2月
 	Feedback	反馈
 	Feedback Layouts	反馈布局
 	Feedback and branching	反馈与分支
@@ -1907,6 +1920,7 @@
 	File replaced. 1 cue point is past the end of the new file; it will not play.	文件已替换。有 1 个提示点超出了新文件末尾，将不会触发。
 	File replaced. Its removed parts were cleared, because they belonged to the old file.	文件已替换。原有的已删除部分已清除，因为它们属于旧文件。
 	File replaced. {n} cue points are past the end of the new file; they will not play.	文件已替换。有 {n} 个提示点超出了新文件末尾，将不会触发。
+	File size	文件大小
 	File {file}, row {row}: {message}	文件 {file}，第 {row} 行：{message}
 	File {file}: {message}	文件 {file}：{message}
 	File {n} of {m}	第 {n} / {m} 个文件
@@ -1967,6 +1981,9 @@
 	Fix validation problems before testing	请先修复校验问题再测试
 	Fix: {fix}	修复：{fix}
 	Fixed	已解决
+	Fixed on the slide	固定在幻灯片上
+	Fixed scale	固定比例
+	Fixed scale: a second is as long on every slide. Ctrl + wheel zooms in and out. Off, the whole slide always fits (Alt+0).	固定比例：所有幻灯片上 1 秒的长度都相同。按住 Ctrl 并滚动滚轮可放大或缩小。关闭后始终显示整张幻灯片（Alt+0）。
 	Fixed side menu	固定侧边菜单
 	Flag	旗帜
 	Flashes off and on	闪烁熄灭再亮起
@@ -2424,6 +2441,7 @@
 	Insert web object	插入网页对象
 	Insert word bank blank	插入词库填空
 	Insert {n} slides	插入 {n} 张幻灯片
+	Insert/	Insert/
 	Inserted “{src}”.	已插入“{src}”。
 	Insets	内边距
 	Inside	内部
@@ -2474,7 +2492,9 @@
 	Its trim, removed parts and split points go: the new sound plays whole.	其裁剪、删除的部分和分割点将丢失：新声音完整播放。
 	JPEG	JPEG
 	JSON (*.json)	JSON (*.json)
+	Jan	1月
 	JavaScript cannot be empty	JavaScript 不能为空
+	Jul	7月
 	Jump	跳转
 	Jump to cue	跳转到提示点
 	Jump to scene {scene}	跳转到场景“{scene}”
@@ -2482,6 +2502,7 @@
 	Jump to slide {slide}	跳转到幻灯片“{slide}”
 	Jump to this object	跳转到此对象
 	Jump to {target}	跳转到{target}
+	Jun	6月
 	Justify	两端对齐
 	Keep	保留
 	Keep Source Formatting	保留源格式
@@ -2541,6 +2562,8 @@
 	Larger of the two (max)	两者中较大者 (max)
 	Larger text, high contrast, less motion and the list of keys.	大字号、高对比度、减弱动效和按键列表。
 	Largest download and heaviest memory use; 16 GB of RAM or more is recommended.	下载体积最大、内存占用最高；建议具备 16 GB 或以上内存。
+	Largest first	从大到小
+	Last added	最新添加
 	Last column	最后一列
 	Last visited	上次访问的幻灯片
 	Last visited slide	上次访问的幻灯片
@@ -2616,6 +2639,7 @@
 	Left-right-up arrow	左右上箭头
 	Left-up arrow	左上双箭头
 	Legend	图例
+	Length	时长
 	Less	更少
 	Less than	小于
 	Less than or equal to	小于或等于
@@ -2661,6 +2685,7 @@
 	Links and files the learner can open from the player's Resources tab.	学员可从播放器的“资源”选项卡打开的链接和文件。
 	Links on “{name}”	“{name}”上的链接
 	Link…	链接…
+	List	列表
 	List animation effects	列出动画效果
 	List built-in slide designs	列出内置幻灯片设计
 	List built-in theme packs	列出内置主题包
@@ -2738,6 +2763,7 @@
 	Manual operation	手动操作
 	Map	导图
 	Maps	地图
+	Mar	3月
 	Margin bottom	下边距
 	Margin left	左边距
 	Margin right	右边距
@@ -2789,6 +2815,7 @@
 	Maximum number of options reached	已达选项数量上限
 	Maximum number of series reached	已达到系列数量上限
 	Maximum of {max} cues reached.	已达到 {max} 条字幕上限。
+	May	5月
 	Meadow	草甸
 	Medal	奖章
 	Media	媒体
@@ -2874,6 +2901,8 @@
 	Mouse	鼠标
 	Mouse cursor	鼠标光标
 	Move Down	下移
+	Move Scene Down	下移场景
+	Move Scene Up	上移场景
 	Move Up	上移
 	Move a menu entry	移动菜单项
 	Move a player button	移动播放器按钮
@@ -2898,6 +2927,7 @@
 	Move out a level	升一级
 	Move resource	移动资源
 	Move right	右移
+	Move scene	移动场景
 	Move series earlier	前移系列
 	Move series later	后移系列
 	Move slide	移动幻灯片
@@ -3074,6 +3104,7 @@
 	No image yet	暂无图片
 	No images in project	项目中暂无图像
 	No images need alt text.	没有需要添加替代文字的图片。
+	No language matches	没有匹配的语言
 	No layers on this slide	此幻灯片上没有图层
 	No linked objects	没有已关联的对象
 	No locked objects on this slide	此幻灯片上没有锁定对象
@@ -3188,6 +3219,7 @@
 	Nothing uses this file yet.	目前没有对象使用此文件。
 	Nothing would change: the course already has this look.	不会有任何变化：此课程已经使用该外观。
 	Notification	通知
+	Nov	11月
 	Now	当前
 	Now only clips have captions in this language. The first change adds it to the course.	目前只有片段带有这种语言的字幕。首次更改时会将该语言添加到课程。
 	Nudge / move clip parts (Shift: larger)	微调 / 移动片段部分（按住 Shift 步幅更大）
@@ -3216,6 +3248,7 @@
 	Object properties	对象属性
 	Object state	对象状态
 	Object that asks the question:	提问对象：
+	Object timeline	对象时间轴
 	Object visited	对象已访问
 	Objectives, tabbed steps and summary	包含学习目标、选项卡步骤与总结
 	Objects	对象
@@ -3223,6 +3256,7 @@
 	Objects stop intersecting	对象停止相交
 	Objects you add appear here on the timeline.	您添加的对象会显示在此时间轴上。
 	Ocean	海洋蓝
+	Oct	10月
 	Octagon	八边形
 	Off	关
 	Off, learners move only with your own buttons and triggers.	关闭后，学员只能通过您自己制作的按钮和触发器翻页。
@@ -3262,8 +3296,10 @@
 	One per target	每个目标限放一项
 	One quarter	四分之一
 	One way takes {seconds} s	单程耗时 {seconds} 秒
+	Only a path relative to the object can move on: change Path position	只有“相对于对象”的路径才能继续移动：请更改“路径位置”
 	Only available for Tablet or Phone	仅适用于平板或手机
 	Only clips have captions in this language. Remove them in the clip's properties.	只有片段带有这种语言的字幕。请在片段的属性中移除。
+	Only from a trigger	仅由触发器启动
 	Only if a condition is true	仅当条件为 true 时
 	Only its captions are translated: the slides look the same	只翻译了字幕：幻灯片看起来不变
 	Only multiple choice and true/false questions have feedback by choice	只有单选题和判断题支持按选项设置反馈
@@ -3400,6 +3436,8 @@
 	PDF for review…	导出 PDF 供审阅…
 	PNG	PNG
 	PNG image (*.png)	PNG 图像 (*.png)
+	Package size: about {before} → {after} (estimate)	课程包大小：约 {before} → {after}（估算）
+	Package size: about {size} (estimate)	课程包大小：约 {size}（估算）
 	Padding	内边距
 	Pair left	配对左侧
 	Pair prompts on the left with matching items on the right.	将左侧提示项与右侧对应项配对。
@@ -3435,6 +3473,7 @@
 	Paste Special	选择性粘贴
 	Paste Special…	选择性粘贴…
 	Paste a document first	请先粘贴文档
+	Paste an outline. Start a line with # for a scene, ## for a slide, - for text on the slide, > for speaker notes, ? for a question, [x] for a right answer and [ ] for a wrong one.	粘贴大纲。每行以 # 开头表示场景，## 表示幻灯片，- 表示幻灯片文字，> 表示备注，? 表示题目，[x] 表示正确答案，[ ] 表示错误答案。
 	Paste as	粘贴为
 	Paste chart data	粘贴图表数据
 	Paste clipboard items using the destination theme formatting.	使用目标主题格式粘贴剪贴板中的项目。
@@ -3472,6 +3511,7 @@
 	Pasted {pasted} triggers; skipped {skipped} that do not fit here	已粘贴 {pasted} 个触发器；跳过 {skipped} 个不适用的触发器
 	Path	路径
 	Path Options	路径选项
+	Path position	路径位置
 	Pattern	图案
 	Patterns	图案
 	Pause	暂停
@@ -3591,6 +3631,7 @@
 	Play circle	播放圆标
 	Play media	播放媒体
 	Play media {media}	播放媒体“{media}”
+	Play or pause the timeline	播放或暂停时间轴
 	Play selection	播放选中部分
 	Play the course through by itself and report what happens	自动完整运行课程并报告结果
 	Play the current slide as a learner sees it.	以学员视角播放当前幻灯片。
@@ -3808,6 +3849,7 @@
 	Regroup	重新编组
 	Regular	常规
 	Rejected rows: {n}	已拒绝行数：{n}
+	Relative to the object	相对于对象
 	Remainder (modulo)	余数（取模）
 	Remove	移除
 	Remove All Cue Points	移除所有提示点
@@ -3999,6 +4041,7 @@
 	Reset zoom to 100%	重置缩放为 100%
 	Reset {label} to Normal	将 {label} 重置为正常状态
 	Resize box to fit text	调整文本框以适应文字
+	Resize selected objects (Shift: larger)	调整所选对象大小（按住 Shift 幅度更大）
 	Resize table	调整表格大小
 	Resources	资源
 	Restart course	重新开始课程
@@ -4119,6 +4162,7 @@
 	Same as the component	与组件相同
 	Same as the main language	与主语言相同
 	Same size	统一大小
+	Same text as {answers}: a change here changes them all.	与 {answers} 共用同一段文字：在此修改会同时更新它们。
 	Sample author	示例作者
 	Sample closed caption text	示例隐藏字幕文字
 	Sample rate	采样率
@@ -4174,6 +4218,7 @@
 	Saving files is desktop-only in this version	在此版本中，保存文件仅限桌面版
 	Saving video…	正在保存视频…
 	Saving…	正在保存…
+	Say which language the course is written in	设置课程使用的语言
 	Scale	缩放
 	Scale height	高度缩放
 	Scale to fit	缩放以适应
@@ -4206,6 +4251,7 @@
 	Scrolling Panel	滚动面板
 	Scrolling panel	滚动面板
 	Search	搜索
+	Search by file name	按文件名搜索
 	Search by name	按名称搜索
 	Search commands, slides, objects…	搜索命令、幻灯片、对象…
 	Search comments	搜索批注
@@ -4215,6 +4261,7 @@
 	Search icons	搜索图标
 	Search icons by name	按名称搜索图标
 	Search labels…	搜索标签…
+	Search languages	搜索语言
 	Search shapes	搜索形状
 	Search slides & questions…	搜索幻灯片和题目…
 	Search text is too long	搜索文字过长
@@ -4224,6 +4271,8 @@
 	Secondary background	辅助背景
 	Secondary text	辅助文字
 	Seconds	秒
+	Seconds after the object appears	对象出现后的秒数
+	Seconds after the slide or layer starts	幻灯片或图层开始后的秒数
 	Secret	密码
 	Section	章节号
 	Section colour	彩色章节页
@@ -4319,6 +4368,7 @@
 	Select at least two objects	请至少选择两个对象
 	Select every trigger in the list	选择列表中的所有触发器
 	Select media {name}	选择媒体 {name}
+	Select more cells of a table	选择表格中的更多单元格
 	Select one audio clip that has its file	请选择单个包含文件的音频片段
 	Select one button	请选择单个按钮
 	Select one button with an icon	请选择单个带图标的按钮
@@ -4368,7 +4418,9 @@
 	Sends results to a Learning Record Store.	将学习结果发送至学习记录库（LRS）。
 	Sentence	句子
 	Sentence case	句首大写
+	Sep	9月
 	Separate file (.srt)	单独的文件 (.srt)
+	Separate text for {answer}	为 {answer} 使用单独文字
 	Sepia	棕褐色
 	Sequence	序列
 	Sequential access	顺序访问存储器
@@ -4658,6 +4710,7 @@
 	Slide options	幻灯片选项
 	Slide player settings	幻灯片播放器设置
 	Slide properties	幻灯片属性
+	Slide saved as a template	已将幻灯片保存为模板
 	Slide size	幻灯片尺寸
 	Slide size ({ratio}) — click to change	幻灯片尺寸（{ratio}）——点击更改
 	Slide size is already at these dimensions	幻灯片尺寸已是当前数值
@@ -4666,6 +4719,7 @@
 	Slide templates	幻灯片模板
 	Slide text	幻灯片文字
 	Slide texts	幻灯片文本
+	Slide timeline	幻灯片时间轴
 	Slide title	幻灯片标题
 	Slide transition	幻灯片过渡
 	Slide {number}	幻灯片 {number}
@@ -4683,6 +4737,7 @@
 	Slides can't be pasted as text	幻灯片无法粘贴为纯文本
 	Slides from Outline…	从大纲生成幻灯片…
 	Slides from a .pptx file.	从 .pptx 文件导入幻灯片。
+	Slides from a Word, text or Markdown document.	从 Word、纯文本或 Markdown 文档创建幻灯片。
 	Slides from outline	从大纲生成幻灯片
 	Slides from outline…	从大纲生成幻灯片…
 	Slides in the menu	菜单中的幻灯片
@@ -4730,6 +4785,7 @@
 	Some transcript captions were shortened or left out at the 100-hour caption limit.	由于 100 小时字幕上限，部分文字稿字幕已被缩短或省略。
 	Sort	排序
 	Sort A–Z	按 A–Z 排序
+	Sort by	排序方式
 	Sort glossary	排序术语表
 	Sort glossary terms alphabetically (A–Z)	按字母顺序（A–Z）排列术语表词条
 	Sort:	排序：
@@ -4742,6 +4798,7 @@
 	Source document	源文档
 	Source scenes	来源场景
 	Source variable cannot be empty	源变量不能为空
+	Space	空格键
 	Space + Drag	空格 + 拖动
 	Space after	段后间距
 	Space before	段前间距
@@ -4807,6 +4864,7 @@
 	Start with the sound off	开始时静音
 	Starting camera preview…	正在启动摄像头预览…
 	Starting in {secs}…	{secs} 秒后开始…
+	Starts	开始
 	Starts from the scenes and slides	从场景和幻灯片开始
 	Starts hidden	初始隐藏
 	Starts with a condition you edit in the Question panel.	初始带有一个条件，您可在“题目”面板中编辑。
@@ -5065,6 +5123,7 @@
 	The course title.	课程标题。
 	The course's colours are the pack's own. A variant keeps the colours the course has when you add it.	课程当前配色即为主题包的自带配色。添加变体时，会保留课程当时的配色。
 	The course's embedded fonts.	课程内嵌入的字体。
+	The course's files and the player that opens them. A file is kept as it is when re-encoding would not make it smaller. Resources are never re-encoded.	包含课程文件以及打开课程的播放器。如果重新编码不会让文件更小，则保留原文件。资源文件不会被重新编码。
 	The course's languages and translation files.	课程的语言和翻译文件。
 	The current scene's position in the course (1 is the first scene).	当前场景在课程中的序号（从 1 开始）。
 	The current scene's title.	当前场景的标题。
@@ -5098,6 +5157,7 @@
 	The image file is missing.	图片文件缺失。
 	The labels marked in red are too long. Shorten them before applying.	标红的标签过长，请先缩短再应用。
 	The language the canvas and Preview show	画布和预览显示的语言
+	The language the course is written in. Changing it translates nothing. Screen readers use it too.	课程所使用的语言。更改此项不会翻译任何内容。屏幕阅读器也会使用此设置。
 	The learner gives a whole number from 0, typed or changed with plus and minus buttons	学员给出不小于 0 的整数，可直接输入，或用加减按钮更改
 	The learner passes with this many points. The passing score in percent is then not used.	学员达到此分数即及格。此时不使用百分比及格分数。
 	The learner picks objects on the slide	学员选择幻灯片上的对象
@@ -5132,6 +5192,11 @@
 	The pack's own colours	主题包自带配色
 	The passing score as a percentage.	及格分数的百分比。
 	The path '{src}' used by object {object} can't be included in a published package.	对象 {object} 使用的路径“{src}”无法包含在发布包中。
+	The path has its own place on the slide, wherever the object is.	无论对象在哪里，路径都固定在幻灯片上的同一位置。
+	The path starts by itself. Its start is counted from the start of the slide or layer, and stays there when you move the object on the Timeline.	路径会自动开始。开始时间从幻灯片或图层开头算起，在时间轴上移动对象时不会跟着改变。
+	The path starts by itself. Its start is counted from when the object appears, and moves with the object on the Timeline.	路径会自动开始。开始时间从对象出现时算起，在时间轴上移动对象时会跟着移动。
+	The path starts where the object is, and moves with it.	路径从对象所在位置开始，并随对象一起移动。
+	The path waits for a trigger with the Move on path action.	路径会等待带有“沿路径移动”动作的触发器。
 	The percentage of the course's slides the learner has viewed (0 to 100).	学员已查看课程幻灯片的百分比（0 到 100）。
 	The percentage of the current scene's slides the learner has viewed (0 to 100).	学员已查看当前场景幻灯片的百分比（0 到 100）。
 	The percentage of the menu's slides the learner has viewed (0 to 100).	学员已查看菜单幻灯片的百分比（0 到 100）。
@@ -5187,15 +5252,20 @@
 	The strip with the controls. Off, the slide has the whole window.	带控件的控制栏。关闭后，幻灯片占用整个窗口。
 	The template “{name}”, which cannot work outside this course	模板“{name}”，无法脱离本课程独立使用
 	The text has no highlight.	该文字没有突出显示。
+	The text of {n} question slide did not fit, so it is in the slide's notes.	有 {n} 张题目幻灯片的文字放不下，已移到幻灯片备注中。
+	The text of {n} question slides did not fit, so it is in the slides' notes.	有 {n} 张题目幻灯片的文字放不下，已移到幻灯片备注中。
 	The text places of slides follow it until their text is changed.	幻灯片的文本位置在其文字被更改前一直跟随它。
 	The texts went into {language}. The main language stays as it was.	文本已写入{language}。主语言保持不变。
+	The timeline ends before this start, so the path never plays. Start it earlier or make the timeline longer.	时间轴在此开始时间之前就结束了，因此路径永远不会播放。请提前开始时间或加长时间轴。
 	The transcript has too many words to save. The previous transcript was kept.	文字稿字数过多，无法保存，已保留先前的文字稿。
 	The transcript is too large to save (over 4 MB). The previous transcript was kept.	文字稿体积过大（超过 4 MB），无法保存，已保留先前的文字稿。
 	The translations are shown here first. Nothing changes until you click Apply.	译文会先显示在这里。点击“应用”之前不会有任何更改。
 	The trigger changed or was removed while the editor was open, so it was not saved. Open it again to edit it.	编辑器打开期间触发器已被修改或移除，因此未保存。请重新打开再编辑。
 	The variables are open in their own window.	变量已在独立窗口中打开。
+	The web player in this program is from another version, so the course may not open. Run `cargo xtask build-player`, then build the editor again.	本程序内置的网页播放器版本不匹配，课程可能无法打开。请运行 `cargo xtask build-player`，然后重新编译编辑器。
 	The word-timing helper can align a script. Download a transcription model for audio-only transcription.	词语时间戳助手可用于文稿对齐。如需纯音频转录，请下载转录模型。
 	The word-timing helper is included, so word times are sharpened automatically.	已包含词语时间戳助手，词语时间点会自动校准。
+	The word-timing helper knows English only.	词语时间戳助手仅支持英语。
 	Theme	主题
 	Theme Fonts	主题字体
 	Theme Options	主题选项
@@ -5264,6 +5334,8 @@
 	This format can't be sent.	无法发送此格式。
 	This icon has no such style	此图标没有该样式
 	This is a theme pack, not a course. Open it from Design, Themes, Open theme pack.	这是一个主题包，而非课程。请在“设计 › 主题 › 打开主题包”中打开。
+	This is already the first scene	这已经是第一个场景
+	This is already the last scene	这已经是最后一个场景
 	This is everything that would be shared besides your text.	除您填写的文字外，这些是将会被共享的全部信息。
 	This is the end of the preview	预览已结束
 	This label is too long	此标签过长
@@ -5272,6 +5344,8 @@
 	This layer	当前图层
 	This layer has no text box	此图层没有文本框
 	This look has a problem that stops it being saved as a pack.	此外观存在问题，无法保存为主题包。
+	This model follows the course's language ({language}).	此模型跟随课程语言（{language}）。
+	This model understands English only.	此模型仅支持英语。
 	This object already has the maximum of {max} states. Skipped 1 file.	此对象已达到 {max} 个状态上限。已跳过 1 个文件。
 	This object already has the maximum of {max} states. Skipped {skipped} files.	此对象已达到 {max} 个状态上限。已跳过 {skipped} 个文件。
 	This object already has the maximum of {n} states.	此对象已达到 {n} 个状态上限。
@@ -5308,6 +5382,7 @@
 	This slide already uses the theme background	此幻灯片已使用主题背景
 	This slide draws questions from a bank. Edit the draw in Properties.	此幻灯片从题库抽题，请在“属性”面板中编辑抽题设置。
 	This slide has no master	此幻灯片没有母版
+	This slide has no notes. Text written in its notes shows here, to read while recording.	这张幻灯片没有备注。写在备注里的文字会显示在这里，方便录音时朗读。
 	This slide has no picture to use.	此幻灯片上没有可用的图片。
 	This slide has no question	此幻灯片没有题目
 	This slide has no question.	此幻灯片上没有题目。
@@ -5548,6 +5623,7 @@
 	Until end of slide	直至幻灯片结束
 	Until slide end	直至幻灯片结束
 	Untitled slide	未命名幻灯片
+	Unused	未使用
 	Unzip and upload the folder to any web server. Results are not reported to an LMS.	解压并将文件夹上传到任意 Web 服务器，结果不会上报给 LMS。
 	Unzip the review copy and keep the media folder beside review.html.	解压审阅包，并保持 media 文件夹与 review.html 位于同一目录。
 	Up arrow	向上箭头
@@ -5760,6 +5836,7 @@
 	When shown again	再次显示时
 	When started again	再次开始时
 	When the course counts as complete is set where you publish it.	课程何时计为完成，请在发布界面中设置。
+	When the object's motion path starts, where it is, and how the object travels along it.	设置对象动作路径何时开始、位于何处以及如何沿路径移动。
 	When the preview opens	打开预览时
 	When the timeline ends	时间轴结束时
 	When videos are watched	看完视频时
@@ -5770,6 +5847,7 @@
 	While this layer shows	此图层显示期间
 	Whisper Base (English)	Whisper Base（英语）
 	Whisper Large v3 Turbo	Whisper Large v3 Turbo
+	Whisper Large v3 Turbo and the Cohere models follow the course's language. The other models understand English only.	Whisper Large v3 Turbo 和 Cohere 模型会跟随课程语言，其他模型仅支持英语。
 	Whisper Medium (English)	Whisper Medium（英语）
 	Whisper Small (English)	Whisper Small（英语）
 	Whisper Tiny (English)	Whisper Tiny（英语）
@@ -5782,6 +5860,7 @@
 	Whole seconds left in the quiz (0 without a time limit).	测验剩余的整秒数（无时间限制时为 0）。
 	Whole seconds left on this slide's timer	此幻灯片计时器剩余的整秒数
 	Whole slide	整张幻灯片
+	Whole slide / Fixed scale at its normal distance	整张幻灯片 / 固定比例（默认缩放）
 	Whole table: click an edge to add or remove it	整个表格：点击框线即可添加或移除
 	Whole word	全字匹配
 	Why?	原因？
@@ -5878,6 +5957,7 @@
 	Zoom In	放大
 	Zoom Out	缩小
 	Zoom Picture	点击放大
+	Zoom canvas or timeline	缩放画布或时间轴
 	Zoom in	放大
 	Zoom in / out	放大 / 缩小
 	Zoom in on the slide canvas.	放大幻灯片画布。
@@ -6068,6 +6148,7 @@
 	{action} when {when}	当{when}时，{action}
 	{action} when {when} if {condition}	当{when}时，如果{condition}，则{action}
 	{action}: {name}	{action}：{name}
+	{added}. {moved}	{added}。{moved}
 	{audit_errors} accessibility findings. You can still publish.	发现 {audit_errors} 项无障碍问题，您仍可继续发布。
 	{bank}: {title}	{bank}：{title}
 	{base} ({formatted})	{base}（{formatted}）
@@ -6082,6 +6163,7 @@
 	{count}	{count}
 	{count} triggers use "{name}". Deleting this cue also removes those triggers.	有 {count} 个触发器使用了“{name}”。删除此提示点也会一并移除这些触发器。
 	{cur_cols}	{cur_cols}
+	{day} {month} {year}, {time}	{year}年{month}{day}日 {time}
 	{done} of {total}	已完成 {done} / {total}
 	{done} of {total} MB	{done} / {total} MB
 	{done} of {total} texts translated	已翻译 {done}/{total} 条文本
@@ -6108,6 +6190,7 @@
 	{item} belongs on {target}	{item} 对应 {target}
 	{kb} KB	{kb} KB
 	{kind} (reset to restore)	{kind}（重置即可恢复）
+	{kind} ({count})	{kind}（{count}）
 	{kind} {n}	{kind} {n}
 	{label}  ({px} px)	{label}（{px} px）
 	{label} (Auto)	{label}（自动）
@@ -6162,6 +6245,7 @@
 	{name}: wrong	{name}：错误
 	{name}\n{help_line}	{name}\n{help_line}
 	{name}\n{reason}	{name}\n{reason}
+	{number} {title}	{number} {title}
 	{number}.	{number}.
 	{number}. {title}	{number}. {title}
 	{n}	{n}
@@ -6233,6 +6317,8 @@
 	{n} triggers on this slide need attention	此幻灯片上有 {n} 个触发器需要检查
 	{n} triggers point at objects not on this slide	有 {n} 个触发器指向不在此幻灯片上的对象
 	{n} triggers selected	已选 {n} 个触发器
+	{n} use	已使用 {n} 次
+	{n} uses	已使用 {n} 次
 	{n} video, this design has room for {room}	有 {n} 个视频，此设计仅能容纳 {room} 个
 	{n} videos, this design has room for {room}	有 {n} 个视频，此设计仅能容纳 {room} 个
 	{n} warning. You can still publish.	有 {n} 条警告，您仍可继续发布。
@@ -6270,6 +6356,7 @@
 	{reason} — needs a manual test	{reason} — 需要手动测试
 	{reason}, if {condition}	{reason}，如果{condition}
 	{rows} × {columns} table	{rows} × {columns} 表格
+	{sc} / Ctrl+Shift+Z	{sc} / Ctrl+Shift+Z
 	{seconds} s	{seconds} 秒
 	{setting}: these slides use their own setting: {slides}	{setting}：以下幻灯片使用各自单独的设置：{slides}
 	{severity} [{criterion}]{object} — {message}	{severity} [{criterion}]{object} — {message}
@@ -6313,6 +6400,7 @@
 	{weight} px	{weight} px
 	{what}; clip length unknown	{what}；片段时长未知
 	{what}; clip length {length}	{what}；片段时长 {length}
+	{width} × {height} px	{width} × {height} px
 	{words} words	{words} 个字
 	{word}	{word}
 	{w} px	{w} px
@@ -6587,6 +6675,7 @@
 @id	results.insert	结果幻灯片
 @id	scene.add	新建场景
 @id	scene.delete	删除场景
+@id	scene.move	移动场景
 @id	scene.update	场景属性
 @id	shape.change_kind	更改形状
 @id	slide.add	新建幻灯片
@@ -6675,37 +6764,185 @@
 @msg	"{category}" is not an icon category	“{category}”不是有效的图标分类
 @msg	"{layout}" is not a layout	“{layout}”不是有效的布局
 @msg	"{name}" is not in the icon library	图标库中没有“{name}”
+@msg	1 object is off the slide and can still be read by screen readers, reached by keyboard, or play sound: {names}.	有 1 个对象位于幻灯片外，但仍可能被屏幕阅读器读出、被键盘聚焦或播放声音：{names}。
+@msg	Add a Pause timer or Reset timer trigger so learners can extend or stop the countdown.	请添加“暂停计时器”或“重置计时器”触发器，方便学员延长或停止倒计时。
+@msg	Add a WebVTT captions file in the object's Properties panel.	请在对象的“属性”面板中添加 WebVTT 字幕文件。
+@msg	Add a WebVTT captions file, or make a transcript available elsewhere.	请添加 WebVTT 字幕文件，或在其他位置提供文字稿。
+@msg	Add a chart title or an accessibility description explaining what the chart shows.	请添加图表标题或无障碍描述，说明图表显示的内容。
+@msg	Add a click or key press trigger on the same object so keyboard users can reach it.	请在同一对象上添加点击或按键触发器，以便键盘用户操作。
+@msg	Add a clickable or key-triggered Pause timeline action, or let the learner advance with Next.	请添加可点击或按键触发的“暂停时间轴”动作，或允许学员点击“下一页”前进。
+@msg	Add a description or name to the group, or give one of its members text or alt text.	请为该编组添加描述或名称，或为其中至少一个成员添加文字或替代文字。
+@msg	Add a description that says what the video shows, or mark it decorative.	请添加描述说明视频内容，或将其标记为装饰性。
+@msg	Add a label or description that names what it does, or mark it decorative.	请添加标签或描述说明它的作用，或将其标记为装饰性。
+@msg	Add a screen-reader label to each hotspot area, including incorrect ones.	请为每个热区区域（包括错误区域）添加屏幕阅读器标签。
+@msg	Add a trigger that pauses or stops it, or turn off autoplay.	请添加用于暂停或停止的触发器，或关闭自动播放。
+@msg	Add alt text that says what the answer picture shows, or remove the picture.	请为答案图片添加说明内容的替代文字，或移除该图片。
+@msg	Add alt text that says what the image shows, or mark it decorative.	请添加说明图片内容的替代文字，或将其标记为装饰性。
+@msg	Add at least one incorrect hotspot region with a screen-reader label.	请至少添加一个带有屏幕阅读器标签的错误热区区域。
+@msg	Answer input	答案输入框
+@msg	Bars that do not start at zero can mislead.	不从零开始的柱形图或条形图容易产生误导。
+@msg	Best practice	最佳实践
+@msg	Button label "{text}"	按钮标签“{text}”
 @msg	Charts can't be placed on a slide master.	图表无法放在幻灯片母版上。
+@msg	Check it in Preview at a phone size, or set Phone layout to Whole slide for this slide.	请在“预览”中以手机尺寸查看效果，或将此幻灯片的“手机版式”设为“整张幻灯片”。
+@msg	Check the text where it appears and keep enough contrast on every part of the background. The player may scale text.	请在文字出现的位置检查效果，确保背景各处都有足够的对比度。播放器可能会缩放文字。
+@msg	Choice "{text}"	选项“{text}”
+@msg	Could not initialize player.	无法初始化播放器。
+@msg	Double-click has no keyboard equivalent; add a click or key trigger too.	双击没有对应的键盘操作，请同时添加点击或按键触发器。
+@msg	Fail (with retry) failed: {reason}	未通过（重试）：测试失败（{reason}）
+@msg	Fail (with retry) needs manual test ({note})	未通过（重试）：需要手动测试（{note}）
+@msg	Fail (with retry) stuck on '{slide}'	未通过（重试）：卡在“{slide}”
+@msg	Fail (with retry) works ✓	未通过（重试）：正常 ✓
+@msg	Fail failed: {reason}	未通过：测试失败（{reason}）
+@msg	Fail learner did not run.	未通过：模拟学员未运行。
+@msg	Fail needs manual test ({note})	未通过：需要手动测试（{note}）
+@msg	Fail stuck on '{slide}'	未通过：卡在“{slide}”
+@msg	Fail works ✓	未通过：正常 ✓
+@msg	Freeform or variable/state-graded question needs a manual test.	自由形状题或按变量/状态评分的题目需要手动测试。
+@msg	Give each object its own focus_order, or remove it to keep the default reading order.	请为每个对象设置不同的 focus_order，或将其移除以保持默认阅读顺序。
+@msg	Give it a place from 1 on, or none.	请填写 1 及以上的数字，或留空。
+@msg	Hotspot area "{area}" has its centre outside the hotspot image.	热区区域“{area}”的中心点位于热区图片之外。
+@msg	Incorrect hotspot area "{area}" has its centre inside a correct area, so choosing it would grade as correct.	错误热区区域“{area}”的中心点落在正确区域内，选择它会被判为正确。
+@msg	Interactive group "{group}" has no label.	交互编组“{group}”没有标签。
+@msg	Label some incorrect areas too, or the list gives the answer away.	请也给一些错误区域加上标签，否则列表会直接泄露答案。
+@msg	Made no progress on this slide.	在此幻灯片上无法继续前进。
+@msg	Make the clickable area at least 24 by 24 slide px, or move the action to a larger control.	请将可点击区域调整为至少 24 × 24 幻灯片像素，或将动作移到更大的控件上。
+@msg	Make the control higher or its label shorter.	请增高控件或缩短其标签文字。
+@msg	Match item "{text}"	配对项“{text}”
+@msg	Match target "{text}"	配对目标“{text}”
+@msg	Move the hotspot area so its centre lies inside the hotspot image.	请移动热区区域，使其中心点落在热区图片内。
+@msg	Move the incorrect hotspot area so its centre does not overlap a correct area.	请移动错误热区区域，使其中心点不要与正确区域重叠。
+@msg	Move the object onto the slide, hide it in the editor, or remove it if it is a draft.	请将对象移回幻灯片内、在编辑器中隐藏，如果只是草稿请将其删除。
+@msg	Move the text apart from what it overlaps, make it larger, or hide the block on phones.	请移开重叠的文字、增大字号，或在手机上隐藏此区块。
+@msg	No enabled navigation, trigger, or Next button can advance from this slide.	此幻灯片没有可用的导航、触发器或“下一页”按钮可以继续前进。
+@msg	Objects {objects} share focus_order {order}.	对象 {objects} 共用了相同的 focus_order：{order}。
+@msg	On a phone Next stays locked on this slide: it waits until a video is watched, but the video is hidden on phones and nothing starts it.	在手机上，此幻灯片的“下一页”会一直锁定：它等待视频看完，但视频在手机上已隐藏且没有任何操作会启动它。
+@msg	On a phone a control on this slide gets narrower, and its label may need more lines than it has room for.	在手机上，此幻灯片中的某个控件会变窄，标签文字可能需要更多行才能显示完整。
+@msg	On a phone nothing on this slide leads on, because what does is hidden on phones.	在手机上，此幻灯片无法继续前进，因为用于前进的对象在手机上已隐藏。
+@msg	On a phone some text on this slide is smaller than 14 points, because it is part of a control or drawn as one block with what is around it.	在手机上，此幻灯片中有部分文字小于 14 pt，因为它属于某个控件，或与周围内容合并绘制为同一个区块。
+@msg	On a phone this slide shows whole, because {reason}.	在手机上，此幻灯片会整张显示，因为{reason}。
+@msg	Pass failed: {reason}	通过：测试失败（{reason}）
+@msg	Pass learner did not pass the quiz.	通过：模拟学员未通过测验。
+@msg	Pass learner did not run.	通过：模拟学员未运行。
+@msg	Pass needs manual test ({note})	通过：需要手动测试（{note}）
+@msg	Pass stuck on '{slide}'	通过：卡在“{slide}”
+@msg	Pass works ✓	通过：正常 ✓
+@msg	Peak resume data: {size}/{limit} characters	续学数据峰值：{size}/{limit} 个字符
+@msg	Peak resume data: {size}/{limit} characters (OVERFLOW)	续学数据峰值：{size}/{limit} 个字符（超出上限）
+@msg	Pie and doughnut charts ignore negative values.	饼图和圆环图会忽略负值。
+@msg	Pie and doughnut charts plot only the first series.	饼图和圆环图只显示第一个系列。
+@msg	Player state invalid ({n} issue(s)).	播放器状态无效（{n} 个问题）。
+@msg	Question bank: {passed}/{total} seeds passed	题库：{passed}/{total} 组随机抽题通过
+@msg	Question prompt "{text}"	题干“{text}”
+@msg	Raise it to at least 16 slide px. The player may scale text, so treat this as a floor.	请提高到至少 16 幻灯片像素。播放器可能会缩放文字，请将其视为下限。
+@msg	Reached step cap ({n} steps).	已达到步骤上限（{n} 步）。
+@msg	Reached total step cap ({n}).	已达到总步骤上限（{n}）。
+@msg	Remove `decorative` and give the object a label, or stop it taking clicks.	请移除 `decorative` 并为对象添加标签，或停止接收点击。
+@msg	Resume failed: {reason}	续学：测试失败（{reason}）
+@msg	Resume learner did not run.	续学：模拟学员未运行。
+@msg	Resume needs manual test ({note})	续学：需要手动测试（{note}）
+@msg	Resume returns to slide {n} ({title}) ✓	续学：回到幻灯片 {n}（{title}）✓
+@msg	Resume returns to slide {n} ✓	续学：回到幻灯片 {n} ✓
+@msg	Resume stuck on '{slide}'	续学：卡在“{slide}”
+@msg	Resume works ✓	续学：正常 ✓
+@msg	Resumed state invalid ({n} issue(s)).	续学后的状态无效（{n} 个问题）。
+@msg	Run JavaScript needs a manual test in a browser.	“运行 JavaScript”需要在浏览器中手动测试。
+@msg	Screen-reader users can't answer this hotspot. Give its areas a screen-reader label.	屏幕阅读器用户无法回答此热区题。请为各个区域添加屏幕阅读器标签。
+@msg	Set a link colour that contrasts at least 4.5:1 with the theme background.	请设置一个与主题背景对比度至少为 4.5:1 的链接颜色。
+@msg	Set a secondary text colour and secondary background colour that contrast at least 4.5:1.	请设置对比度至少为 4.5:1 的辅助文字颜色和辅助背景颜色。
+@msg	Set a visited link colour that contrasts at least 4.5:1 with the theme background.	请设置一个与主题背景对比度至少为 4.5:1 的已访问链接颜色。
+@msg	Shape text "{text}"	形状文字“{text}”
+@msg	Show the object on phones, or show Previous and Next on this slide.	请在手机上显示该对象，或在此幻灯片上显示“上一页”和“下一页”按钮。
+@msg	Show the video on phones, let it start by itself, or change when Next unlocks on this slide.	请在手机上显示该视频、将其设为自动播放，或修改此幻灯片解锁“下一页”的条件。
+@msg	Skipped after reaching total step cap.	已达到总步骤上限，已跳过。
+@msg	Text "{text}"	文字“{text}”
+@msg	Text "{text}" is {size} slide px, under 16 px (12 pt).	文字“{text}”为 {size} 幻灯片像素，小于 16 px（12 pt）。
+@msg	The audio has no captions.	该音频没有字幕。
+@msg	The audio plays automatically and no trigger pauses or stops it.	该音频会自动播放，且没有触发器可以暂停或停止它。
+@msg	The chart has no title or description.	该图表没有标题或描述。
+@msg	The course title is empty.	课程标题为空。
+@msg	The image has no alt text.	该图片没有替代文字。
+@msg	The interactive area is {width} by {height} slide px, under 24 by 24 px.	可交互区域为 {width} × {height} 幻灯片像素，小于 24 × 24 px。
+@msg	The interactive object has no label.	该交互对象没有标签。
+@msg	The legend may have no room for every name. Make the chart larger, its text smaller or its names shorter.	图例可能放不下所有名称。请放大图表、减小字号或缩短名称。
+@msg	The object is marked decorative but takes pointer input.	该对象已标记为装饰性，但仍会响应指针操作。
+@msg	The picture for choice "{choice}" has no alt text.	选项“{choice}”的图片没有替代文字。
+@msg	The place of an object in the phone's column is not between 1 and 999.	对象在手机纵排中的顺序不在 1 到 999 之间。
+@msg	The slide title is empty.	幻灯片标题为空。
+@msg	The video has no captions.	该视频没有字幕。
+@msg	The video has no description.	该视频没有描述。
+@msg	The video plays automatically and no trigger pauses or stops it.	该视频会自动播放，且没有触发器可以暂停或停止它。
+@msg	This slide advances automatically when its timeline ends or reaches a cue, without a pause control.	此幻灯片在时间轴结束或到达提示点时会自动前进，但没有暂停控件。
+@msg	Timer "{timer}" advances or submits automatically when it ends without a pause or reset control.	计时器“{timer}”结束时会自动前进或提交，但没有暂停或重置控件。
+@msg	Trigger can never run because an earlier trigger on the same event leaves the slide.	此触发器永远不会执行，因为同一事件中更早的触发器已经离开了当前幻灯片。
+@msg	Use a darker or lighter colour for the text or its background. The player may scale text, so check the slide at the size it will be shown.	请为文字或背景使用更深或更浅的颜色。播放器可能会缩放文字，请按实际显示尺寸检查幻灯片。
+@msg	Word bank sentence "{text}"	选词填空句子“{text}”
+@msg	Word bank word "{text}"	选词填空词语“{text}”
+@msg	Write a title that describes the slide.	请填写能说明幻灯片内容的标题。
+@msg	Write a title that names the course.	请填写课程名称作为标题。
 @msg	`{key}` is too long	`{key}` 过长
 @msg	`{key}` must be a colour like #RRGGBB	`{key}` 必须是 #RRGGBB 格式的颜色值
 @msg	`{key}` must be a finite number	`{key}` 必须是有限数字
 @msg	`{key}` must be at most {max}	`{key}` 最大不能超过 {max}
 @msg	a comment with id "{id}" already exists	ID 为“{id}”的批注已存在
+@msg	all conditions must be met	必须满足所有条件
+@msg	an object can be dragged anywhere on it	对象可以在其中任意拖动
 @msg	bad params for {cmd}: {detail}	命令 {cmd} 的参数无效：{detail}
 @msg	bank "{id}" does not exist	找不到题库“{id}”
 @msg	bank "{id}" is drawn from; remove those draws first	题库“{id}”正在被抽题使用，请先移除相关抽题
+@msg	blocks clicks on the slide	会阻挡幻灯片上的点击
 @msg	color "{color}" is not #RRGGBB or #RRGGBBAA	颜色“{color}”不是 #RRGGBB 或 #RRGGBBAA 格式
 @msg	comment "{id}" does not exist	找不到批注“{id}”
 @msg	comment cannot be written: {error}	无法写入批注：{error}
 @msg	comments cannot be exported: {error}	无法导出批注：{error}
+@msg	condition nesting limit reached	已达到条件嵌套上限
 @msg	cue "{cue}" is not defined	未定义提示点“{cue}”
 @msg	cue "{cue}" is not defined on "{object}"	“{object}”上未定义提示点“{cue}”
 @msg	cue "{cue}" is not on "{object}"	提示点“{cue}”不在“{object}”上
 @msg	cue "{cue}" not found	找不到提示点“{cue}”
 @msg	effect "{effect}" is only for a spotlight	效果“{effect}”仅适用于聚光灯
+@msg	error	错误
+@msg	every entry of the menu is hidden: the player's menu is empty	菜单中的所有项都已隐藏：播放器菜单为空
+@msg	everything on it overlaps or belongs together	里面的内容相互重叠或属于同一组
 @msg	glossary entry "{id}" does not exist	找不到术语表词条“{id}”
+@msg	group "{group}" has only one member on this layer	编组“{group}”在此图层中只有一个成员
 @msg	group "{group}" is not on slide "{slide}"	编组“{group}”不在幻灯片“{slide}”上
 @msg	id "{id}" must contain only [A-Za-z0-9_-]	ID“{id}”只能包含字母、数字、下划线和连字符（[A-Za-z0-9_-]）
 @msg	invalid animation: {error}	动画无效：{error}
 @msg	invalid color hex "{hex}"	无效的十六进制颜色值“{hex}”
 @msg	invalid player preset JSON: {error}	播放器预设 JSON 无效：{error}
+@msg	it has a spotlight	含有聚光灯
 @msg	layer "{layer}" is not on slide "{slide}"	图层“{layer}”不在幻灯片“{slide}”上
 @msg	layer "{layer}" is not on this slide	图层“{layer}”不在此幻灯片上
 @msg	master "{id}" does not exist	找不到母版“{id}”
 @msg	missing `{key}`	缺少 `{key}`
+@msg	negated condition was true	否定后的条件成立
+@msg	no alternative condition matched	没有匹配到任何备选条件
+@msg	no control on this slide submits the question: add a Submit button or turn on the player bar's Submit	此幻灯片上没有提交题目的控件：请添加“提交”按钮，或在播放器控制栏中开启“提交”
 @msg	no table cell {row},{column}	找不到表格单元格 {row},{column}
 @msg	no table column {index}	找不到表格列 {index}
 @msg	no table row {index}	找不到表格行 {index}
+@msg	no trigger runs submit_question, so this question can never be graded	没有触发器运行 submit_question，因此此题永远无法评分
+@msg	not ({object} has been visited)	不满足（{object} 已访问）
+@msg	not ({object} has not been visited)	不满足（{object} 未访问）
+@msg	not ({object} state is not {state}) ({name} state is {actual})	不满足（{object} 的状态不是 {state}）（{name} 的状态为 {actual}）
+@msg	not ({object} state is {state}) ({name} state is {actual})	不满足（{object} 的状态是 {state}）（{name} 的状态为 {actual}）
+@msg	not ({variable} < {value}) ({name} is {actual})	不满足（{variable} < {value}）（{name} 为 {actual}）
+@msg	not ({variable} <= {value}) ({name} is {actual})	不满足（{variable} <= {value}）（{name} 为 {actual}）
+@msg	not ({variable} > {value}) ({name} is {actual})	不满足（{variable} > {value}）（{name} 为 {actual}）
+@msg	not ({variable} >= {value}) ({name} is {actual})	不满足（{variable} >= {value}）（{name} 为 {actual}）
+@msg	not ({variable} contains (ignore case) {value}) ({name} is {actual})	不满足（{variable} 包含（不区分大小写）{value}）（{name} 为 {actual}）
+@msg	not ({variable} contains {value}) ({name} is {actual})	不满足（{variable} 包含 {value}）（{name} 为 {actual}）
+@msg	not ({variable} does not equal {value}) ({name} is {actual})	不满足（{variable} 不等于 {value}）（{name} 为 {actual}）
+@msg	not ({variable} ends with (ignore case) {value}) ({name} is {actual})	不满足（{variable} 以 {value} 结尾（不区分大小写））（{name} 为 {actual}）
+@msg	not ({variable} ends with {value}) ({name} is {actual})	不满足（{variable} 以 {value} 结尾）（{name} 为 {actual}）
+@msg	not ({variable} equals (ignore case) {value}) ({name} is {actual})	不满足（{variable} 等于（不区分大小写）{value}）（{name} 为 {actual}）
+@msg	not ({variable} equals {value}) ({name} is {actual})	不满足（{variable} 等于 {value}）（{name} 为 {actual}）
+@msg	not ({variable} is empty) ({name} is {actual})	不满足（{variable} 为空）（{name} 为 {actual}）
+@msg	not ({variable} starts with (ignore case) {value}) ({name} is {actual})	不满足（{variable} 以 {value} 开头（不区分大小写））（{name} 为 {actual}）
+@msg	not ({variable} starts with {value}) ({name} is {actual})	不满足（{variable} 以 {value} 开头）（{name} 为 {actual}）
+@msg	note	提示
+@msg	nothing but a background shows on its base layer	基础图层上只显示了背景
 @msg	object "{id}" has text, and the new shape cannot hold text	对象“{id}”包含文字，但新形状无法容纳文字
 @msg	object "{id}" is not a Lottie object	对象“{id}”不是 Lottie 对象
 @msg	object "{id}" is not a button	对象“{id}”不是按钮
@@ -6728,6 +6965,7 @@
 @msg	palette colour "{id}" does not exist	找不到调色板颜色“{id}”
 @msg	resource "{id}" does not exist	找不到资源“{id}”
 @msg	scene "{id}" does not exist	找不到场景“{id}”
+@msg	scene "{scene}" has no slides	场景“{scene}”中没有幻灯片
 @msg	scrolling panel "{id}" cannot be inside another panel	滚动面板“{id}”不能嵌套在另一个面板内
 @msg	slide "{id}" does not exist	找不到幻灯片“{id}”
 @msg	state "{state}" already exists	状态“{state}”已存在
@@ -6735,7 +6973,9 @@
 @msg	state "{state}" not found on object "{id}"	对象“{id}”上找不到状态“{state}”
 @msg	state '{state}' already exists	状态“{state}”已存在
 @msg	status "{status}" is not open, fixed, or won't fix	状态“{status}”无效，必须为 open、fixed 或 won't fix
+@msg	submit trigger on a slide without a question never fires	没有题目的幻灯片上的提交触发器永远不会执行
 @msg	text style "{id}" does not exist	找不到文字样式“{id}”
+@msg	the question's {what} is not fully inside the slide	题目的{what}没有完全位于幻灯片内
 @msg	trigger "{id}" does not exist	找不到触发器“{id}”
 @msg	unknown command "{cmd}"	未知命令“{cmd}”
 @msg	unknown parameter `{key}`	未知参数 `{key}`
@@ -6743,8 +6983,32 @@
 @msg	variable "{name}" already exists	变量“{name}”已存在
 @msg	variable "{name}" does not exist	找不到变量“{name}”
 @msg	variable "{name}" is not true/false	变量“{name}”不是布尔值（真/假）类型
+@msg	warning	警告
 @msg	web URL "{url}" must be an https:// address or iframe embed code	网页地址“{url}”必须是 https:// 链接或 iframe 嵌入代码
+@msg	what stands on its picture would be too small to touch	图片上的内容太小，不方便触控
 @msg	which must be 'entrance' or 'exit', got "{which}"	参数 which 必须为 'entrance' 或 'exit'，但收到的是“{which}”
+@msg	{n} LMS issue(s)	{n} 个 LMS 问题
+@msg	{n} item(s) need manual test	{n} 项需要手动测试
+@msg	{n} objects are off the slide and can still be read by screen readers, reached by keyboard, or play sound: {names}.	有 {n} 个对象位于幻灯片外，但仍可能被屏幕阅读器读出、被键盘聚焦或播放声音：{names}。
+@msg	{object} state is {actual} (expected not {state})	{object} 的状态为 {actual}（预期不是 {state}）
+@msg	{object} state is {actual} (expected {state})	{object} 的状态为 {actual}（预期为 {state}）
+@msg	{subject} colour has {ratio}:1 contrast against its background; {minimum}:1 is the minimum here.	{subject} 的颜色与背景的对比度为 {ratio}:1，此处最低要求为 {minimum}:1。
+@msg	{subject} has {ratio}:1 contrast against its background; {minimum}:1 is the minimum here.	{subject} 与背景的对比度为 {ratio}:1，此处最低要求为 {minimum}:1。
+@msg	{subject} sits over an image, video, control or partly covering shape, so its background cannot be measured.	{subject} 位于图片、视频、控件或部分遮挡的形状上方，因此无法测量背景色。
+@msg	{variable} < {value} ({name} is {actual})	{variable} < {value}（{name} 为 {actual}）
+@msg	{variable} <= {value} ({name} is {actual})	{variable} <= {value}（{name} 为 {actual}）
+@msg	{variable} > {value} ({name} is {actual})	{variable} > {value}（{name} 为 {actual}）
+@msg	{variable} >= {value} ({name} is {actual})	{variable} >= {value}（{name} 为 {actual}）
+@msg	{variable} contains (ignore case) {value} ({name} is {actual})	{variable} 包含（不区分大小写）{value}（{name} 为 {actual}）
+@msg	{variable} contains {value} ({name} is {actual})	{variable} 包含 {value}（{name} 为 {actual}）
+@msg	{variable} does not equal {value} ({name} is {actual})	{variable} 不等于 {value}（{name} 为 {actual}）
+@msg	{variable} ends with (ignore case) {value} ({name} is {actual})	{variable} 以 {value} 结尾（不区分大小写）（{name} 为 {actual}）
+@msg	{variable} ends with {value} ({name} is {actual})	{variable} 以 {value} 结尾（{name} 为 {actual}）
+@msg	{variable} equals (ignore case) {value} ({name} is {actual})	{variable} 等于（不区分大小写）{value}（{name} 为 {actual}）
+@msg	{variable} equals {value} ({name} is {actual})	{variable} 等于 {value}（{name} 为 {actual}）
+@msg	{variable} is empty ({name} is {actual})	{variable} 为空（{name} 为 {actual}）
+@msg	{variable} starts with (ignore case) {value} ({name} is {actual})	{variable} 以 {value} 开头（不区分大小写）（{name} 为 {actual}）
+@msg	{variable} starts with {value} ({name} is {actual})	{variable} 以 {value} 开头（{name} 为 {actual}）
 @plural	+ {n} more LMS problem|+ {n} more LMS problems	另有 {n} 个 LMS 问题
 @plural	+ {n} more warning|+ {n} more warnings	另有 {n} 条警告
 @plural	Add its {n} slide template|Add its {n} slide templates	同时添加其中的 {n} 个幻灯片模板
@@ -6774,6 +7038,7 @@
 @plural	Skipped {n} image that changed or no longer exists.|Skipped {n} images that changed or no longer exist.	已跳过 {n} 张已更改或不再存在的图片。
 @plural	Skipped {n} inside a variable reference.|Skipped {n} inside variable references.	已跳过 {n} 处位于变量引用内的匹配项。
 @plural	Skipped {n} text that would be left empty, such as a glossary term or a title.|Skipped {n} texts that would be left empty, such as a glossary term or a title.	已跳过 {n} 处替换后会变空的文字（例如术语表词条或标题）。
+@plural	The text of {n} question slide did not fit, so it is in the slide's notes.|The text of {n} question slides did not fit, so it is in the slides' notes.	有 {n} 张题目幻灯片的文字放不下，已移到幻灯片备注中。
 @plural	Theme applied: {n} place changed|Theme applied: {n} places changed	已应用主题：共更改 {n} 处
 @plural	This course has {n} problem to fix before publishing.|This course has {n} problems to fix before publishing.	发布前需先修复此课程中的 {n} 个问题。
 @plural	Updated {n} image.|Updated {n} images.	已更新 {n} 张图片。
@@ -6822,6 +7087,7 @@
 @plural	{n} translation is not applied. Close and lose it?|{n} translations are not applied. Close and lose them?	有 {n} 条译文未应用。要关闭并丢弃吗？
 @plural	{n} translation is not applied. Translate again and lose it?|{n} translations are not applied. Translate again and lose them?	有 {n} 条译文未应用。要重新翻译并丢弃这些译文吗？
 @plural	{n} trigger|{n} triggers	{n} 个触发器
+@plural	{n} use|{n} uses	已使用 {n} 次
 @plural	{n} video, this design has room for {room}|{n} videos, this design has room for {room}	有 {n} 个视频，此设计仅能容纳 {room} 个
 @plural	{n} warning. You can still publish.|{n} warnings. You can still publish.	有 {n} 条警告，您仍可继续发布。
 @plural	{status}; {n} copy of a component became ordinary objects|{status}; {n} copies of components became ordinary objects	{status}；{n} 个组件副本变为普通对象
@@ -6873,4 +7139,4 @@ timeline target	this layer	当前图层时间轴
 timeline target	timeline	时间轴
 verb	Format	设置格式
 verb	Open…	打开…
-# end-of-catalog 6862
+# end-of-catalog 7128

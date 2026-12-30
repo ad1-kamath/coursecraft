@@ -2,6 +2,10 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+- **The interface in every language:** the texts that 0.24.0 added, and the notes of the accessibility check, **Test course** and **Why?**, are now translated in all 26 languages. Before, 25 of them showed these 266 texts in English.
+
 ## 0.24.0
 
 Many fixes to what 0.23.0 brought, and some work made shorter: finding a picture among hundreds, timing a motion path, formatting a table, updating CourseCraft on Windows. Most of this release is the work of Luca. Thanks to Luca!

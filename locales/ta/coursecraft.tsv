@@ -566,6 +566,7 @@
 	Apply to existing questions	இருக்கும் கேள்விகளுக்குப் பயன்படுத்து
 	Apply transition to all slides	ட்ரான்சிஷனை எல்லா ஸ்லைடுகளுக்கும் பயன்படுத்து
 	Apply {count}	{count}-ஐப் பயன்படுத்து
+	Apr	ஏப்
 	Arc	வில்
 	Around	சுற்றிலும்
 	Around the slide	ஸ்லைடைச் சுற்றி
@@ -624,6 +625,7 @@
 	Audio only	ஆடியோ மட்டும்
 	Audio options…	ஆடியோ விருப்பங்கள்…
 	Audio…	ஆடியோ…
+	Aug	ஆக
 	Author	உருவாக்கியவர்
 	Auto	தானியங்கி
 	Auto-preview	தானாகப் பிரிவியூ
@@ -715,6 +717,7 @@
 	Body text	உள்ளடக்க டெக்ஸ்ட்
 	Body text sample	உள்ளடக்க டெக்ஸ்ட் மாதிரி
 	Bold	தடித்த
+	Bold / Italic / Underline	தடித்த / சாய்வு / அடிக்கோடு
 	Book	புத்தகம்
 	Border diagram	பார்டர் வரைபடம்
 	Borders	பார்டர்கள்
@@ -929,6 +932,7 @@
 	Choose a .ccraft or course.json file to open.	திறக்க ஒரு .ccraft அல்லது course.json ஃபைலைத் தேர்வுசெய்யவும்.
 	Choose a drop target	டிராப் இலக்கைத் தேர்ந்தெடு
 	Choose a file	ஒரு ஃபைலைத் தேர்ந்தெடுக்கவும்
+	Choose a file to see it here, with the slides that use it.	ஒரு ஃபைலைத் தேர்ந்தெடுத்து, அதைப் பற்றிய விவரத்தையும் அதைப் பயன்படுத்தும் ஸ்லைடுகளையும் இங்கே பார்க்கவும்.
 	Choose a file…	ஒரு ஃபைலைத் தேர்ந்தெடு…
 	Choose a font family for the selected text.	தேர்ந்தெடுத்த டெக்ஸ்ட்டுக்கு ஒரு ஃபான்ட்டைத் தேர்ந்தெடுக்கவும்.
 	Choose a hotspot image.	ஒரு ஹாட்ஸ்பாட் படத்தைத் தேர்வுசெய்யவும்.
@@ -1041,6 +1045,7 @@
 	Close and lose	மூடி இழ
 	Close and reopen	மூடி மீண்டும் திற
 	Close component	காம்போனென்ட்டை மூடு
+	Close course	கோர்ஸை மூடு
 	Close feedback layouts	ஃபீட்பேக் லேஅவுட்களை மூடு
 	Close in	உள்நோக்கி மூடு
 	Close is desktop-only, and needs an open course	“மூடு” டெஸ்க்டாப்பில் மட்டுமே, ஒரு கோர்ஸ் திறந்திருக்க வேண்டும்
@@ -1049,6 +1054,7 @@
 	Close preview	பிரிவியூவை மூடு
 	Close reply	பதிலை மூடு
 	Close slide masters	ஸ்லைடு மாஸ்டர்களை மூடு
+	Close the audio window that is open first	முதலில் திறந்திருக்கும் ஆடியோ விண்டோவை மூடவும்
 	Close the trigger editor first	முதலில் ட்ரிகர் எடிட்டரை மூடவும்
 	Close the trigger editor to duplicate triggers	ட்ரிகர்களை நகலாக்க ட்ரிகர் எடிட்டரை மூடவும்
 	Close the trigger editor to reorder triggers	ட்ரிகர்களின் வரிசையை மாற்ற ட்ரிகர் எடிட்டரை மூடவும்
@@ -1135,6 +1141,7 @@
 	Component saved	காம்போனென்ட் சேமிக்கப்பட்டது
 	Component: {title}	காம்போனென்ட்: {title}
 	Components	காம்போனென்ட்டுகள்
+	Components have no layers.	காம்போனென்ட்டுகளுக்கு லேயர்கள் இல்லை.
 	Components of this course	இந்தக் கோர்ஸின் காம்போனென்ட்டுகள்
 	Components…	காம்போனென்ட்டுகள்…
 	Compression	கம்ப்ரஷன்
@@ -1173,6 +1180,7 @@
 	Copied {n} layers	{n} லேயர்கள் நகலெடுக்கப்பட்டன
 	Copied {n} triggers	{n} ட்ரிகர்கள் நகலெடுக்கப்பட்டன
 	Copied {objects}; skipped {skipped}	நகலெடுக்கப்பட்டது: {objects}; தவிர்க்கப்பட்டது: {skipped}
+	Copies the feedback layer for this answer, so its text can be different	இந்தப் பதிலுக்கான ஃபீட்பேக் லேயரை நகலெடுக்கும்; இதனால் அதன் டெக்ஸ்ட் வேறாக இருக்கலாம்
 	Copy	நகலெடு
 	Copy %reference% for text	டெக்ஸ்ட்டுக்கு %reference% நகலெடு
 	Copy System Info	சிஸ்டம் தகவலை நகலெடு
@@ -1353,6 +1361,7 @@
 	Crosshair	கூட்டல் குறி
 	Ctrl	Ctrl
 	Ctrl + Drag	Ctrl + இழுத்தல்
+	Ctrl + Wheel	Ctrl + வீல்
 	Ctrl-click the objects to light up, then press: the spotlight gets a hole for each.	ஒளிர வேண்டிய ஆப்ஜெக்ட்களை Ctrl-கிளிக் செய்து அழுத்தவும்: ஒவ்வொன்றுக்கும் ஸ்பாட்லைட்டில் ஒரு துளை கிடைக்கும்.
 	Ctrl-click the objects to link as well as the spotlight	இணைக்க ஆப்ஜெக்ட்களையும் ஸ்பாட்லைட்டையும் Ctrl-கிளிக் செய்யவும்
 	Cube	கனசதுரம்
@@ -1407,6 +1416,7 @@
 	Dashed border	கீற்று பார்டர்
 	Dashes	கீற்றுகள்
 	Data	டேட்டா
+	Dec	டிச
 	Decagon	பத்துகோணம்
 	Decimal	தசமம்
 	Decimals to keep; 0 gives a whole number	வைத்திருக்க வேண்டிய தசம இடங்கள்; 0 எனில் முழு எண்
@@ -1701,6 +1711,7 @@
 	Edit the question in a form instead of on the slide	ஸ்லைடில் அல்லாமல் ஒரு படிவத்தில் கேள்வியைத் திருத்து
 	Edit the question's text, answers, feedback and scoring in one form.	கேள்வி டெக்ஸ்ட், பதில்கள், ஃபீட்பேக், ஸ்கோர் முறையை ஒரே படிவத்தில் திருத்தவும்.
 	Edit the slide instead	இதற்குப் பதிலாக ஸ்லைடைத் திருத்து
+	Edit the text of the selected object	தேர்ந்தெடுத்த ஆப்ஜெக்ட்டின் டெக்ஸ்டைத் திருத்து
 	Edit timeline cue point	டைம்லைன் க்யூ புள்ளியைத் திருத்து
 	Edit trigger	ட்ரிகரைத் திருத்து
 	Edit triggers	ட்ரிகர்களைத் திருத்து
@@ -1747,6 +1758,7 @@
 	End empty = to the end of the file	முடிவு காலி = ஃபைலின் இறுதி வரை
 	End here	இங்கே முடி
 	Endpoint URL	எண்ட்பாயிண்ட் URL
+	Enter	Enter
 	Enter a duration from 0.1 to 86400 seconds	0.1 முதல் 86400 வினாடிகள் வரை கால அளவை உள்ளிடவும்
 	Enter a layer name	லேயர் பெயரை உள்ளிடவும்
 	Enter a number or leave blank for Auto	ஒரு எண்ணை உள்ளிடவும் அல்லது தானியங்கிக்கு காலியாக விடவும்
@@ -1886,6 +1898,7 @@
 	Fastest Whisper; rough word times that the helper then sharpens.	மிக வேகமான Whisper; தோராயமான சொல் நேரங்களை உதவி நிரல் பிறகு துல்லியமாக்கும்.
 	Feature tour	அம்சங்கள் சுற்றுப்பார்வை
 	Features	அம்சங்கள்
+	Feb	பிப்
 	Feedback	ஃபீட்பேக்
 	Feedback Layouts	ஃபீட்பேக் லேஅவுட்கள்
 	Feedback and branching	ஃபீட்பேக்கும் கிளைப்பிரிவும்
@@ -1907,6 +1920,7 @@
 	File replaced. 1 cue point is past the end of the new file; it will not play.	ஃபைல் மாற்றப்பட்டது. 1 க்யூ புள்ளி புதிய ஃபைலின் முடிவுக்கு அப்பால் உள்ளது; அது ப்ளே ஆகாது.
 	File replaced. Its removed parts were cleared, because they belonged to the old file.	ஃபைல் மாற்றப்பட்டது. அதன் நீக்கிய பகுதிகள் பழைய ஃபைலுக்கு உரியவை என்பதால் அழிக்கப்பட்டன.
 	File replaced. {n} cue points are past the end of the new file; they will not play.	ஃபைல் மாற்றப்பட்டது. {n} க்யூ புள்ளிகள் புதிய ஃபைலின் முடிவுக்கு அப்பால் உள்ளன; அவை ப்ளே ஆகாது.
+	File size	ஃபைல் அளவு
 	File {file}, row {row}: {message}	ஃபைல் {file}, வரிசை {row}: {message}
 	File {file}: {message}	ஃபைல் {file}: {message}
 	File {n} of {m}	ஃபைல் {n} / {m}
@@ -1967,6 +1981,9 @@
 	Fix validation problems before testing	சோதிக்கும் முன் சரிபார்ப்புப் பிரச்சனைகளைச் சரிசெய்யவும்
 	Fix: {fix}	தீர்வு: {fix}
 	Fixed	சரிசெய்யப்பட்டது
+	Fixed on the slide	ஸ்லைடில் நிலையானது
+	Fixed scale	நிலையான ஸ்கேல்
+	Fixed scale: a second is as long on every slide. Ctrl + wheel zooms in and out. Off, the whole slide always fits (Alt+0).	நிலையான ஸ்கேல்: ஒவ்வொரு ஸ்லைடிலும் ஒரு வினாடி ஒரே நீளத்தில் இருக்கும். Ctrl + வீல் மூலம் ஜூம் இன்/அவுட் செய்யவும். அணைத்திருந்தால், முழு ஸ்லைடும் எப்போதும் பொருந்தியிருக்கும் (Alt+0).
 	Fixed side menu	நிலையான பக்க மெனு
 	Flag	கொடி
 	Flashes off and on	மின்னி மறைந்து வருதல்
@@ -2424,6 +2441,7 @@
 	Insert web object	வெப் ஆப்ஜெக்ட் செருகு
 	Insert word bank blank	சொல் வங்கிக் காலியிடம் செருகு
 	Insert {n} slides	{n} ஸ்லைடுகளைச் செருகு
+	Insert/	Insert/
 	Inserted “{src}”.	“{src}” செருகப்பட்டது.
 	Insets	உள் ஓரங்கள்
 	Inside	உள்ளே
@@ -2474,7 +2492,9 @@
 	Its trim, removed parts and split points go: the new sound plays whole.	இதன் ட்ரிம், நீக்கிய பகுதிகள், பிரிப்புப் புள்ளிகள் போய்விடும்: புதிய ஒலி முழுவதும் இயங்கும்.
 	JPEG	JPEG
 	JSON (*.json)	JSON (*.json)
+	Jan	ஜன
 	JavaScript cannot be empty	JavaScript காலியாக இருக்கக்கூடாது
+	Jul	ஜூலை
 	Jump	தாவு
 	Jump to cue	க்யூவுக்குத் தாவு
 	Jump to scene {scene}	{scene} சீனுக்குத் தாவு
@@ -2482,6 +2502,7 @@
 	Jump to slide {slide}	{slide} ஸ்லைடுக்குத் தாவு
 	Jump to this object	இந்த ஆப்ஜெக்ட்டுக்குத் தாவு
 	Jump to {target}	{target} தாவு
+	Jun	ஜூன்
 	Justify	இருபுறமும் சீரமை
 	Keep	வைத்திரு
 	Keep Source Formatting	மூல ஃபார்மேட்டிங்கை வைத்திரு
@@ -2541,6 +2562,8 @@
 	Larger of the two (max)	இரண்டில் பெரியது (max)
 	Larger text, high contrast, less motion and the list of keys.	பெரிய டெக்ஸ்ட், அதிக மாறுபாடு, குறைந்த அசைவு, கீகளின் பட்டியல்.
 	Largest download and heaviest memory use; 16 GB of RAM or more is recommended.	மிகப்பெரிய பதிவிறக்கமும் அதிக மெமரிப் பயன்பாடும்; 16 GB அல்லது அதற்கு மேற்பட்ட RAM பரிந்துரைக்கப்படுகிறது.
+	Largest first	பெரியது முதலில்
+	Last added	கடைசியாகச் சேர்த்தது
 	Last column	கடைசி நெடுவரிசை
 	Last visited	கடைசியாகப் பார்த்தது
 	Last visited slide	கடைசியாகப் பார்த்த ஸ்லைடு
@@ -2616,6 +2639,7 @@
 	Left-right-up arrow	இடது-வலது-மேல் அம்பு
 	Left-up arrow	இடது-மேல் அம்பு
 	Legend	லெஜண்ட்
+	Length	கால அளவு
 	Less	குறைவு
 	Less than	இதைவிடக் குறைவு
 	Less than or equal to	குறைவு அல்லது சமம்
@@ -2661,6 +2685,7 @@
 	Links and files the learner can open from the player's Resources tab.	பிளேயரின் ரிசோர்ஸ்கள் டேபிலிருந்து கற்பவர்கள் திறக்கக்கூடிய லிங்குகளும் ஃபைல்களும்.
 	Links on “{name}”	“{name}” மீதுள்ள லிங்க்குகள்
 	Link…	லிங்க்…
+	List	பட்டியல்
 	List animation effects	அனிமேஷன் எஃபெக்ட்களைப் பட்டியலிடு
 	List built-in slide designs	உள்ளமைந்த ஸ்லைடு டிசைன்களைப் பட்டியலிடு
 	List built-in theme packs	உள்ளமைந்த தீம் பேக்குகளைப் பட்டியலிடு
@@ -2738,6 +2763,7 @@
 	Manual operation	கைமுறைச் செயல்பாடு
 	Map	மேப்
 	Maps	வரைபடங்கள்
+	Mar	மார்
 	Margin bottom	கீழ் ஓரம்
 	Margin left	இடது ஓரம்
 	Margin right	வலது ஓரம்
@@ -2789,6 +2815,7 @@
 	Maximum number of options reached	விருப்பங்களின் அதிகபட்ச எண்ணிக்கையை எட்டிவிட்டீர்கள்
 	Maximum number of series reached	அதிகபட்ச சீரிஸ் எண்ணிக்கையை எட்டிவிட்டது
 	Maximum of {max} cues reached.	அதிகபட்சமான {max} க்யூக்களை எட்டிவிட்டீர்கள்.
+	May	மே
 	Meadow	புல்வெளி
 	Medal	பதக்கம்
 	Media	மீடியா
@@ -2874,6 +2901,8 @@
 	Mouse	மவுஸ்
 	Mouse cursor	மவுஸ் கர்சர்
 	Move Down	கீழே நகர்த்து
+	Move Scene Down	சீனைக் கீழே நகர்த்து
+	Move Scene Up	சீனை மேலே நகர்த்து
 	Move Up	மேலே நகர்த்து
 	Move a menu entry	மெனு உள்ளீட்டை நகர்த்து
 	Move a player button	பிளேயர் பட்டனை நகர்த்து
@@ -2898,6 +2927,7 @@
 	Move out a level	ஒரு நிலை வெளியே நகர்த்து
 	Move resource	ரிசோர்ஸை நகர்த்து
 	Move right	வலப்புறம் நகர்த்து
+	Move scene	சீனை நகர்த்து
 	Move series earlier	சீரிஸை முன்னே நகர்த்து
 	Move series later	சீரிஸை பின்னே நகர்த்து
 	Move slide	ஸ்லைடை நகர்த்து
@@ -3074,6 +3104,7 @@
 	No image yet	இன்னும் படம் இல்லை
 	No images in project	ப்ராஜெக்ட்டில் படங்கள் இல்லை
 	No images need alt text.	எந்தப் படத்துக்கும் ஆல்ட் டெக்ஸ்ட் தேவையில்லை.
+	No language matches	எந்த மொழியும் பொருந்தவில்லை
 	No layers on this slide	இந்த ஸ்லைடில் லேயர்கள் இல்லை
 	No linked objects	இணைத்த ஆப்ஜெக்ட்கள் இல்லை
 	No locked objects on this slide	இந்த ஸ்லைடில் பூட்டிய ஆப்ஜெக்ட்கள் இல்லை
@@ -3188,6 +3219,7 @@
 	Nothing uses this file yet.	இந்த ஃபைலை இன்னும் எதுவும் பயன்படுத்தவில்லை.
 	Nothing would change: the course already has this look.	எதுவும் மாறாது: கோர்ஸில் ஏற்கனவே இந்தத் தோற்றம் உள்ளது.
 	Notification	அறிவிப்பு
+	Nov	நவ
 	Now	இப்போது
 	Now only clips have captions in this language. The first change adds it to the course.	இப்போது கிளிப்புகளுக்கு மட்டுமே இந்த மொழியில் கேப்ஷன்கள் உள்ளன. முதல் மாற்றம் இந்த மொழியை கோர்ஸில் சேர்க்கும்.
 	Nudge / move clip parts (Shift: larger)	சற்றே நகர்த்து / கிளிப் பகுதிகளை நகர்த்து (Shift: அதிகம்)
@@ -3216,6 +3248,7 @@
 	Object properties	ஆப்ஜெக்ட் பண்புகள்
 	Object state	ஆப்ஜெக்ட் ஸ்டேட்
 	Object that asks the question:	கேள்வி கேட்கும் ஆப்ஜெக்ட்:
+	Object timeline	ஆப்ஜெக்ட் டைம்லைன்
 	Object visited	ஆப்ஜெக்ட் பார்க்கப்பட்டது
 	Objectives, tabbed steps and summary	நோக்கங்கள், டேப் படிகள், சுருக்கம்
 	Objects	ஆப்ஜெக்ட்டுகள்
@@ -3223,6 +3256,7 @@
 	Objects stop intersecting	ஆப்ஜெக்ட்கள் தொடாமல் விலகும்போது
 	Objects you add appear here on the timeline.	நீங்கள் சேர்க்கும் ஆப்ஜெக்ட்கள் டைம்லைனில் இங்கே தெரியும்.
 	Ocean	கடல்
+	Oct	அக்
 	Octagon	எண்கோணம்
 	Off	ஆஃப்
 	Off, learners move only with your own buttons and triggers.	ஆஃப் செய்தால், உங்கள் சொந்த பட்டன்கள் மற்றும் ட்ரிகர்கள் வழியாக மட்டுமே கற்பவர்கள் நகர முடியும்.
@@ -3262,8 +3296,10 @@
 	One per target	ஒரு இலக்குக்கு ஒன்று
 	One quarter	கால்
 	One way takes {seconds} s	ஒரு திசைக்கு {seconds} வி ஆகும்
+	Only a path relative to the object can move on: change Path position	ஆப்ஜெக்ட்டைச் சார்ந்த பாதை மட்டுமே தொடர்ந்து நகர முடியும்: “பாதையின் இடம்” அமைப்பை மாற்றவும்
 	Only available for Tablet or Phone	டேப்லெட் அல்லது ஃபோனுக்கு மட்டுமே கிடைக்கும்
 	Only clips have captions in this language. Remove them in the clip's properties.	கிளிப்புகளுக்கு மட்டுமே இந்த மொழியில் கேப்ஷன்கள் உள்ளன. கிளிப்பின் பண்புகளில் அவற்றை நீக்கவும்.
+	Only from a trigger	ட்ரிகரிலிருந்து மட்டும்
 	Only if a condition is true	ஒரு நிபந்தனை உண்மையானால் மட்டும்
 	Only its captions are translated: the slides look the same	கேப்ஷன்கள் மட்டுமே மொழிபெயர்க்கப்பட்டுள்ளன: ஸ்லைடுகள் அப்படியே தெரியும்
 	Only multiple choice and true/false questions have feedback by choice	பல தேர்வு மற்றும் சரி/தவறு கேள்விகளுக்கு மட்டுமே தேர்வுக்கேற்ற ஃபீட்பேக் உண்டு
@@ -3400,6 +3436,8 @@
 	PDF for review…	மதிப்பாய்வுக்கு PDF…
 	PNG	PNG
 	PNG image (*.png)	PNG படம் (*.png)
+	Package size: about {before} → {after} (estimate)	பேக்கேஜ் அளவு: சுமார் {before} → {after} (மதிப்பீடு)
+	Package size: about {size} (estimate)	பேக்கேஜ் அளவு: சுமார் {size} (மதிப்பீடு)
 	Padding	உள் இடைவெளி
 	Pair left	ஜோடியின் இடது பக்கம்
 	Pair prompts on the left with matching items on the right.	இடப்புறக் குறிப்புகளை வலப்புறப் பொருந்தும் உருப்படிகளுடன் இணைக்கவும்.
@@ -3435,6 +3473,7 @@
 	Paste Special	சிறப்பாக ஒட்டு
 	Paste Special…	சிறப்பாக ஒட்டு…
 	Paste a document first	முதலில் ஒரு ஆவணத்தை ஒட்டவும்
+	Paste an outline. Start a line with # for a scene, ## for a slide, - for text on the slide, > for speaker notes, ? for a question, [x] for a right answer and [ ] for a wrong one.	அவுட்லைனை ஒட்டவும். ஒவ்வொரு வரியையும் சீனுக்கு #, ஸ்லைடுக்கு ##, ஸ்லைடு டெக்ஸ்டுக்கு -, பேச்சாளர் குறிப்புகளுக்கு >, கேள்விக்கு ?, சரியான பதிலுக்கு [x], தவறான பதிலுக்கு [ ] என்று தொடங்கவும்.
 	Paste as	இப்படி ஒட்டு
 	Paste chart data	சார்ட் தரவை ஒட்டு
 	Paste clipboard items using the destination theme formatting.	இங்குள்ள தீம் ஃபார்மேட்டிங்கில் கிளிப்போர்டு உருப்படிகளை ஒட்டவும்.
@@ -3472,6 +3511,7 @@
 	Pasted {pasted} triggers; skipped {skipped} that do not fit here	{pasted} ட்ரிகர்கள் ஒட்டப்பட்டன; இங்கே பொருந்தாத {skipped} தவிர்க்கப்பட்டன
 	Path	பாதை
 	Path Options	பாதை விருப்பங்கள்
+	Path position	பாதையின் இடம்
 	Pattern	பேட்டர்ன்
 	Patterns	பேட்டர்ன்கள்
 	Pause	இடைநிறுத்து
@@ -3591,6 +3631,7 @@
 	Play circle	ப்ளே வட்டம்
 	Play media	மீடியாவை ப்ளே செய்
 	Play media {media}	{media} மீடியாவை ப்ளே செய்
+	Play or pause the timeline	டைம்லைனை ப்ளே செய் அல்லது இடைநிறுத்து
 	Play selection	தேர்வை ப்ளே செய்
 	Play the course through by itself and report what happens	கோர்ஸைத் தானாக இயக்கி என்ன நடக்கிறது என அறிக்கை கொடு
 	Play the current slide as a learner sees it.	கற்பவர் பார்ப்பதுபோல் இப்போதைய ஸ்லைடை ப்ளே செய்யவும்.
@@ -3808,6 +3849,7 @@
 	Regroup	மீண்டும் குரூப் செய்
 	Regular	வழக்கமானது
 	Rejected rows: {n}	நிராகரித்த வரிசைகள்: {n}
+	Relative to the object	ஆப்ஜெக்ட்டைச் சார்ந்தது
 	Remainder (modulo)	மீதி (modulo)
 	Remove	நீக்கு
 	Remove All Cue Points	எல்லா க்யூ புள்ளிகளையும் நீக்கு
@@ -3999,6 +4041,7 @@
 	Reset zoom to 100%	ஜூமை 100%-க்கு மீட்டமை
 	Reset {label} to Normal	{label}-ஐ “இயல்பான” ஸ்டேட்டுக்கு மீட்டமை
 	Resize box to fit text	டெக்ஸ்ட்டுக்கு ஏற்பப் பெட்டியின் அளவை மாற்று
+	Resize selected objects (Shift: larger)	தேர்ந்தெடுத்த ஆப்ஜெக்ட்டுகளின் அளவை மாற்று (Shift: அதிகமாக)
 	Resize table	அட்டவணை அளவை மாற்று
 	Resources	ரிசோர்ஸ்கள்
 	Restart course	கோர்ஸை மீண்டும் தொடங்கு
@@ -4119,6 +4162,7 @@
 	Same as the component	காம்போனென்ட்டைப் போலவே
 	Same as the main language	முதன்மை மொழியைப் போலவே
 	Same size	ஒரே அளவு
+	Same text as {answers}: a change here changes them all.	{answers} போன்ற அதே டெக்ஸ்ட்: இங்கே மாற்றினால் அவை அனைத்தும் மாறும்.
 	Sample author	மாதிரி ஆசிரியர்
 	Sample closed caption text	மாதிரி கேப்ஷன் டெக்ஸ்ட்
 	Sample rate	சாம்பிள் ரேட்
@@ -4174,6 +4218,7 @@
 	Saving files is desktop-only in this version	இந்தப் பதிப்பில் ஃபைல்கள் சேமிப்பது டெஸ்க்டாப்பில் மட்டுமே
 	Saving video…	வீடியோ சேமிக்கப்படுகிறது…
 	Saving…	சேமிக்கிறது…
+	Say which language the course is written in	கோர்ஸ் எந்த மொழியில் எழுதப்பட்டுள்ளது என்று குறிப்பிடவும்
 	Scale	அளவு மாற்று
 	Scale height	உயரத்தை அளவு மாற்று
 	Scale to fit	பொருந்தும்படி அளவு மாற்று
@@ -4206,6 +4251,7 @@
 	Scrolling Panel	ஸ்க்ரோல் பேனல்
 	Scrolling panel	ஸ்க்ரோல் பேனல்
 	Search	தேடு
+	Search by file name	ஃபைல் பெயரால் தேடு
 	Search by name	பெயர் மூலம் தேடு
 	Search commands, slides, objects…	கட்டளைகள், ஸ்லைடுகள், ஆப்ஜெக்ட்களைத் தேடு…
 	Search comments	கருத்துகளைத் தேடு
@@ -4215,6 +4261,7 @@
 	Search icons	ஐகான்களைத் தேடு
 	Search icons by name	பெயர் மூலம் ஐகான்களைத் தேடு
 	Search labels…	லேபிள்களைத் தேடு…
+	Search languages	மொழிகளைத் தேடு
 	Search shapes	வடிவங்களைத் தேடு
 	Search slides & questions…	ஸ்லைடுகள், கேள்விகளைத் தேடு…
 	Search text is too long	தேடும் டெக்ஸ்ட் மிக நீளம்
@@ -4224,6 +4271,8 @@
 	Secondary background	இரண்டாம் நிலைப் பின்னணி
 	Secondary text	இரண்டாம் நிலை டெக்ஸ்ட்
 	Seconds	வினாடிகள்
+	Seconds after the object appears	ஆப்ஜெக்ட் தோன்றிய பிறகு எத்தனை வினாடிகள்
+	Seconds after the slide or layer starts	ஸ்லைடு அல்லது லேயர் தொடங்கிய பிறகு எத்தனை வினாடிகள்
 	Secret	சீக்ரெட்
 	Section	செக்‌ஷன்
 	Section colour	பிரிவு நிறம்
@@ -4319,6 +4368,7 @@
 	Select at least two objects	குறைந்தது இரண்டு ஆப்ஜெக்ட்களைத் தேர்ந்தெடுக்கவும்
 	Select every trigger in the list	பட்டியலில் உள்ள ஒவ்வொரு ட்ரிகரையும் தேர்ந்தெடு
 	Select media {name}	{name} மீடியாவைத் தேர்ந்தெடு
+	Select more cells of a table	டேபிளின் கூடுதல் செல்களைத் தேர்ந்தெடு
 	Select one audio clip that has its file	ஃபைல் உள்ள ஒரு ஆடியோ கிளிப்பைத் தேர்ந்தெடுக்கவும்
 	Select one button	ஒரு பட்டனைத் தேர்ந்தெடுக்கவும்
 	Select one button with an icon	ஐகான் உள்ள ஒரு பட்டனைத் தேர்ந்தெடுக்கவும்
@@ -4368,7 +4418,9 @@
 	Sends results to a Learning Record Store.	ரிசல்ட்டுகளை Learning Record Store-க்கு அனுப்பும்.
 	Sentence	வாக்கியம்
 	Sentence case	வாக்கிய வடிவம்
+	Sep	செப்
 	Separate file (.srt)	தனி ஃபைல் (.srt)
+	Separate text for {answer}	{answer}-க்குத் தனி டெக்ஸ்ட்
 	Sepia	செபியா
 	Sequence	வரிசை
 	Sequential access	வரிசைமுறை அணுகல்
@@ -4658,6 +4710,7 @@
 	Slide options	ஸ்லைடு விருப்பங்கள்
 	Slide player settings	ஸ்லைடு பிளேயர் அமைப்புகள்
 	Slide properties	ஸ்லைடு பண்புகள்
+	Slide saved as a template	ஸ்லைடு டெம்ப்ளேட்டாகச் சேமிக்கப்பட்டது
 	Slide size	ஸ்லைடு அளவு
 	Slide size ({ratio}) — click to change	ஸ்லைடு அளவு ({ratio}) — மாற்ற கிளிக் செய்யவும்
 	Slide size is already at these dimensions	ஸ்லைடு ஏற்கனவே இந்த அளவில் உள்ளது
@@ -4666,6 +4719,7 @@
 	Slide templates	ஸ்லைடு டெம்ப்ளேட்கள்
 	Slide text	ஸ்லைடு டெக்ஸ்ட்
 	Slide texts	ஸ்லைடு டெக்ஸ்ட்டுகள்
+	Slide timeline	ஸ்லைடு டைம்லைன்
 	Slide title	ஸ்லைடு தலைப்பு
 	Slide transition	ஸ்லைடு ட்ரான்சிஷன்
 	Slide {number}	ஸ்லைடு {number}
@@ -4683,6 +4737,7 @@
 	Slides can't be pasted as text	ஸ்லைடுகளை டெக்ஸ்ட்டாக ஒட்ட முடியாது
 	Slides from Outline…	அவுட்லைனிலிருந்து ஸ்லைடுகள்…
 	Slides from a .pptx file.	.pptx ஃபைலிலிருந்து ஸ்லைடுகள்.
+	Slides from a Word, text or Markdown document.	Word, டெக்ஸ்ட் அல்லது Markdown ஆவணத்திலிருந்து ஸ்லைடுகள்.
 	Slides from outline	அவுட்லைனிலிருந்து ஸ்லைடுகள்
 	Slides from outline…	அவுட்லைனிலிருந்து ஸ்லைடுகள்…
 	Slides in the menu	மெனுவில் உள்ள ஸ்லைடுகள்
@@ -4730,6 +4785,7 @@
 	Some transcript captions were shortened or left out at the 100-hour caption limit.	100 மணிநேர கேப்ஷன் வரம்பால் சில டிரான்ஸ்கிரிப்ட் கேப்ஷன்கள் சுருக்கப்பட்டன அல்லது விடப்பட்டன.
 	Sort	வரிசைப்படுத்து
 	Sort A–Z	A–Z வரிசைப்படுத்து
+	Sort by	வரிசைப்படுத்து
 	Sort glossary	கிளாசரியை வரிசைப்படுத்து
 	Sort glossary terms alphabetically (A–Z)	கிளாசரி சொற்களை அகர வரிசையில் அடுக்கு (A–Z)
 	Sort:	வரிசைப்படுத்து:
@@ -4742,6 +4798,7 @@
 	Source document	மூல ஆவணம்
 	Source scenes	மூல சீன்கள்
 	Source variable cannot be empty	மூல வேரியபிள் காலியாக இருக்கக்கூடாது
+	Space	Space
 	Space + Drag	Space + இழுத்தல்
 	Space after	பின்னால் இடைவெளி
 	Space before	முன்னால் இடைவெளி
@@ -4807,6 +4864,7 @@
 	Start with the sound off	ஒலியை அணைத்த நிலையில் தொடங்கு
 	Starting camera preview…	கேமரா பிரிவியூ தொடங்குகிறது…
 	Starting in {secs}…	{secs} வினாடியில் தொடங்கும்…
+	Starts	தொடக்கம்
 	Starts from the scenes and slides	சீன்கள், ஸ்லைடுகளிலிருந்து தொடங்கும்
 	Starts hidden	தொடக்கத்தில் மறைவு
 	Starts with a condition you edit in the Question panel.	நீங்கள் கேள்விப் பேனலில் திருத்தும் ஒரு நிபந்தனையுடன் தொடங்கும்.
@@ -5065,6 +5123,7 @@
 	The course title.	கோர்ஸின் தலைப்பு.
 	The course's colours are the pack's own. A variant keeps the colours the course has when you add it.	கோர்ஸின் நிறங்களே பேக்கின் சொந்த நிறங்கள். ஒரு வகையைச் சேர்க்கும்போது கோர்ஸில் உள்ள நிறங்களை அது வைத்துக்கொள்ளும்.
 	The course's embedded fonts.	கோர்ஸில் உட்பொதித்த ஃபான்ட்கள்.
+	The course's files and the player that opens them. A file is kept as it is when re-encoding would not make it smaller. Resources are never re-encoded.	கோர்ஸின் ஃபைல்களும் அவற்றைத் திறக்கும் பிளேயரும். மீண்டும் என்கோட் செய்வதால் ஃபைல் சிறியதாகாது என்றால் அது அப்படியே வைக்கப்படும். ரிசோர்ஸ்கள் ஒருபோதும் மீண்டும் என்கோட் செய்யப்படாது.
 	The course's languages and translation files.	கோர்ஸின் மொழிகளும் மொழிபெயர்ப்பு ஃபைல்களும்.
 	The current scene's position in the course (1 is the first scene).	கோர்ஸில் தற்போதைய சீனின் இடம் (முதல் சீன் 1).
 	The current scene's title.	தற்போதைய சீனின் தலைப்பு.
@@ -5098,6 +5157,7 @@
 	The image file is missing.	பட ஃபைலைக் காணவில்லை.
 	The labels marked in red are too long. Shorten them before applying.	சிவப்பு நிறத்தில் குறிக்கப்பட்ட லேபிள்கள் மிக நீளமானவை. பயன்படுத்தும் முன் அவற்றைச் சுருக்கவும்.
 	The language the canvas and Preview show	கேன்வாஸும் பிரிவியூவும் காட்டும் மொழி
+	The language the course is written in. Changing it translates nothing. Screen readers use it too.	கோர்ஸ் எழுதப்பட்டுள்ள மொழி. இதை மாற்றுவதால் எதுவும் மொழிபெயர்க்கப்படாது. ஸ்கிரீன் ரீடர்களும் இதைப் பயன்படுத்தும்.
 	The learner gives a whole number from 0, typed or changed with plus and minus buttons	கற்பவர் 0 முதல் ஒரு முழு எண்ணைத் தருகிறார், தட்டச்சு செய்தோ கூட்டல், கழித்தல் பட்டன்களால் மாற்றியோ
 	The learner passes with this many points. The passing score in percent is then not used.	இத்தனை மதிப்பெண்களுடன் கற்பவர் தேர்ச்சி பெறுவார். சதவீதத் தேர்ச்சி ஸ்கோர் அப்போது பயன்படுத்தப்படாது.
 	The learner picks objects on the slide	கற்பவர் ஸ்லைடில் உள்ள ஆப்ஜெக்ட்டுகளைத் தேர்ந்தெடுப்பார்
@@ -5132,6 +5192,11 @@
 	The pack's own colours	பேக்கின் சொந்த நிறங்கள்
 	The passing score as a percentage.	தேர்ச்சி ஸ்கோர் சதவீதத்தில்.
 	The path '{src}' used by object {object} can't be included in a published package.	{object} ஆப்ஜெக்ட் பயன்படுத்தும் '{src}' பாதையைப் பப்ளிஷ் செய்த பேக்கேஜில் சேர்க்க முடியாது.
+	The path has its own place on the slide, wherever the object is.	ஆப்ஜெக்ட் எங்கு இருந்தாலும், பாதைக்கு ஸ்லைடில் தனக்கென ஒரு இடம் இருக்கும்.
+	The path starts by itself. Its start is counted from the start of the slide or layer, and stays there when you move the object on the Timeline.	பாதை தானாகத் தொடங்கும். அதன் தொடக்கம் ஸ்லைடு அல்லது லேயர் தொடங்குவதிலிருந்து கணக்கிடப்படும், டைம்லைனில் ஆப்ஜெக்ட்டை நகர்த்தினாலும் அங்கேயே இருக்கும்.
+	The path starts by itself. Its start is counted from when the object appears, and moves with the object on the Timeline.	பாதை தானாகத் தொடங்கும். அதன் தொடக்கம் ஆப்ஜெக்ட் தோன்றுவதிலிருந்து கணக்கிடப்படும், டைம்லைனில் ஆப்ஜெக்ட்டுடன் சேர்ந்து நகரும்.
+	The path starts where the object is, and moves with it.	பாதை ஆப்ஜெக்ட் இருக்கும் இடத்திலிருந்து தொடங்கி அதனுடனேயே நகரும்.
+	The path waits for a trigger with the Move on path action.	பாதை “பாதையில் நகர்த்து” செயல் கொண்ட ட்ரிகருக்காகக் காத்திருக்கும்.
 	The percentage of the course's slides the learner has viewed (0 to 100).	கோர்ஸ் ஸ்லைடுகளில் கற்பவர் பார்த்த சதவீதம் (0 முதல் 100 வரை).
 	The percentage of the current scene's slides the learner has viewed (0 to 100).	தற்போதைய சீன் ஸ்லைடுகளில் கற்பவர் பார்த்த சதவீதம் (0 முதல் 100 வரை).
 	The percentage of the menu's slides the learner has viewed (0 to 100).	மெனு ஸ்லைடுகளில் கற்பவர் பார்த்த சதவீதம் (0 முதல் 100 வரை).
@@ -5187,15 +5252,20 @@
 	The strip with the controls. Off, the slide has the whole window.	கன்ட்ரோல்கள் உள்ள பட்டை. ஆஃப் எனில், ஸ்லைடுக்கு முழு விண்டோவும் கிடைக்கும்.
 	The template “{name}”, which cannot work outside this course	“{name}” டெம்ப்ளேட், இது இந்த கோர்ஸுக்கு வெளியே வேலை செய்யாது
 	The text has no highlight.	டெக்ஸ்ட்டில் ஹைலைட் இல்லை.
+	The text of {n} question slide did not fit, so it is in the slide's notes.	{n} கேள்வி ஸ்லைடின் டெக்ஸ்ட் பொருந்தாததால், அது அந்த ஸ்லைடின் குறிப்புகளில் வைக்கப்பட்டுள்ளது.
+	The text of {n} question slides did not fit, so it is in the slides' notes.	{n} கேள்வி ஸ்லைடுகளின் டெக்ஸ்ட் பொருந்தாததால், அது அந்த ஸ்லைடுகளின் குறிப்புகளில் வைக்கப்பட்டுள்ளது.
 	The text places of slides follow it until their text is changed.	ஸ்லைடுகளின் டெக்ஸ்ட் இடங்கள், அவற்றின் டெக்ஸ்ட் மாற்றப்படும் வரை இதைப் பின்பற்றும்.
 	The texts went into {language}. The main language stays as it was.	டெக்ஸ்ட்டுகள் {language} மொழியில் சேர்ந்தன. முதன்மை மொழி முன்பு போலவே உள்ளது.
+	The timeline ends before this start, so the path never plays. Start it earlier or make the timeline longer.	இந்தத் தொடக்கத்திற்கு முன்பே டைம்லைன் முடிந்துவிடுவதால், பாதை ஒருபோதும் ஓடாது. இதை முன்கூட்டியே தொடங்கவும் அல்லது டைம்லைனை நீட்டவும்.
 	The transcript has too many words to save. The previous transcript was kept.	டிரான்ஸ்கிரிப்ட்டில் சேமிக்க முடியாத அளவுக்கு அதிகச் சொற்கள். பழைய டிரான்ஸ்கிரிப்ட் வைக்கப்பட்டது.
 	The transcript is too large to save (over 4 MB). The previous transcript was kept.	டிரான்ஸ்கிரிப்ட் சேமிக்க முடியாத அளவுக்குப் பெரியது (4 MB-க்கு மேல்). பழைய டிரான்ஸ்கிரிப்ட் வைக்கப்பட்டது.
 	The translations are shown here first. Nothing changes until you click Apply.	மொழிபெயர்ப்புகள் முதலில் இங்கே காட்டப்படும். “பயன்படுத்து” என்பதைக் கிளிக் செய்யும் வரை எதுவும் மாறாது.
 	The trigger changed or was removed while the editor was open, so it was not saved. Open it again to edit it.	எடிட்டர் திறந்திருந்தபோது ட்ரிகர் மாறியது அல்லது நீக்கப்பட்டது, அதனால் சேமிக்கப்படவில்லை. திருத்த மீண்டும் திறக்கவும்.
 	The variables are open in their own window.	வேரியபிள்கள் அவற்றின் தனி விண்டோவில் திறந்துள்ளன.
+	The web player in this program is from another version, so the course may not open. Run `cargo xtask build-player`, then build the editor again.	இந்த புரோகிராமில் உள்ள வெப் பிளேயர் வேறு பதிப்பைச் சேர்ந்தது, அதனால் கோர்ஸ் திறக்காமல் போகலாம். `cargo xtask build-player` இயக்கி, பின்னர் எடிட்டரை மீண்டும் பில்ட் செய்யவும்.
 	The word-timing helper can align a script. Download a transcription model for audio-only transcription.	சொல் நேர உதவியால் ஸ்கிரிப்ட்டைச் சீரமைக்க முடியும். ஆடியோ மட்டும் உள்ள டிரான்ஸ்கிரிப்ஷனுக்கு ஒரு டிரான்ஸ்கிரிப்ஷன் மாடலைப் பதிவிறக்கவும்.
 	The word-timing helper is included, so word times are sharpened automatically.	சொல் நேர உதவி சேர்ந்தே உள்ளது, அதனால் சொல் நேரங்கள் தானாகத் துல்லியமாகும்.
+	The word-timing helper knows English only.	சொல் நேர உதவிக்கு ஆங்கிலம் மட்டுமே தெரியும்.
 	Theme	தீம்
 	Theme Fonts	தீம் ஃபான்ட்கள்
 	Theme Options	தீம் விருப்பங்கள்
@@ -5264,6 +5334,8 @@
 	This format can't be sent.	இந்த ஃபார்மேட்டை அனுப்ப முடியாது.
 	This icon has no such style	இந்த ஐகானுக்கு அப்படி ஒரு ஸ்டைல் இல்லை
 	This is a theme pack, not a course. Open it from Design, Themes, Open theme pack.	இது தீம் பேக், கோர்ஸ் அல்ல. “டிசைன் › தீம்கள் › தீம் பேக்கைத் திற” மூலம் திறக்கவும்.
+	This is already the first scene	இது ஏற்கனவே முதல் சீன்
+	This is already the last scene	இது ஏற்கனவே கடைசி சீன்
 	This is everything that would be shared besides your text.	உங்கள் டெக்ஸ்ட் தவிர பகிரப்படுவது இவை மட்டுமே.
 	This is the end of the preview	பிரிவியூ இத்துடன் முடிந்தது
 	This label is too long	இந்த லேபிள் மிக நீளமானது
@@ -5272,6 +5344,8 @@
 	This layer	இந்த லேயர்
 	This layer has no text box	இந்த லேயரில் டெக்ஸ்ட் பாக்ஸ் இல்லை
 	This look has a problem that stops it being saved as a pack.	இந்தத் தோற்றத்தில் உள்ள ஒரு பிரச்சனையால் பேக்காகச் சேமிக்க முடியவில்லை.
+	This model follows the course's language ({language}).	இந்த மாடல் கோர்ஸின் மொழியைப் ({language}) பின்பற்றுகிறது.
+	This model understands English only.	இந்த மாடலுக்கு ஆங்கிலம் மட்டுமே புரியும்.
 	This object already has the maximum of {max} states. Skipped 1 file.	இந்த ஆப்ஜெக்ட்டில் ஏற்கனவே அதிகபட்சமான {max} ஸ்டேட்கள் உள்ளன. 1 ஃபைல் தவிர்க்கப்பட்டது.
 	This object already has the maximum of {max} states. Skipped {skipped} files.	இந்த ஆப்ஜெக்ட்டில் ஏற்கனவே அதிகபட்சமான {max} ஸ்டேட்கள் உள்ளன. {skipped} ஃபைல்கள் தவிர்க்கப்பட்டன.
 	This object already has the maximum of {n} states.	இந்த ஆப்ஜெக்ட்டில் ஏற்கனவே அதிகபட்சமான {n} ஸ்டேட்கள் உள்ளன.
@@ -5308,6 +5382,7 @@
 	This slide already uses the theme background	இந்த ஸ்லைடு ஏற்கனவே தீம் பின்னணியைப் பயன்படுத்துகிறது
 	This slide draws questions from a bank. Edit the draw in Properties.	இந்த ஸ்லைடு ஒரு வங்கியிலிருந்து கேள்விகளை எடுக்கிறது. டிராவைப் பண்புகளில் திருத்தவும்.
 	This slide has no master	இந்த ஸ்லைடுக்கு மாஸ்டர் இல்லை
+	This slide has no notes. Text written in its notes shows here, to read while recording.	இந்த ஸ்லைடில் குறிப்புகள் இல்லை. ரெக்கார்டு செய்யும்போது படிக்க, குறிப்புகளில் எழுதிய டெக்ஸ்ட் இங்கே தோன்றும்.
 	This slide has no picture to use.	இந்த ஸ்லைடில் பயன்படுத்தப் படம் இல்லை.
 	This slide has no question	இந்த ஸ்லைடில் கேள்வி இல்லை
 	This slide has no question.	இந்த ஸ்லைடில் கேள்வி எதுவும் இல்லை.
@@ -5548,6 +5623,7 @@
 	Until end of slide	ஸ்லைடு முடியும் வரை
 	Until slide end	ஸ்லைடு முடியும் வரை
 	Untitled slide	பெயரிடப்படாத ஸ்லைடு
+	Unused	பயன்படாதவை
 	Unzip and upload the folder to any web server. Results are not reported to an LMS.	unzip செய்து ஃபோல்டரை ஏதாவது வெப் சர்வரில் அப்லோட் செய்யவும். ரிசல்ட்டுகள் LMS-க்கு அனுப்பப்படாது.
 	Unzip the review copy and keep the media folder beside review.html.	மதிப்பாய்வு நகலை unzip செய்து, media ஃபோல்டரை review.html-க்கு அருகிலேயே வைக்கவும்.
 	Up arrow	மேல் அம்பு
@@ -5760,6 +5836,7 @@
 	When shown again	மீண்டும் காட்டும்போது
 	When started again	மீண்டும் தொடங்கும்போது
 	When the course counts as complete is set where you publish it.	கோர்ஸ் எப்போது முடிந்ததாகக் கருதப்படும் என்பதை பப்ளிஷ் செய்யுமிடத்தில் அமைக்கலாம்.
+	When the object's motion path starts, where it is, and how the object travels along it.	ஆப்ஜெக்ட்டின் நகர்வுப் பாதை எப்போது தொடங்கும், எங்கே இருக்கும், அதன் வழியாக ஆப்ஜெக்ட் எப்படி நகரும்.
 	When the preview opens	பிரிவியூ திறக்கும்போது
 	When the timeline ends	டைம்லைன் முடியும்போது
 	When videos are watched	வீடியோக்களைப் பார்த்ததும்
@@ -5770,6 +5847,7 @@
 	While this layer shows	இந்த லேயர் தெரியும்போது
 	Whisper Base (English)	Whisper Base (ஆங்கிலம்)
 	Whisper Large v3 Turbo	Whisper Large v3 Turbo
+	Whisper Large v3 Turbo and the Cohere models follow the course's language. The other models understand English only.	Whisper Large v3 Turbo மற்றும் Cohere மாடல்கள் கோர்ஸின் மொழியைப் பின்பற்றுகின்றன. மற்ற மாடல்களுக்கு ஆங்கிலம் மட்டுமே புரியும்.
 	Whisper Medium (English)	Whisper Medium (ஆங்கிலம்)
 	Whisper Small (English)	Whisper Small (ஆங்கிலம்)
 	Whisper Tiny (English)	Whisper Tiny (ஆங்கிலம்)
@@ -5782,6 +5860,7 @@
 	Whole seconds left in the quiz (0 without a time limit).	க்விஸில் மீதமுள்ள முழு விநாடிகள் (நேர வரம்பு இல்லையெனில் 0).
 	Whole seconds left on this slide's timer	இந்த ஸ்லைடின் டைமரில் மீதமுள்ள முழு வினாடிகள்
 	Whole slide	முழு ஸ்லைடு
+	Whole slide / Fixed scale at its normal distance	முழு ஸ்லைடு / இயல்பான தூரத்தில் நிலையான ஸ்கேல்
 	Whole table: click an edge to add or remove it	முழு அட்டவணை: ஒரு ஓரத்தைச் சேர்க்க அல்லது நீக்கக் கிளிக் செய்யவும்
 	Whole word	முழு வார்த்தை
 	Why?	ஏன்?
@@ -5878,6 +5957,7 @@
 	Zoom In	பெரிதாக்கு
 	Zoom Out	சிறிதாக்கு
 	Zoom Picture	ஜூம் படம்
+	Zoom canvas or timeline	கேன்வாஸ் அல்லது டைம்லைனை ஜூம் செய்
 	Zoom in	பெரிதாக்கு
 	Zoom in / out	பெரிதாக்கு / சிறிதாக்கு
 	Zoom in on the slide canvas.	ஸ்லைடு கேன்வாஸைப் பெரிதாக்கவும்.
@@ -6068,6 +6148,7 @@
 	{action} when {when}	{when}, {action}
 	{action} when {when} if {condition}	{when}, {condition} என்றால், {action}
 	{action}: {name}	{action}: {name}
+	{added}. {moved}	{added}. {moved}
 	{audit_errors} accessibility findings. You can still publish.	{audit_errors} அணுகல்தன்மைக் குறிப்புகள். இருந்தாலும் பப்ளிஷ் செய்யலாம்.
 	{bank}: {title}	{bank}: {title}
 	{base} ({formatted})	{base} ({formatted})
@@ -6082,6 +6163,7 @@
 	{count}	{count}
 	{count} triggers use "{name}". Deleting this cue also removes those triggers.	{count} ட்ரிகர்கள் "{name}"-ஐப் பயன்படுத்துகின்றன. இந்த க்யூவை நீக்கினால் அந்த ட்ரிகர்களும் நீங்கும்.
 	{cur_cols}	{cur_cols}
+	{day} {month} {year}, {time}	{day} {month} {year}, {time}
 	{done} of {total}	{done} / {total}
 	{done} of {total} MB	{total} MB-இல் {done}
 	{done} of {total} texts translated	{total} டெக்ஸ்ட்டுகளில் {done} மொழிபெயர்க்கப்பட்டன
@@ -6108,6 +6190,7 @@
 	{item} belongs on {target}	{item} சேர வேண்டிய இடம் {target}
 	{kb} KB	{kb} KB
 	{kind} (reset to restore)	{kind} (மீட்டெடுக்க மீட்டமைக்கவும்)
+	{kind} ({count})	{kind} ({count})
 	{kind} {n}	{kind} {n}
 	{label}  ({px} px)	{label}  ({px} px)
 	{label} (Auto)	{label} (தானியங்கி)
@@ -6162,6 +6245,7 @@
 	{name}: wrong	{name}: தவறு
 	{name}\n{help_line}	{name}\n{help_line}
 	{name}\n{reason}	{name}\n{reason}
+	{number} {title}	{number} {title}
 	{number}.	{number}.
 	{number}. {title}	{number}. {title}
 	{n}	{n}
@@ -6233,6 +6317,8 @@
 	{n} triggers on this slide need attention	இந்த ஸ்லைடில் {n} ட்ரிகர்களுக்குக் கவனம் தேவை
 	{n} triggers point at objects not on this slide	{n} ட்ரிகர்கள் இந்த ஸ்லைடில் இல்லாத ஆப்ஜெக்ட்களைக் குறிக்கின்றன
 	{n} triggers selected	{n} ட்ரிகர்கள் தேர்ந்தெடுக்கப்பட்டன
+	{n} use	{n} பயன்பாடு
+	{n} uses	{n} பயன்பாடுகள்
 	{n} video, this design has room for {room}	{n} வீடியோ உள்ளது, ஆனால் இந்த டிசைனில் {room}-க்கு மட்டுமே இடமுள்ளது
 	{n} videos, this design has room for {room}	{n} வீடியோக்கள் உள்ளன, ஆனால் இந்த டிசைனில் {room}-க்கு மட்டுமே இடமுள்ளது
 	{n} warning. You can still publish.	{n} எச்சரிக்கை. இருந்தாலும் பப்ளிஷ் செய்யலாம்.
@@ -6270,6 +6356,7 @@
 	{reason} — needs a manual test	{reason} — கையால் சோதிக்க வேண்டும்
 	{reason}, if {condition}	{reason}, {condition} என்றால்
 	{rows} × {columns} table	{rows} × {columns} டேபிள்
+	{sc} / Ctrl+Shift+Z	{sc} / Ctrl+Shift+Z
 	{seconds} s	{seconds} வி
 	{setting}: these slides use their own setting: {slides}	{setting}: இந்த ஸ்லைடுகள் தங்கள் சொந்த அமைப்பைப் பயன்படுத்துகின்றன: {slides}
 	{severity} [{criterion}]{object} — {message}	{severity} [{criterion}]{object} — {message}
@@ -6313,6 +6400,7 @@
 	{weight} px	{weight} px
 	{what}; clip length unknown	{what}; கிளிப் நீளம் தெரியவில்லை
 	{what}; clip length {length}	{what}; கிளிப் நீளம் {length}
+	{width} × {height} px	{width} × {height} px
 	{words} words	{words} சொற்கள்
 	{word}	{word}
 	{w} px	{w} px
@@ -6587,6 +6675,7 @@
 @id	results.insert	ரிசல்ட் ஸ்லைடு
 @id	scene.add	புதிய சீன்
 @id	scene.delete	சீனை நீக்கு
+@id	scene.move	சீனை நகர்த்து
 @id	scene.update	சீன் பண்புகள்
 @id	shape.change_kind	வடிவத்தை மாற்று
 @id	slide.add	புதிய ஸ்லைடு
@@ -6675,37 +6764,185 @@
 @msg	"{category}" is not an icon category	"{category}" என்பது ஐகான் வகை அல்ல
 @msg	"{layout}" is not a layout	"{layout}" என்பது லேஅவுட் அல்ல
 @msg	"{name}" is not in the icon library	"{name}" ஐகான் லைப்ரரியில் இல்லை
+@msg	1 object is off the slide and can still be read by screen readers, reached by keyboard, or play sound: {names}.	1 ஆப்ஜெக்ட் ஸ்லைடுக்கு வெளியே உள்ளது; இருப்பினும் ஸ்கிரீன் ரீடர்கள் அதைப் படிக்கலாம், கீபோர்டால் அணுகலாம், அல்லது அது ஆடியோ ஒலிக்கலாம்: {names}.
+@msg	Add a Pause timer or Reset timer trigger so learners can extend or stop the countdown.	கற்பவர்கள் கவுண்ட்டவுனை நீட்டிக்கவோ நிறுத்தவோ “டைமரை இடைநிறுத்து” அல்லது “டைமரை மீட்டமை” ட்ரிகரைச் சேர்க்கவும்.
+@msg	Add a WebVTT captions file in the object's Properties panel.	ஆப்ஜெக்ட்டின் பண்புகள் பேனலில் WebVTT கேப்ஷன் ஃபைலைச் சேர்க்கவும்.
+@msg	Add a WebVTT captions file, or make a transcript available elsewhere.	WebVTT கேப்ஷன் ஃபைலைச் சேர்க்கவும், அல்லது வேறு இடத்தில் டிரான்ஸ்கிரிப்ட்டைக் கிடைக்கச் செய்யவும்.
+@msg	Add a chart title or an accessibility description explaining what the chart shows.	சார்ட் என்ன காட்டுகிறது என்பதைச் சொல்லும் சார்ட் தலைப்பு அல்லது அணுகல் விளக்கத்தைச் சேர்க்கவும்.
+@msg	Add a click or key press trigger on the same object so keyboard users can reach it.	கீபோர்டு பயனர்களும் அணுகும் வகையில் அதே ஆப்ஜெக்ட்டில் கிளிக் அல்லது கீ அழுத்த ட்ரிகரைச் சேர்க்கவும்.
+@msg	Add a clickable or key-triggered Pause timeline action, or let the learner advance with Next.	கிளிக் அல்லது கீ மூலம் இயங்கும் “டைம்லைனை இடைநிறுத்து” செயலைச் சேர்க்கவும், அல்லது “அடுத்து” பட்டன் மூலம் கற்பவர் முன்னேற அனுமதிக்கவும்.
+@msg	Add a description or name to the group, or give one of its members text or alt text.	குரூப்புக்கு விளக்கம் அல்லது பெயர் கொடுக்கவும், அல்லது அதன் உறுப்பு ஒன்றிற்கு டெக்ஸ்ட் அல்லது ஆல்ட் டெக்ஸ்ட் கொடுக்கவும்.
+@msg	Add a description that says what the video shows, or mark it decorative.	வீடியோ என்ன காட்டுகிறது என்பதைச் சொல்லும் விளக்கத்தைச் சேர்க்கவும், அல்லது “அலங்காரத்துக்கு மட்டும்” எனக் குறிக்கவும்.
+@msg	Add a label or description that names what it does, or mark it decorative.	இது என்ன செய்கிறது என்று சொல்லும் லேபிள் அல்லது விளக்கத்தைச் சேர்க்கவும், அல்லது “அலங்காரத்துக்கு மட்டும்” எனக் குறிக்கவும்.
+@msg	Add a screen-reader label to each hotspot area, including incorrect ones.	தவறானவை உட்பட ஒவ்வொரு ஹாட்ஸ்பாட் பகுதிக்கும் ஸ்கிரீன் ரீடர் லேபிளைச் சேர்க்கவும்.
+@msg	Add a trigger that pauses or stops it, or turn off autoplay.	அதை இடைநிறுத்தும் அல்லது நிறுத்தும் ட்ரிகரைச் சேர்க்கவும், அல்லது தானாக ப்ளே ஆவதை நிறுத்தவும்.
+@msg	Add alt text that says what the answer picture shows, or remove the picture.	பதில் படம் என்ன காட்டுகிறது என்பதைச் சொல்லும் ஆல்ட் டெக்ஸ்ட்டைச் சேர்க்கவும், அல்லது படத்தை நீக்கவும்.
+@msg	Add alt text that says what the image shows, or mark it decorative.	படம் என்ன காட்டுகிறது என்பதைச் சொல்லும் ஆல்ட் டெக்ஸ்ட்டைச் சேர்க்கவும், அல்லது அலங்காரத்துக்கு மட்டும் எனக் குறிக்கவும்.
+@msg	Add at least one incorrect hotspot region with a screen-reader label.	ஸ்கிரீன் ரீடர் லேபிளுடன் குறைந்தது ஒரு தவறான ஹாட்ஸ்பாட் பகுதியையாவது சேர்க்கவும்.
+@msg	Answer input	பதில் உள்ளீடு
+@msg	Bars that do not start at zero can mislead.	பூஜ்ஜியத்தில் தொடங்காத பார்கள் தவறான புரிதலை ஏற்படுத்தலாம்.
+@msg	Best practice	சிறந்த நடைமுறை
+@msg	Button label "{text}"	பட்டன் லேபிள் “{text}”
 @msg	Charts can't be placed on a slide master.	சார்ட்டுகளை ஸ்லைடு மாஸ்டரில் வைக்க முடியாது.
+@msg	Check it in Preview at a phone size, or set Phone layout to Whole slide for this slide.	இதை பிரிவியூவில் ஃபோன் அளவில் சரிபார்க்கவும், அல்லது இந்த ஸ்லைடுக்கு “ஃபோன் தளவமைப்பு” என்பதை “முழு ஸ்லைடு” என அமைக்கவும்.
+@msg	Check the text where it appears and keep enough contrast on every part of the background. The player may scale text.	டெக்ஸ்ட் தோன்றும் இடத்தில் சரிபார்த்து, பின்னணியின் ஒவ்வொரு பகுதியிலும் போதுமான கான்ட்ராஸ்ட் வைத்திருக்கவும். பிளேயர் டெக்ஸ்ட் அளவை மாற்றக்கூடும்.
+@msg	Choice "{text}"	தேர்வு “{text}”
+@msg	Could not initialize player.	பிளேயரைத் தொடங்க முடியவில்லை.
+@msg	Double-click has no keyboard equivalent; add a click or key trigger too.	டபுள்-கிளிக்கிற்கு கீபோர்டு மாற்று இல்லை; கிளிக் அல்லது கீ ட்ரிகரையும் சேர்க்கவும்.
+@msg	Fail (with retry) failed: {reason}	தோல்வி சோதனை (மீண்டும் முயற்சியுடன்) தோல்வியடைந்தது: {reason}
+@msg	Fail (with retry) needs manual test ({note})	தோல்வி சோதனை (மீண்டும் முயற்சியுடன்): கையால் சோதிக்க வேண்டும் ({note})
+@msg	Fail (with retry) stuck on '{slide}'	தோல்வி சோதனை (மீண்டும் முயற்சியுடன்) '{slide}'-இல் சிக்கிக்கொண்டது
+@msg	Fail (with retry) works ✓	தோல்வி சோதனை (மீண்டும் முயற்சியுடன்) சரியாக வேலை செய்கிறது ✓
+@msg	Fail failed: {reason}	தோல்வி சோதனை தோல்வியடைந்தது: {reason}
+@msg	Fail learner did not run.	தோல்வி கற்பவரின் சோதனை இயங்கவில்லை.
+@msg	Fail needs manual test ({note})	தோல்வி சோதனை: கையால் சோதிக்க வேண்டும் ({note})
+@msg	Fail stuck on '{slide}'	தோல்வி சோதனை '{slide}'-இல் சிக்கிக்கொண்டது
+@msg	Fail works ✓	தோல்வி சோதனை சரியாக வேலை செய்கிறது ✓
+@msg	Freeform or variable/state-graded question needs a manual test.	ஃப்ரீஃபார்ம் அல்லது வேரியபிள்/ஸ்டேட் மூலம் மதிப்பிடப்படும் கேள்வியைக் கையால் சோதிக்க வேண்டும்.
+@msg	Give each object its own focus_order, or remove it to keep the default reading order.	ஒவ்வொரு ஆப்ஜெக்ட்டுக்கும் தனித்தனி focus_order கொடுக்கவும், அல்லது இயல்பான படிக்கும் வரிசையைப் பராமரிக்க அதை நீக்கவும்.
+@msg	Give it a place from 1 on, or none.	இதற்கு 1 அல்லது அதற்கு மேல் ஒரு இடத்தைக் கொடுக்கவும், அல்லது எதுவும் கொடுக்க வேண்டாம்.
+@msg	Hotspot area "{area}" has its centre outside the hotspot image.	ஹாட்ஸ்பாட் பகுதி “{area}”-இன் மையம் ஹாட்ஸ்பாட் படத்திற்கு வெளியே உள்ளது.
+@msg	Incorrect hotspot area "{area}" has its centre inside a correct area, so choosing it would grade as correct.	தவறான ஹாட்ஸ்பாட் பகுதி “{area}”-இன் மையம் சரியான பகுதிக்குள் உள்ளதால், அதைத் தேர்ந்தெடுத்தால் சரியான பதிலாக மதிப்பிடப்படும்.
+@msg	Interactive group "{group}" has no label.	இன்டராக்டிவ் குரூப் “{group}”-க்கு லேபிள் இல்லை.
+@msg	Label some incorrect areas too, or the list gives the answer away.	சில தவறான பகுதிகளுக்கும் லேபிள் கொடுக்கவும்; இல்லையென்றால் பட்டியலே பதிலைக் காட்டிக்கொடுத்துவிடும்.
+@msg	Made no progress on this slide.	இந்த ஸ்லைடில் முன்னேற்றம் ஏதும் ஏற்படவில்லை.
+@msg	Make the clickable area at least 24 by 24 slide px, or move the action to a larger control.	கிளிக் செய்யக்கூடிய பகுதி குறைந்தது 24 × 24 ஸ்லைடு px ஆக இருக்க வேண்டும், அல்லது செயலைப் பெரிய கன்ட்ரோலுக்கு மாற்றவும்.
+@msg	Make the control higher or its label shorter.	கன்ட்ரோலின் உயரத்தை அதிகரிக்கவும் அல்லது அதன் லேபிளைச் சுருக்கவும்.
+@msg	Match item "{text}"	பொருத்தும் உருப்படி “{text}”
+@msg	Match target "{text}"	பொருத்தும் இலக்கு “{text}”
+@msg	Move the hotspot area so its centre lies inside the hotspot image.	ஹாட்ஸ்பாட் பகுதியின் மையம் ஹாட்ஸ்பாட் படத்திற்குள் இருக்கும்படி நகர்த்தவும்.
+@msg	Move the incorrect hotspot area so its centre does not overlap a correct area.	தவறான ஹாட்ஸ்பாட் பகுதியின் மையம் சரியான பகுதியின் மீது படாதபடி நகர்த்தவும்.
+@msg	Move the object onto the slide, hide it in the editor, or remove it if it is a draft.	ஆப்ஜெக்ட்டை ஸ்லைடுக்குள் நகர்த்தவும், எடிட்டரில் மறைக்கவும், அல்லது அது வரைவு என்றால் நீக்கவும்.
+@msg	Move the text apart from what it overlaps, make it larger, or hide the block on phones.	டெக்ஸ்ட்டை அதன் மேல் படும் பொருளிலிருந்து தள்ளி வைக்கவும், பெரிதாக்கவும், அல்லது ஃபோன்களில் அந்தப் பகுதியை மறைக்கவும்.
+@msg	No enabled navigation, trigger, or Next button can advance from this slide.	செயல்பாட்டில் உள்ள எந்த நேவிகேஷன், ட்ரிகர் அல்லது “அடுத்து” பட்டனும் இந்த ஸ்லைடிலிருந்து முன்னேற உதவாது.
+@msg	Objects {objects} share focus_order {order}.	ஆப்ஜெக்ட்கள் {objects} ஒரே focus_order {order}-ஐப் பகிர்கின்றன.
+@msg	On a phone Next stays locked on this slide: it waits until a video is watched, but the video is hidden on phones and nothing starts it.	ஃபோனில் இந்த ஸ்லைடில் “அடுத்து” பட்டன் பூட்டப்பட்டிருக்கும்: ஒரு வீடியோ பார்க்கப்படும் வரை காத்திருக்கிறது, ஆனால் வீடியோ ஃபோன்களில் மறைந்துள்ளது, எதுவும் அதைத் தொடங்கவும் இல்லை.
+@msg	On a phone a control on this slide gets narrower, and its label may need more lines than it has room for.	ஃபோனில் இந்த ஸ்லைடின் ஒரு கன்ட்ரோல் குறுகுகிறது; அதன் லேபிளுக்கு இருக்கும் இடத்தைவிட அதிக வரிகள் தேவைப்படலாம்.
+@msg	On a phone nothing on this slide leads on, because what does is hidden on phones.	ஃபோனில் இந்த ஸ்லைடில் எதுவும் முன்னேற வழி செய்யாது, ஏனெனில் அதைச் செய்யும் ஆப்ஜெக்ட் ஃபோன்களில் மறைந்துள்ளது.
+@msg	On a phone some text on this slide is smaller than 14 points, because it is part of a control or drawn as one block with what is around it.	ஃபோனில் இந்த ஸ்லைடில் உள்ள சில டெக்ஸ்ட் 14 பாயிண்ட்டுக்குக் குறைவாக உள்ளது; அது ஒரு கன்ட்ரோலின் பகுதியாகவோ அல்லது சுற்றியுள்ளவற்றுடன் ஒரே பகுதியாகவோ வரையப்பட்டுள்ளது.
+@msg	On a phone this slide shows whole, because {reason}.	ஃபோனில் இந்த ஸ்லைடு முழுமையாகக் காட்டப்படுகிறது, ஏனெனில் {reason}.
+@msg	Pass failed: {reason}	தேர்ச்சி சோதனை தோல்வியடைந்தது: {reason}
+@msg	Pass learner did not pass the quiz.	தேர்ச்சி கற்பவர் க்விஸில் தேர்ச்சி பெறவில்லை.
+@msg	Pass learner did not run.	தேர்ச்சி கற்பவரின் சோதனை இயங்கவில்லை.
+@msg	Pass needs manual test ({note})	தேர்ச்சி சோதனை: கையால் சோதிக்க வேண்டும் ({note})
+@msg	Pass stuck on '{slide}'	தேர்ச்சி சோதனை '{slide}'-இல் சிக்கிக்கொண்டது
+@msg	Pass works ✓	தேர்ச்சி சோதனை சரியாக வேலை செய்கிறது ✓
+@msg	Peak resume data: {size}/{limit} characters	அதிகபட்ச தொடரும் தரவு: {size}/{limit} எழுத்துகள்
+@msg	Peak resume data: {size}/{limit} characters (OVERFLOW)	அதிகபட்ச தொடரும் தரவு: {size}/{limit} எழுத்துகள் (வரம்பு மீறல்)
+@msg	Pie and doughnut charts ignore negative values.	பை மற்றும் டோனட் சார்ட்டுகள் எதிர்மறை மதிப்புகளைப் புறக்கணிக்கின்றன.
+@msg	Pie and doughnut charts plot only the first series.	பை மற்றும் டோனட் சார்ட்டுகள் முதல் சீரீஸை மட்டுமே காட்டுகின்றன.
+@msg	Player state invalid ({n} issue(s)).	பிளேயர் ஸ்டேட் தவறானது ({n} சிக்கல்(கள்)).
+@msg	Question bank: {passed}/{total} seeds passed	கேள்வி வங்கி: {passed}/{total} சீரற்ற தேர்வுகள் தேர்ச்சி பெற்றன
+@msg	Question prompt "{text}"	கேள்வியின் டெக்ஸ்ட் “{text}”
+@msg	Raise it to at least 16 slide px. The player may scale text, so treat this as a floor.	இதைக் குறைந்தது 16 ஸ்லைடு px ஆக உயர்த்தவும். பிளேயர் டெக்ஸ்ட் அளவை மாற்றக்கூடும் என்பதால் இதை குறைந்தபட்ச அளவாகக் கொள்ளவும்.
+@msg	Reached step cap ({n} steps).	படி வரம்பு ({n} படிகள்) எட்டப்பட்டது.
+@msg	Reached total step cap ({n}).	மொத்த படி வரம்பு ({n}) எட்டப்பட்டது.
+@msg	Remove `decorative` and give the object a label, or stop it taking clicks.	`decorative`-ஐ நீக்கிவிட்டு ஆப்ஜெக்ட்டுக்கு லேபிள் கொடுக்கவும், அல்லது அது கிளிக்குகளை ஏற்காமல் செய்யவும்.
+@msg	Resume failed: {reason}	தொடரும் சோதனை தோல்வியடைந்தது: {reason}
+@msg	Resume learner did not run.	தொடரும் கற்பவரின் சோதனை இயங்கவில்லை.
+@msg	Resume needs manual test ({note})	தொடரும் சோதனை: கையால் சோதிக்க வேண்டும் ({note})
+@msg	Resume returns to slide {n} ({title}) ✓	தொடரும் சோதனை ஸ்லைடு {n} ({title})-க்குத் திரும்புகிறது ✓
+@msg	Resume returns to slide {n} ✓	தொடரும் சோதனை ஸ்லைடு {n}-க்குத் திரும்புகிறது ✓
+@msg	Resume stuck on '{slide}'	தொடரும் சோதனை '{slide}'-இல் சிக்கிக்கொண்டது
+@msg	Resume works ✓	தொடரும் சோதனை சரியாக வேலை செய்கிறது ✓
+@msg	Resumed state invalid ({n} issue(s)).	மீண்டும் தொடங்கிய ஸ்டேட் தவறானது ({n} சிக்கல்(கள்)).
+@msg	Run JavaScript needs a manual test in a browser.	“JavaScript-ஐ இயக்கு” என்பதை பிரவுசரில் கையால் சோதிக்க வேண்டும்.
+@msg	Screen-reader users can't answer this hotspot. Give its areas a screen-reader label.	ஸ்கிரீன் ரீடர் பயனர்களால் இந்த ஹாட்ஸ்பாட்டுக்குப் பதிலளிக்க முடியாது. அதன் பகுதிகளுக்கு ஸ்கிரீன் ரீடர் லேபிள் கொடுக்கவும்.
+@msg	Set a link colour that contrasts at least 4.5:1 with the theme background.	தீம் பின்னணியுடன் குறைந்தது 4.5:1 கான்ட்ராஸ்ட் உள்ள லிங்க் நிறத்தை அமைக்கவும்.
+@msg	Set a secondary text colour and secondary background colour that contrast at least 4.5:1.	குறைந்தது 4.5:1 கான்ட்ராஸ்ட் உள்ள இரண்டாம் நிலை டெக்ஸ்ட் நிறத்தையும் இரண்டாம் நிலைப் பின்னணி நிறத்தையும் அமைக்கவும்.
+@msg	Set a visited link colour that contrasts at least 4.5:1 with the theme background.	தீம் பின்னணியுடன் குறைந்தது 4.5:1 கான்ட்ராஸ்ட் உள்ள பார்த்த லிங்க் நிறத்தை அமைக்கவும்.
+@msg	Shape text "{text}"	வடிவ டெக்ஸ்ட் “{text}”
+@msg	Show the object on phones, or show Previous and Next on this slide.	ஃபோன்களில் ஆப்ஜெக்ட்டைக் காட்டவும், அல்லது இந்த ஸ்லைடில் “முந்தைய” மற்றும் “அடுத்து” பட்டன்களைக் காட்டவும்.
+@msg	Show the video on phones, let it start by itself, or change when Next unlocks on this slide.	ஃபோன்களில் வீடியோவைக் காட்டவும், தானாகத் தொடங்க விடவும், அல்லது இந்த ஸ்லைடில் “அடுத்து” எப்போது திறக்கும் என்பதை மாற்றவும்.
+@msg	Skipped after reaching total step cap.	மொத்த படி வரம்பை எட்டிய பிறகு தவிர்க்கப்பட்டது.
+@msg	Text "{text}"	டெக்ஸ்ட் “{text}”
+@msg	Text "{text}" is {size} slide px, under 16 px (12 pt).	டெக்ஸ்ட் “{text}” {size} ஸ்லைடு px உள்ளது; இது 16 px (12 pt)-க்கும் குறைவானது.
+@msg	The audio has no captions.	ஆடியோவுக்கு கேப்ஷன்கள் இல்லை.
+@msg	The audio plays automatically and no trigger pauses or stops it.	ஆடியோ தானாக ப்ளே ஆகிறது, அதை இடைநிறுத்தும் அல்லது நிறுத்தும் ட்ரிகர் எதுவும் இல்லை.
+@msg	The chart has no title or description.	சார்ட்டுக்குத் தலைப்பு அல்லது விளக்கம் இல்லை.
+@msg	The course title is empty.	கோர்ஸ் தலைப்பு காலியாக உள்ளது.
+@msg	The image has no alt text.	படத்திற்கு ஆல்ட் டெக்ஸ்ட் இல்லை.
+@msg	The interactive area is {width} by {height} slide px, under 24 by 24 px.	இன்டராக்டிவ் பகுதி {width} × {height} ஸ்லைடு px உள்ளது; இது 24 × 24 px-க்கும் குறைவானது.
+@msg	The interactive object has no label.	இன்டராக்டிவ் ஆப்ஜெக்ட்டுக்கு லேபிள் இல்லை.
+@msg	The legend may have no room for every name. Make the chart larger, its text smaller or its names shorter.	லெஜண்டில் எல்லாப் பெயர்களுக்கும் இடம் இல்லாமல் இருக்கலாம். சார்ட்டைப் பெரிதாக்கவும், டெக்ஸ்ட்டைச் சிறிதாக்கவும், அல்லது பெயர்களைச் சுருக்கவும்.
+@msg	The object is marked decorative but takes pointer input.	ஆப்ஜெக்ட் “அலங்காரத்துக்கு மட்டும்” எனக் குறிக்கப்பட்டுள்ளது, ஆனால் பாயிண்டர் உள்ளீட்டை ஏற்கிறது.
+@msg	The picture for choice "{choice}" has no alt text.	தேர்வு “{choice}” படத்திற்கு ஆல்ட் டெக்ஸ்ட் இல்லை.
+@msg	The place of an object in the phone's column is not between 1 and 999.	ஃபோனின் நெடுவரிசையில் உள்ள ஒரு ஆப்ஜெக்ட்டின் இடம் 1 முதல் 999-க்குள் இல்லை.
+@msg	The slide title is empty.	ஸ்லைடு தலைப்பு காலியாக உள்ளது.
+@msg	The video has no captions.	வீடியோவுக்கு கேப்ஷன்கள் இல்லை.
+@msg	The video has no description.	வீடியோவுக்கு விளக்கம் இல்லை.
+@msg	The video plays automatically and no trigger pauses or stops it.	வீடியோ தானாக ப்ளே ஆகிறது, அதை இடைநிறுத்தும் அல்லது நிறுத்தும் ட்ரிகர் எதுவும் இல்லை.
+@msg	This slide advances automatically when its timeline ends or reaches a cue, without a pause control.	இடைநிறுத்தும் கன்ட்ரோல் இல்லாமல், டைம்லைன் முடியும்போது அல்லது க்யூ புள்ளியை அடையும்போது இந்த ஸ்லைடு தானாக முன்னேறுகிறது.
+@msg	Timer "{timer}" advances or submits automatically when it ends without a pause or reset control.	இடைநிறுத்தும் அல்லது மீட்டமைக்கும் கன்ட்ரோல் இல்லாமல், டைமர் “{timer}” முடியும்போது தானாக முன்னேறுகிறது அல்லது சமர்ப்பிக்கிறது.
+@msg	Trigger can never run because an earlier trigger on the same event leaves the slide.	அதே நிகழ்வில் முந்தைய ட்ரிகர் ஸ்லைடை விட்டுச் செல்வதால், இந்த ட்ரிகர் ஒருபோதும் இயங்காது.
+@msg	Use a darker or lighter colour for the text or its background. The player may scale text, so check the slide at the size it will be shown.	டெக்ஸ்ட் அல்லது அதன் பின்னணிக்கு அடர்ந்த அல்லது வெளிர் நிறத்தைப் பயன்படுத்தவும். பிளேயர் டெக்ஸ்ட் அளவை மாற்றக்கூடும் என்பதால், காட்டப்படும் அளவில் ஸ்லைடைச் சரிபார்க்கவும்.
+@msg	Word bank sentence "{text}"	சொல் வங்கி வாக்கியம் “{text}”
+@msg	Word bank word "{text}"	சொல் வங்கி சொல் “{text}”
+@msg	Write a title that describes the slide.	ஸ்லைடை விவரிக்கும் தலைப்பை எழுதவும்.
+@msg	Write a title that names the course.	கோர்ஸுக்குப் பெயரிடும் தலைப்பை எழுதவும்.
 @msg	`{key}` is too long	`{key}` மிக நீளமாக உள்ளது
 @msg	`{key}` must be a colour like #RRGGBB	`{key}` என்பது #RRGGBB போன்ற நிறமாக இருக்க வேண்டும்
 @msg	`{key}` must be a finite number	`{key}` ஒரு வரையறுக்கப்பட்ட எண்ணாக இருக்க வேண்டும்
 @msg	`{key}` must be at most {max}	`{key}` அதிகபட்சம் {max} ஆக இருக்க வேண்டும்
 @msg	a comment with id "{id}" already exists	"{id}" என்ற ID கொண்ட கருத்து ஏற்கனவே உள்ளது
+@msg	all conditions must be met	அனைத்து நிபந்தனைகளும் நிறைவேற வேண்டும்
+@msg	an object can be dragged anywhere on it	இதில் எங்கு வேண்டுமானாலும் ஆப்ஜெக்ட்டை இழுத்துச் செல்லலாம்
 @msg	bad params for {cmd}: {detail}	{cmd}-க்குத் தவறான பாராமீட்டர்கள்: {detail}
 @msg	bank "{id}" does not exist	"{id}" என்ற கேள்வி வங்கி இல்லை
 @msg	bank "{id}" is drawn from; remove those draws first	"{id}" கேள்வி வங்கியிலிருந்து டிரா எடுக்கப்படுகிறது; முதலில் அந்த டிராக்களை நீக்கவும்
+@msg	blocks clicks on the slide	ஸ்லைடில் கிளிக்குகளைத் தடுக்கிறது
 @msg	color "{color}" is not #RRGGBB or #RRGGBBAA	"{color}" நிறம் #RRGGBB அல்லது #RRGGBBAA வடிவத்தில் இல்லை
 @msg	comment "{id}" does not exist	"{id}" என்ற கருத்து இல்லை
 @msg	comment cannot be written: {error}	கருத்தை எழுத முடியவில்லை: {error}
 @msg	comments cannot be exported: {error}	கருத்துகளை எக்ஸ்போர்ட் செய்ய முடியவில்லை: {error}
+@msg	condition nesting limit reached	நிபந்தனைகளை ஒன்றினுள் ஒன்றாக வைக்கும் வரம்பு எட்டப்பட்டது
 @msg	cue "{cue}" is not defined	"{cue}" என்ற க்யூ அமைக்கப்படவில்லை
 @msg	cue "{cue}" is not defined on "{object}"	"{object}"-இல் "{cue}" என்ற க்யூ அமைக்கப்படவில்லை
 @msg	cue "{cue}" is not on "{object}"	"{object}"-இல் "{cue}" என்ற க்யூ இல்லை
 @msg	cue "{cue}" not found	"{cue}" என்ற க்யூ கிடைக்கவில்லை
 @msg	effect "{effect}" is only for a spotlight	"{effect}" எஃபெக்ட் ஸ்பாட்லைட்டுக்கு மட்டுமே
+@msg	error	பிழை
+@msg	every entry of the menu is hidden: the player's menu is empty	மெனுவின் அனைத்துப் பதிவுகளும் மறைக்கப்பட்டுள்ளன: பிளேயர் மெனு காலியாக உள்ளது
+@msg	everything on it overlaps or belongs together	இதில் உள்ளவை அனைத்தும் ஒன்றின் மேல் ஒன்று உள்ளன அல்லது ஒன்றாக இருக்க வேண்டும்
 @msg	glossary entry "{id}" does not exist	"{id}" என்ற கிளாசரி பதிவு இல்லை
+@msg	group "{group}" has only one member on this layer	இந்த லேயரில் குரூப் “{group}”-இல் ஒரே ஒரு உறுப்பு மட்டுமே உள்ளது
 @msg	group "{group}" is not on slide "{slide}"	"{slide}" ஸ்லைடில் "{group}" என்ற குரூப் இல்லை
 @msg	id "{id}" must contain only [A-Za-z0-9_-]	"{id}" என்ற ID-இல் [A-Za-z0-9_-] எழுத்துகள் மட்டுமே இருக்க வேண்டும்
 @msg	invalid animation: {error}	தவறான அனிமேஷன்: {error}
 @msg	invalid color hex "{hex}"	தவறான ஹெக்ஸ் நிறம் "{hex}"
 @msg	invalid player preset JSON: {error}	தவறான பிளேயர் ப்ரீசெட் JSON: {error}
+@msg	it has a spotlight	இதில் ஒரு ஸ்பாட்லைட் உள்ளது
 @msg	layer "{layer}" is not on slide "{slide}"	"{slide}" ஸ்லைடில் "{layer}" என்ற லேயர் இல்லை
 @msg	layer "{layer}" is not on this slide	இந்த ஸ்லைடில் "{layer}" என்ற லேயர் இல்லை
 @msg	master "{id}" does not exist	"{id}" என்ற மாஸ்டர் இல்லை
 @msg	missing `{key}`	`{key}` இல்லை
+@msg	negated condition was true	அல்ல (NOT) நிபந்தனை உண்மையாக இருந்தது
+@msg	no alternative condition matched	எந்த மாற்று நிபந்தனையும் பொருந்தவில்லை
+@msg	no control on this slide submits the question: add a Submit button or turn on the player bar's Submit	இந்த ஸ்லைடில் எந்த கன்ட்ரோலும் கேள்வியைச் சமர்ப்பிக்காது: “சமர்ப்பி” பட்டனைச் சேர்க்கவும் அல்லது பிளேயர் பட்டையின் “சமர்ப்பி” என்பதை இயக்கவும்
 @msg	no table cell {row},{column}	அட்டவணையில் {row},{column} செல் இல்லை
 @msg	no table column {index}	அட்டவணையில் நெடுவரிசை {index} இல்லை
 @msg	no table row {index}	அட்டவணையில் வரிசை {index} இல்லை
+@msg	no trigger runs submit_question, so this question can never be graded	எந்த ட்ரிகரும் submit_question-ஐ இயக்காது, எனவே இந்தக் கேள்வியை ஒருபோதும் மதிப்பிட முடியாது
+@msg	not ({object} has been visited)	அல்ல ({object} பார்க்கப்பட்டது)
+@msg	not ({object} has not been visited)	அல்ல ({object} பார்க்கப்படவில்லை)
+@msg	not ({object} state is not {state}) ({name} state is {actual})	அல்ல ({object} ஸ்டேட் {state} அல்ல) ({name} ஸ்டேட் {actual})
+@msg	not ({object} state is {state}) ({name} state is {actual})	அல்ல ({object} ஸ்டேட் {state}) ({name} ஸ்டேட் {actual})
+@msg	not ({variable} < {value}) ({name} is {actual})	அல்ல ({variable} < {value}) ({name} மதிப்பு {actual})
+@msg	not ({variable} <= {value}) ({name} is {actual})	அல்ல ({variable} <= {value}) ({name} மதிப்பு {actual})
+@msg	not ({variable} > {value}) ({name} is {actual})	அல்ல ({variable} > {value}) ({name} மதிப்பு {actual})
+@msg	not ({variable} >= {value}) ({name} is {actual})	அல்ல ({variable} >= {value}) ({name} மதிப்பு {actual})
+@msg	not ({variable} contains (ignore case) {value}) ({name} is {actual})	அல்ல ({variable}-இல் {value} உள்ளது (பெரிய/சிறிய எழுத்தைப் பொருட்படுத்தாமல்)) ({name} மதிப்பு {actual})
+@msg	not ({variable} contains {value}) ({name} is {actual})	அல்ல ({variable}-இல் {value} உள்ளது) ({name} மதிப்பு {actual})
+@msg	not ({variable} does not equal {value}) ({name} is {actual})	அல்ல ({variable} என்பது {value} அல்ல) ({name} மதிப்பு {actual})
+@msg	not ({variable} ends with (ignore case) {value}) ({name} is {actual})	அல்ல ({variable} {value} என முடிகிறது (எழுத்து வடிவம் புறக்கணி)) ({name} மதிப்பு {actual})
+@msg	not ({variable} ends with {value}) ({name} is {actual})	அல்ல ({variable} {value} என முடிகிறது) ({name} மதிப்பு {actual})
+@msg	not ({variable} equals (ignore case) {value}) ({name} is {actual})	அல்ல ({variable} என்பது {value} (பெரிய/சிறிய எழுத்தைப் பொருட்படுத்தாமல்)) ({name} மதிப்பு {actual})
+@msg	not ({variable} equals {value}) ({name} is {actual})	அல்ல ({variable} என்பது {value}) ({name} மதிப்பு {actual})
+@msg	not ({variable} is empty) ({name} is {actual})	அல்ல ({variable} காலியாக உள்ளது) ({name} மதிப்பு {actual})
+@msg	not ({variable} starts with (ignore case) {value}) ({name} is {actual})	அல்ல ({variable} {value} எனத் தொடங்குகிறது (எழுத்து வடிவம் புறக்கணி)) ({name} மதிப்பு {actual})
+@msg	not ({variable} starts with {value}) ({name} is {actual})	அல்ல ({variable} {value} எனத் தொடங்குகிறது) ({name} மதிப்பு {actual})
+@msg	note	குறிப்பு
+@msg	nothing but a background shows on its base layer	இதன் அடிப்படை லேயரில் பின்னணியைத் தவிர வேறு எதுவும் தெரியவில்லை
 @msg	object "{id}" has text, and the new shape cannot hold text	"{id}" ஆப்ஜெக்ட்டில் டெக்ஸ்ட் உள்ளது, ஆனால் புதிய வடிவத்தில் டெக்ஸ்ட் வைக்க முடியாது
 @msg	object "{id}" is not a Lottie object	"{id}" ஆப்ஜெக்ட் ஒரு Lottie ஆப்ஜெக்ட் அல்ல
 @msg	object "{id}" is not a button	"{id}" ஆப்ஜெக்ட் ஒரு பட்டன் அல்ல
@@ -6728,6 +6965,7 @@
 @msg	palette colour "{id}" does not exist	"{id}" என்ற தொகுப்பு நிறம் இல்லை
 @msg	resource "{id}" does not exist	"{id}" என்ற ரிசோர்ஸ் இல்லை
 @msg	scene "{id}" does not exist	"{id}" என்ற சீன் இல்லை
+@msg	scene "{scene}" has no slides	சீன் “{scene}”-இல் ஸ்லைடுகள் இல்லை
 @msg	scrolling panel "{id}" cannot be inside another panel	"{id}" ஸ்க்ரோல் பேனலை இன்னொரு பேனலுக்குள் வைக்க முடியாது
 @msg	slide "{id}" does not exist	"{id}" என்ற ஸ்லைடு இல்லை
 @msg	state "{state}" already exists	"{state}" என்ற ஸ்டேட் ஏற்கனவே உள்ளது
@@ -6735,7 +6973,9 @@
 @msg	state "{state}" not found on object "{id}"	"{id}" ஆப்ஜெக்ட்டில் "{state}" என்ற ஸ்டேட் கிடைக்கவில்லை
 @msg	state '{state}' already exists	'{state}' என்ற ஸ்டேட் ஏற்கனவே உள்ளது
 @msg	status "{status}" is not open, fixed, or won't fix	"{status}" என்பது open, fixed அல்லது won't fix நிலை அல்ல
+@msg	submit trigger on a slide without a question never fires	கேள்வி இல்லாத ஸ்லைடில் “சமர்ப்பி” ட்ரிகர் ஒருபோதும் இயங்காது
 @msg	text style "{id}" does not exist	"{id}" என்ற டெக்ஸ்ட் ஸ்டைல் இல்லை
+@msg	the question's {what} is not fully inside the slide	கேள்வியின் {what} முழுமையாக ஸ்லைடுக்குள் இல்லை
 @msg	trigger "{id}" does not exist	"{id}" என்ற ட்ரிகர் இல்லை
 @msg	unknown command "{cmd}"	தெரியாத கட்டளை "{cmd}"
 @msg	unknown parameter `{key}`	தெரியாத பாராமீட்டர் `{key}`
@@ -6743,8 +6983,32 @@
 @msg	variable "{name}" already exists	"{name}" என்ற வேரியபிள் ஏற்கனவே உள்ளது
 @msg	variable "{name}" does not exist	"{name}" என்ற வேரியபிள் இல்லை
 @msg	variable "{name}" is not true/false	"{name}" வேரியபிள் உண்மை/பொய் வகை அல்ல
+@msg	warning	எச்சரிக்கை
 @msg	web URL "{url}" must be an https:// address or iframe embed code	"{url}" என்ற வெப் URL, https:// முகவரியாகவோ iframe embed கோடாகவோ இருக்க வேண்டும்
+@msg	what stands on its picture would be too small to touch	அதன் படத்தில் இருப்பது தொடுவதற்கு மிகவும் சிறியதாக இருக்கும்
 @msg	which must be 'entrance' or 'exit', got "{which}"	which மதிப்பு 'entrance' அல்லது 'exit' ஆக இருக்க வேண்டும், கிடைத்தது "{which}"
+@msg	{n} LMS issue(s)	{n} LMS சிக்கல்(கள்)
+@msg	{n} item(s) need manual test	{n} உருப்படி(களை) கையால் சோதிக்க வேண்டும்
+@msg	{n} objects are off the slide and can still be read by screen readers, reached by keyboard, or play sound: {names}.	{n} ஆப்ஜெக்ட்கள் ஸ்லைடுக்கு வெளியே உள்ளன; இருப்பினும் ஸ்கிரீன் ரீடர்கள் அவற்றைப் படிக்கலாம், கீபோர்டால் அணுகலாம், அல்லது அவை ஆடியோ ஒலிக்கலாம்: {names}.
+@msg	{object} state is {actual} (expected not {state})	{object} ஸ்டேட் {actual} (எதிர்பார்க்கப்பட்டது {state} அல்ல)
+@msg	{object} state is {actual} (expected {state})	{object} ஸ்டேட் {actual} (எதிர்பார்க்கப்பட்டது {state})
+@msg	{subject} colour has {ratio}:1 contrast against its background; {minimum}:1 is the minimum here.	{subject} நிறம் அதன் பின்னணியுடன் {ratio}:1 கான்ட்ராஸ்ட் கொண்டுள்ளது; இங்கே குறைந்தபட்சம் {minimum}:1 இருக்க வேண்டும்.
+@msg	{subject} has {ratio}:1 contrast against its background; {minimum}:1 is the minimum here.	{subject} அதன் பின்னணியுடன் {ratio}:1 கான்ட்ராஸ்ட் கொண்டுள்ளது; இங்கே குறைந்தபட்சம் {minimum}:1 இருக்க வேண்டும்.
+@msg	{subject} sits over an image, video, control or partly covering shape, so its background cannot be measured.	{subject} ஒரு படம், வீடியோ, கன்ட்ரோல் அல்லது பகுதியாக மூடும் வடிவத்தின் மேல் உள்ளது, எனவே அதன் பின்னணியை அளவிட முடியாது.
+@msg	{variable} < {value} ({name} is {actual})	{variable} < {value} ({name} மதிப்பு {actual})
+@msg	{variable} <= {value} ({name} is {actual})	{variable} <= {value} ({name} மதிப்பு {actual})
+@msg	{variable} > {value} ({name} is {actual})	{variable} > {value} ({name} மதிப்பு {actual})
+@msg	{variable} >= {value} ({name} is {actual})	{variable} >= {value} ({name} மதிப்பு {actual})
+@msg	{variable} contains (ignore case) {value} ({name} is {actual})	{variable}-இல் {value} உள்ளது (பெரிய/சிறிய எழுத்தைப் பொருட்படுத்தாமல்) ({name} மதிப்பு {actual})
+@msg	{variable} contains {value} ({name} is {actual})	{variable}-இல் {value} உள்ளது ({name} மதிப்பு {actual})
+@msg	{variable} does not equal {value} ({name} is {actual})	{variable} என்பது {value} அல்ல ({name} மதிப்பு {actual})
+@msg	{variable} ends with (ignore case) {value} ({name} is {actual})	{variable} {value} என முடிகிறது (எழுத்து வடிவம் புறக்கணி) ({name} மதிப்பு {actual})
+@msg	{variable} ends with {value} ({name} is {actual})	{variable} {value} என முடிகிறது ({name} மதிப்பு {actual})
+@msg	{variable} equals (ignore case) {value} ({name} is {actual})	{variable} என்பது {value} (பெரிய/சிறிய எழுத்தைப் பொருட்படுத்தாமல்) ({name} மதிப்பு {actual})
+@msg	{variable} equals {value} ({name} is {actual})	{variable} என்பது {value} ({name} மதிப்பு {actual})
+@msg	{variable} is empty ({name} is {actual})	{variable} காலியாக உள்ளது ({name} மதிப்பு {actual})
+@msg	{variable} starts with (ignore case) {value} ({name} is {actual})	{variable} {value} எனத் தொடங்குகிறது (எழுத்து வடிவம் புறக்கணி) ({name} மதிப்பு {actual})
+@msg	{variable} starts with {value} ({name} is {actual})	{variable} {value} எனத் தொடங்குகிறது ({name} மதிப்பு {actual})
 @plural	+ {n} more LMS problem|+ {n} more LMS problems	+ மேலும் {n} LMS பிரச்சனை|+ மேலும் {n} LMS பிரச்சனைகள்
 @plural	+ {n} more warning|+ {n} more warnings	+ மேலும் {n} எச்சரிக்கை|+ மேலும் {n} எச்சரிக்கைகள்
 @plural	Add its {n} slide template|Add its {n} slide templates	அதன் {n} ஸ்லைடு டெம்ப்ளேட்டைச் சேர்|அதன் {n} ஸ்லைடு டெம்ப்ளேட்களைச் சேர்
@@ -6774,6 +7038,7 @@
 @plural	Skipped {n} image that changed or no longer exists.|Skipped {n} images that changed or no longer exist.	மாறிய அல்லது இப்போது இல்லாத {n} படம் தவிர்க்கப்பட்டது.|மாறிய அல்லது இப்போது இல்லாத {n} படங்கள் தவிர்க்கப்பட்டன.
 @plural	Skipped {n} inside a variable reference.|Skipped {n} inside variable references.	வேரியபிள் குறிப்புக்குள் இருந்த {n} தவிர்க்கப்பட்டது.|வேரியபிள் குறிப்புகளுக்குள் இருந்த {n} தவிர்க்கப்பட்டன.
 @plural	Skipped {n} text that would be left empty, such as a glossary term or a title.|Skipped {n} texts that would be left empty, such as a glossary term or a title.	கிளாசரி சொல் அல்லது தலைப்பு போல காலியாகிவிடும் {n} டெக்ஸ்ட் தவிர்க்கப்பட்டது.|கிளாசரி சொல் அல்லது தலைப்பு போல காலியாகிவிடும் {n} டெக்ஸ்ட்கள் தவிர்க்கப்பட்டன.
+@plural	The text of {n} question slide did not fit, so it is in the slide's notes.|The text of {n} question slides did not fit, so it is in the slides' notes.	{n} கேள்வி ஸ்லைடின் டெக்ஸ்ட் பொருந்தாததால், அது அந்த ஸ்லைடின் குறிப்புகளில் வைக்கப்பட்டுள்ளது.|{n} கேள்வி ஸ்லைடுகளின் டெக்ஸ்ட் பொருந்தாததால், அது அந்த ஸ்லைடுகளின் குறிப்புகளில் வைக்கப்பட்டுள்ளது.
 @plural	Theme applied: {n} place changed|Theme applied: {n} places changed	தீம் பயன்படுத்தப்பட்டது: {n} இடம் மாறியது|தீம் பயன்படுத்தப்பட்டது: {n} இடங்கள் மாறின
 @plural	This course has {n} problem to fix before publishing.|This course has {n} problems to fix before publishing.	பப்ளிஷ் செய்யும் முன் சரிசெய்ய வேண்டிய {n} பிரச்சனை இந்த கோர்ஸில் உள்ளது.|பப்ளிஷ் செய்யும் முன் சரிசெய்ய வேண்டிய {n} பிரச்சனைகள் இந்த கோர்ஸில் உள்ளன.
 @plural	Updated {n} image.|Updated {n} images.	{n} படம் புதுப்பிக்கப்பட்டது.|{n} படங்கள் புதுப்பிக்கப்பட்டன.
@@ -6822,6 +7087,7 @@
 @plural	{n} translation is not applied. Close and lose it?|{n} translations are not applied. Close and lose them?	{n} மொழிபெயர்ப்பு பயன்படுத்தப்படவில்லை. மூடி அதை இழக்கவா?|{n} மொழிபெயர்ப்புகள் பயன்படுத்தப்படவில்லை. மூடி அவற்றை இழக்கவா?
 @plural	{n} translation is not applied. Translate again and lose it?|{n} translations are not applied. Translate again and lose them?	{n} மொழிபெயர்ப்பு பயன்படுத்தப்படவில்லை. மீண்டும் மொழிபெயர்த்து அதை இழக்கவா?|{n} மொழிபெயர்ப்புகள் பயன்படுத்தப்படவில்லை. மீண்டும் மொழிபெயர்த்து அவற்றை இழக்கவா?
 @plural	{n} trigger|{n} triggers	{n} ட்ரிகர்|{n} ட்ரிகர்கள்
+@plural	{n} use|{n} uses	{n} பயன்பாடு|{n} பயன்பாடுகள்
 @plural	{n} video, this design has room for {room}|{n} videos, this design has room for {room}	{n} வீடியோ உள்ளது, ஆனால் இந்த டிசைனில் {room}-க்கு மட்டுமே இடமுள்ளது|{n} வீடியோக்கள் உள்ளன, ஆனால் இந்த டிசைனில் {room}-க்கு மட்டுமே இடமுள்ளது
 @plural	{n} warning. You can still publish.|{n} warnings. You can still publish.	{n} எச்சரிக்கை. இருந்தாலும் பப்ளிஷ் செய்யலாம்.|{n} எச்சரிக்கைகள். இருந்தாலும் பப்ளிஷ் செய்யலாம்.
 @plural	{status}; {n} copy of a component became ordinary objects|{status}; {n} copies of components became ordinary objects	{status}; {n} காம்போனென்ட் நகல் சாதாரண ஆப்ஜெக்ட்டுகளானது|{status}; {n} காம்போனென்ட் நகல்கள் சாதாரண ஆப்ஜெக்ட்டுகளாயின
@@ -6873,4 +7139,4 @@ timeline target	this layer	இந்த லேயரின் டைம்லை
 timeline target	timeline	டைம்லைன்
 verb	Format	ஃபார்மேட் செய்
 verb	Open…	திற…
-# end-of-catalog 6862
+# end-of-catalog 7128

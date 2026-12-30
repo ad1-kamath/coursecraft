@@ -566,6 +566,7 @@
 	Apply to existing questions	હાલના સવાલો પર લાગુ કરો
 	Apply transition to all slides	બધી સ્લાઇડ પર ટ્રાન્ઝિશન લાગુ કરો
 	Apply {count}	{count} લાગુ કરો
+	Apr	એપ્રિલ
 	Arc	ચાપ
 	Around	ચારે બાજુ
 	Around the slide	સ્લાઇડની આસપાસ
@@ -624,6 +625,7 @@
 	Audio only	માત્ર ઑડિયો
 	Audio options…	ઑડિયો વિકલ્પો…
 	Audio…	ઑડિયો…
+	Aug	ઑગ
 	Author	લેખક
 	Auto	ઑટો
 	Auto-preview	ઑટો પ્રીવ્યૂ
@@ -715,6 +717,7 @@
 	Body text	મુખ્ય લખાણ
 	Body text sample	મુખ્ય લખાણનો નમૂનો
 	Bold	બોલ્ડ
+	Bold / Italic / Underline	બોલ્ડ / ઇટાલિક / અન્ડરલાઇન
 	Book	પુસ્તક
 	Border diagram	બોર્ડર ડાયગ્રામ
 	Borders	બોર્ડર
@@ -929,6 +932,7 @@
 	Choose a .ccraft or course.json file to open.	ખોલવા .ccraft કે course.json ફાઇલ પસંદ કરો.
 	Choose a drop target	ડ્રૉપ ટાર્ગેટ પસંદ કરો
 	Choose a file	ફાઇલ પસંદ કરો
+	Choose a file to see it here, with the slides that use it.	ફાઇલ અને તે કઈ સ્લાઇડ્સમાં વપરાઈ છે તે અહીં જોવા કોઈ ફાઇલ પસંદ કરો.
 	Choose a file…	ફાઇલ પસંદ કરો…
 	Choose a font family for the selected text.	પસંદ કરેલા લખાણ માટે ફૉન્ટ પસંદ કરો.
 	Choose a hotspot image.	કોઈ હૉટસ્પૉટ ઇમેજ પસંદ કરો.
@@ -1041,6 +1045,7 @@
 	Close and lose	બંધ કરો અને ગુમાવો
 	Close and reopen	બંધ કરીને ફરી ખોલો
 	Close component	કમ્પોનન્ટ બંધ કરો
+	Close course	કોર્સ બંધ કરો
 	Close feedback layouts	ફીડબેક લેઆઉટ બંધ કરો
 	Close in	અંદર તરફ બંધ થાય
 	Close is desktop-only, and needs an open course	“બંધ કરો” માત્ર ડેસ્કટૉપ પર છે, અને ખુલ્લો કોર્સ જોઈએ
@@ -1049,6 +1054,7 @@
 	Close preview	પ્રીવ્યૂ બંધ કરો
 	Close reply	જવાબ બંધ કરો
 	Close slide masters	સ્લાઇડ માસ્ટર બંધ કરો
+	Close the audio window that is open first	ખુલ્લી ઑડિયો વિન્ડો પહેલાં બંધ કરો
 	Close the trigger editor first	પહેલાં ટ્રિગર એડિટર બંધ કરો
 	Close the trigger editor to duplicate triggers	ટ્રિગર ડુપ્લિકેટ કરવા ટ્રિગર એડિટર બંધ કરો
 	Close the trigger editor to reorder triggers	ટ્રિગરનો ક્રમ બદલવા ટ્રિગર એડિટર બંધ કરો
@@ -1135,6 +1141,7 @@
 	Component saved	કમ્પોનન્ટ સેવ થયું
 	Component: {title}	કમ્પોનન્ટ: {title}
 	Components	કમ્પોનન્ટ
+	Components have no layers.	કમ્પોનન્ટ્સને લેયર હોતાં નથી.
 	Components of this course	આ કોર્સનાં કમ્પોનન્ટ
 	Components…	કમ્પોનન્ટ…
 	Compression	કમ્પ્રેશન
@@ -1173,6 +1180,7 @@
 	Copied {n} layers	{n} લેયર કૉપિ કર્યા
 	Copied {n} triggers	{n} ટ્રિગર કૉપિ કર્યા
 	Copied {objects}; skipped {skipped}	{objects} કૉપિ કર્યા; {skipped} છોડી દીધા
+	Copies the feedback layer for this answer, so its text can be different	આ જવાબ માટે ફીડબેક લેયર કૉપિ કરે છે, જેથી તેનું લખાણ અલગ રાખી શકાય
 	Copy	કૉપિ કરો
 	Copy %reference% for text	લખાણ માટે %reference% કૉપિ કરો
 	Copy System Info	સિસ્ટમ માહિતી કૉપિ કરો
@@ -1353,6 +1361,7 @@
 	Crosshair	ક્રૉસહેર
 	Ctrl	Ctrl
 	Ctrl + Drag	Ctrl + ખેંચો
+	Ctrl + Wheel	Ctrl + વ્હીલ
 	Ctrl-click the objects to light up, then press: the spotlight gets a hole for each.	પ્રકાશિત કરવાના ઑબ્જેક્ટ પર Ctrl-ક્લિક કરો, પછી દબાવો: સ્પૉટલાઇટમાં દરેક માટે કટઆઉટ બનશે.
 	Ctrl-click the objects to link as well as the spotlight	સ્પૉટલાઇટ સાથે લિંક કરવાના ઑબ્જેક્ટ પર Ctrl-ક્લિક કરો
 	Cube	ઘન
@@ -1407,6 +1416,7 @@
 	Dashed border	ડૅશવાળી બોર્ડર
 	Dashes	ડૅશ
 	Data	ડેટા
+	Dec	ડિસે
 	Decagon	દશકોણ
 	Decimal	દશાંશ
 	Decimals to keep; 0 gives a whole number	રાખવાના દશાંશ સ્થાન; 0 આપે તો પૂર્ણ સંખ્યા મળે
@@ -1701,6 +1711,7 @@
 	Edit the question in a form instead of on the slide	સ્લાઇડ પર કરવાને બદલે સવાલ ફૉર્મમાં એડિટ કરો
 	Edit the question's text, answers, feedback and scoring in one form.	સવાલનું લખાણ, જવાબો, ફીડબેક અને સ્કોરિંગ એક ફૉર્મમાં એડિટ કરો.
 	Edit the slide instead	તેને બદલે સ્લાઇડ એડિટ કરો
+	Edit the text of the selected object	પસંદ કરેલા ઑબ્જેક્ટનું લખાણ એડિટ કરો
 	Edit timeline cue point	ટાઇમલાઇન ક્યૂ પૉઇન્ટ એડિટ કરો
 	Edit trigger	ટ્રિગર એડિટ કરો
 	Edit triggers	ટ્રિગર એડિટ કરો
@@ -1747,6 +1758,7 @@
 	End empty = to the end of the file	અંત ખાલી = ફાઇલના અંત સુધી
 	End here	અહીં પૂરું કરો
 	Endpoint URL	એન્ડપોઇન્ટ URL
+	Enter	Enter
 	Enter a duration from 0.1 to 86400 seconds	0.1 થી 86400 સેકન્ડ વચ્ચેનો સમયગાળો લખો
 	Enter a layer name	લેયરનું નામ લખો
 	Enter a number or leave blank for Auto	નંબર લખો અથવા ઑટો માટે ખાલી છોડો
@@ -1886,6 +1898,7 @@
 	Fastest Whisper; rough word times that the helper then sharpens.	સૌથી ઝડપી Whisper; અંદાજિત શબ્દ સમય આપે છે, જેને પછી હેલ્પર વધુ સચોટ બનાવે છે.
 	Feature tour	ફીચર ટૂર
 	Features	ફીચર
+	Feb	ફેબ્રુ
 	Feedback	ફીડબેક
 	Feedback Layouts	ફીડબેક લેઆઉટ
 	Feedback and branching	ફીડબેક અને બ્રાન્ચિંગ
@@ -1907,6 +1920,7 @@
 	File replaced. 1 cue point is past the end of the new file; it will not play.	ફાઇલ બદલાઈ. 1 ક્યૂ પૉઇન્ટ નવી ફાઇલના અંત પછીનો છે; તે ચાલશે નહીં.
 	File replaced. Its removed parts were cleared, because they belonged to the old file.	ફાઇલ બદલાઈ. તેના કાઢેલા ભાગ સાફ કર્યા, કારણ કે તે જૂની ફાઇલના હતા.
 	File replaced. {n} cue points are past the end of the new file; they will not play.	ફાઇલ બદલાઈ. {n} ક્યૂ પૉઇન્ટ નવી ફાઇલના અંત પછીના છે; તે ચાલશે નહીં.
+	File size	ફાઇલનું કદ
 	File {file}, row {row}: {message}	ફાઇલ {file}, હરોળ {row}: {message}
 	File {file}: {message}	ફાઇલ {file}: {message}
 	File {n} of {m}	{m}માંથી ફાઇલ {n}
@@ -1967,6 +1981,9 @@
 	Fix validation problems before testing	ટેસ્ટ કરતાં પહેલાં તપાસની સમસ્યાઓ સુધારો
 	Fix: {fix}	ઉકેલ: {fix}
 	Fixed	સુધારેલું
+	Fixed on the slide	સ્લાઇડ પર નિશ્ચિત
+	Fixed scale	નિશ્ચિત સ્કેલ
+	Fixed scale: a second is as long on every slide. Ctrl + wheel zooms in and out. Off, the whole slide always fits (Alt+0).	નિશ્ચિત સ્કેલ: દરેક સ્લાઇડ પર એક સેકન્ડની લંબાઈ સરખી રહે છે. ઝૂમ ઇન અને આઉટ કરવા Ctrl + વ્હીલ વાપરો. બંધ હોય ત્યારે હંમેશાં આખી સ્લાઇડ ફિટ થાય છે (Alt+0).
 	Fixed side menu	સ્થિર સાઇડ મેનૂ
 	Flag	ધ્વજ
 	Flashes off and on	ઝબકીને બંધ-ચાલુ
@@ -2424,6 +2441,7 @@
 	Insert web object	વેબ ઑબ્જેક્ટ દાખલ કરો
 	Insert word bank blank	શબ્દ બેંકની ખાલી જગ્યા દાખલ કરો
 	Insert {n} slides	{n} સ્લાઇડ દાખલ કરો
+	Insert/	Insert/
 	Inserted “{src}”.	“{src}” દાખલ થયું.
 	Insets	અંદરના હાંસિયા
 	Inside	અંદર
@@ -2474,7 +2492,9 @@
 	Its trim, removed parts and split points go: the new sound plays whole.	તેનું ટ્રિમ, દૂર કરેલા ભાગ અને વિભાજન બિંદુ જતાં રહે છે: નવો અવાજ આખો વાગે છે.
 	JPEG	JPEG
 	JSON (*.json)	JSON (*.json)
+	Jan	જાન્યુ
 	JavaScript cannot be empty	JavaScript ખાલી ન હોઈ શકે
+	Jul	જુલાઈ
 	Jump	જમ્પ
 	Jump to cue	ક્યૂ પર જાઓ
 	Jump to scene {scene}	સીન {scene} પર જાઓ
@@ -2482,6 +2502,7 @@
 	Jump to slide {slide}	સ્લાઇડ {slide} પર જાઓ
 	Jump to this object	આ ઑબ્જેક્ટ પર જાઓ
 	Jump to {target}	{target} પર જાઓ
+	Jun	જૂન
 	Justify	બંને બાજુ સરખું કરો
 	Keep	રાખો
 	Keep Source Formatting	મૂળ ફૉર્મેટિંગ રાખો
@@ -2541,6 +2562,8 @@
 	Larger of the two (max)	બેમાંથી મોટું (max)
 	Larger text, high contrast, less motion and the list of keys.	મોટું લખાણ, ઊંચો કૉન્ટ્રાસ્ટ, ઓછું હલનચલન અને કીની યાદી.
 	Largest download and heaviest memory use; 16 GB of RAM or more is recommended.	સૌથી મોટું ડાઉનલોડ અને સૌથી વધુ મેમરી વપરાશ; 16 GB કે તેથી વધુ RAM ની ભલામણ છે.
+	Largest first	સૌથી મોટી પહેલાં
+	Last added	છેલ્લે ઉમેરેલી
 	Last column	છેલ્લી કૉલમ
 	Last visited	છેલ્લે જોયેલી
 	Last visited slide	છેલ્લે જોયેલી સ્લાઇડ
@@ -2616,6 +2639,7 @@
 	Left-right-up arrow	ડાબે-જમણે-ઉપર તીર
 	Left-up arrow	ડાબે-ઉપર તીર
 	Legend	લેજન્ડ
+	Length	લંબાઈ
 	Less	ઓછું
 	Less than	થી નાનું
 	Less than or equal to	થી ઓછું કે બરાબર
@@ -2661,6 +2685,7 @@
 	Links and files the learner can open from the player's Resources tab.	શીખનાર પ્લેયરના રિસોર્સ ટૅબમાંથી ખોલી શકે તેવી લિંક્સ અને ફાઇલો.
 	Links on “{name}”	“{name}” પરની લિંક
 	Link…	લિંક…
+	List	યાદી
 	List animation effects	એનિમેશન ઇફેક્ટની યાદી
 	List built-in slide designs	બિલ્ટ-ઇન સ્લાઇડ ડિઝાઇનની યાદી
 	List built-in theme packs	બિલ્ટ-ઇન થીમ પૅકની યાદી
@@ -2738,6 +2763,7 @@
 	Manual operation	મૅન્યુઅલ ક્રિયા
 	Map	મૅપ
 	Maps	નકશા
+	Mar	માર્ચ
 	Margin bottom	નીચેનો હાંસિયો
 	Margin left	ડાબો હાંસિયો
 	Margin right	જમણો હાંસિયો
@@ -2789,6 +2815,7 @@
 	Maximum number of options reached	વધુમાં વધુ વિકલ્પો થઈ ગયા
 	Maximum number of series reached	સિરીઝની મહત્તમ સંખ્યા થઈ ગઈ છે
 	Maximum of {max} cues reached.	વધુમાં વધુ {max} ક્યૂ થઈ ગયા.
+	May	મે
 	Meadow	ઘાસનું મેદાન
 	Medal	મેડલ
 	Media	મીડિયા
@@ -2874,6 +2901,8 @@
 	Mouse	માઉસ
 	Mouse cursor	માઉસ કર્સર
 	Move Down	નીચે ખસેડો
+	Move Scene Down	સીન નીચે ખસેડો
+	Move Scene Up	સીન ઉપર ખસેડો
 	Move Up	ઉપર ખસેડો
 	Move a menu entry	મેનૂ એન્ટ્રી ખસેડો
 	Move a player button	પ્લેયર બટન ખસેડો
@@ -2898,6 +2927,7 @@
 	Move out a level	એક સ્તર બહાર ખસેડો
 	Move resource	રિસોર્સ ખસેડો
 	Move right	જમણે ખસેડો
+	Move scene	સીન ખસેડો
 	Move series earlier	સિરીઝ ક્રમમાં આગળ ખસેડો
 	Move series later	સિરીઝ ક્રમમાં પાછળ ખસેડો
 	Move slide	સ્લાઇડ ખસેડો
@@ -3074,6 +3104,7 @@
 	No image yet	હજી કોઈ ઇમેજ નથી
 	No images in project	પ્રોજેક્ટમાં કોઈ ઇમેજ નથી
 	No images need alt text.	કોઈ ઇમેજને ઑલ્ટ ટેક્સ્ટની જરૂર નથી.
+	No language matches	કોઈ ભાષા મેળ ખાતી નથી
 	No layers on this slide	આ સ્લાઇડ પર કોઈ લેયર નથી
 	No linked objects	કોઈ લિંક કરેલા ઑબ્જેક્ટ નથી
 	No locked objects on this slide	આ સ્લાઇડ પર કોઈ લૉક કરેલા ઑબ્જેક્ટ નથી
@@ -3188,6 +3219,7 @@
 	Nothing uses this file yet.	આ ફાઇલ હજી ક્યાંય વપરાતી નથી.
 	Nothing would change: the course already has this look.	કંઈ બદલાશે નહીં: કોર્સનો દેખાવ પહેલેથી આ જ છે.
 	Notification	નોટિફિકેશન
+	Nov	નવે
 	Now	હમણાં
 	Now only clips have captions in this language. The first change adds it to the course.	હાલ આ ભાષામાં ફક્ત ક્લિપના કૅપ્શન છે. પહેલો ફેરફાર આ ભાષાને કોર્સમાં ઉમેરશે.
 	Nudge / move clip parts (Shift: larger)	ક્લિપ ભાગ થોડો ખસેડો (Shift: વધુ)
@@ -3216,6 +3248,7 @@
 	Object properties	ઑબ્જેક્ટ પ્રોપર્ટીઝ
 	Object state	ઑબ્જેક્ટ સ્ટેટ
 	Object that asks the question:	સવાલ પૂછતો ઑબ્જેક્ટ:
+	Object timeline	ઑબ્જેક્ટ ટાઇમલાઇન
 	Object visited	ઑબ્જેક્ટની મુલાકાત લેવાઈ
 	Objectives, tabbed steps and summary	ઉદ્દેશ્યો, ટૅબવાળાં પગલાં અને સારાંશ
 	Objects	ઑબ્જેક્ટ
@@ -3223,6 +3256,7 @@
 	Objects stop intersecting	ઑબ્જેક્ટ એકબીજાથી છૂટા પડે
 	Objects you add appear here on the timeline.	તમે ઉમેરેલા ઑબ્જેક્ટ અહીં ટાઇમલાઇન પર દેખાય છે.
 	Ocean	સમુદ્ર
+	Oct	ઑક્ટો
 	Octagon	અષ્ટકોણ
 	Off	બંધ
 	Off, learners move only with your own buttons and triggers.	બંધ હોય ત્યારે, શીખનાર ફક્ત તમારાં બટન અને ટ્રિગરથી જ આગળ-પાછળ જઈ શકે છે.
@@ -3262,8 +3296,10 @@
 	One per target	ટાર્ગેટ દીઠ એક
 	One quarter	પા ભાગ
 	One way takes {seconds} s	એક તરફ જતાં {seconds} સે લાગે છે
+	Only a path relative to the object can move on: change Path position	ફક્ત ઑબ્જેક્ટને સાપેક્ષ પાથ જ આગળ વધી શકે છે: પાથનું સ્થાન બદલો
 	Only available for Tablet or Phone	માત્ર ટૅબ્લેટ કે ફોન માટે ઉપલબ્ધ
 	Only clips have captions in this language. Remove them in the clip's properties.	આ ભાષામાં ફક્ત ક્લિપના કૅપ્શન છે. ક્લિપની પ્રોપર્ટીઝમાં તે દૂર કરો.
+	Only from a trigger	ફક્ત ટ્રિગરથી
 	Only if a condition is true	માત્ર જો શરત સાચી હોય
 	Only its captions are translated: the slides look the same	ફક્ત કૅપ્શનનો અનુવાદ થયો છે: સ્લાઇડ એવી જ દેખાય છે
 	Only multiple choice and true/false questions have feedback by choice	માત્ર બહુવિકલ્પી અને ખરું/ખોટું સવાલમાં દરેક વિકલ્પ માટે ફીડબેક હોય છે
@@ -3400,6 +3436,8 @@
 	PDF for review…	રિવ્યૂ માટે PDF…
 	PNG	PNG
 	PNG image (*.png)	PNG ઇમેજ (*.png)
+	Package size: about {before} → {after} (estimate)	પૅકેજનું કદ: લગભગ {before} → {after} (અંદાજ)
+	Package size: about {size} (estimate)	પૅકેજનું કદ: લગભગ {size} (અંદાજ)
 	Padding	પૅડિંગ
 	Pair left	જોડીની ડાબી બાજુ
 	Pair prompts on the left with matching items on the right.	ડાબી બાજુની વાતને જમણી બાજુની મેળ ખાતી વસ્તુ સાથે જોડો.
@@ -3435,6 +3473,7 @@
 	Paste Special	પેસ્ટ સ્પેશિયલ
 	Paste Special…	પેસ્ટ સ્પેશિયલ…
 	Paste a document first	પહેલાં કોઈ ડોક્યુમેન્ટ પેસ્ટ કરો
+	Paste an outline. Start a line with # for a scene, ## for a slide, - for text on the slide, > for speaker notes, ? for a question, [x] for a right answer and [ ] for a wrong one.	આઉટલાઇન પેસ્ટ કરો. સીન માટે #, સ્લાઇડ માટે ##, સ્લાઇડના લખાણ માટે -, સ્પીકર નોટ્સ માટે >, સવાલ માટે ?, સાચા જવાબ માટે [x] અને ખોટા જવાબ માટે [ ] થી લીટી શરૂ કરો.
 	Paste as	આ રીતે પેસ્ટ કરો
 	Paste chart data	ચાર્ટ ડેટા પેસ્ટ કરો
 	Paste clipboard items using the destination theme formatting.	અહીંની થીમના ફૉર્મેટિંગ સાથે ક્લિપબોર્ડની વસ્તુ પેસ્ટ કરો.
@@ -3472,6 +3511,7 @@
 	Pasted {pasted} triggers; skipped {skipped} that do not fit here	{pasted} ટ્રિગર પેસ્ટ કર્યા; અહીં બંધબેસતા ન હોય તેવા {skipped} છોડી દીધા
 	Path	પાથ
 	Path Options	પાથના વિકલ્પો
+	Path position	પાથનું સ્થાન
 	Pattern	પૅટર્ન
 	Patterns	પૅટર્ન
 	Pause	થોભાવો
@@ -3591,6 +3631,7 @@
 	Play circle	પ્લે વર્તુળ
 	Play media	મીડિયા ચલાવો
 	Play media {media}	{media} મીડિયા ચલાવો
+	Play or pause the timeline	ટાઇમલાઇન ચલાવો અથવા થોભાવો
 	Play selection	પસંદ કરેલો ભાગ ચલાવો
 	Play the course through by itself and report what happens	કોર્સને જાતે જ આખો ચલાવો અને શું થાય છે તેનો રિપોર્ટ જુઓ
 	Play the current slide as a learner sees it.	હાલની સ્લાઇડ શીખનારને દેખાય તેમ ચલાવો.
@@ -3808,6 +3849,7 @@
 	Regroup	ફરી ગ્રૂપ કરો
 	Regular	રેગ્યુલર
 	Rejected rows: {n}	નકારેલી હરોળો: {n}
+	Relative to the object	ઑબ્જેક્ટને સાપેક્ષ
 	Remainder (modulo)	શેષ (મોડ્યુલો)
 	Remove	દૂર કરો
 	Remove All Cue Points	બધા ક્યૂ પૉઇન્ટ દૂર કરો
@@ -3999,6 +4041,7 @@
 	Reset zoom to 100%	ઝૂમ 100% પર રીસેટ કરો
 	Reset {label} to Normal	{label} ને સામાન્ય પર રીસેટ કરો
 	Resize box to fit text	લખાણ સમાય તેમ બૉક્સનું કદ બદલો
+	Resize selected objects (Shift: larger)	પસંદ કરેલા ઑબ્જેક્ટ્સનું કદ બદલો (Shift: વધુ)
 	Resize table	ટેબલનું કદ બદલો
 	Resources	રિસોર્સ
 	Restart course	કોર્સ ફરી શરૂ કરો
@@ -4119,6 +4162,7 @@
 	Same as the component	કમ્પોનન્ટ જેવું જ
 	Same as the main language	મુખ્ય ભાષા જેવું જ
 	Same size	સરખું કદ
+	Same text as {answers}: a change here changes them all.	{answers} જેવું જ લખાણ: અહીં ફેરફાર કરવાથી તે બધામાં બદલાઈ જશે.
 	Sample author	નમૂનાના લેખક
 	Sample closed caption text	નમૂના કૅપ્શનનું લખાણ
 	Sample rate	સૅમ્પલ રેટ
@@ -4174,6 +4218,7 @@
 	Saving files is desktop-only in this version	આ વર્ઝનમાં ફાઇલ સેવ કરવી માત્ર ડેસ્કટૉપ પર થાય છે
 	Saving video…	વિડિયો સેવ થાય છે…
 	Saving…	સેવ થાય છે…
+	Say which language the course is written in	કોર્સ કઈ ભાષામાં લખાયેલો છે તે જણાવો
 	Scale	સ્કેલ
 	Scale height	ઊંચાઈ સ્કેલ કરો
 	Scale to fit	ફિટ થાય તેમ સ્કેલ કરો
@@ -4206,6 +4251,7 @@
 	Scrolling Panel	સ્ક્રોલિંગ પૅનલ
 	Scrolling panel	સ્ક્રોલિંગ પૅનલ
 	Search	શોધો
+	Search by file name	ફાઇલના નામથી શોધો
 	Search by name	નામથી શોધો
 	Search commands, slides, objects…	કમાન્ડ, સ્લાઇડ, ઑબ્જેક્ટ શોધો…
 	Search comments	ટિપ્પણીઓ શોધો
@@ -4215,6 +4261,7 @@
 	Search icons	આઇકન શોધો
 	Search icons by name	નામથી આઇકન શોધો
 	Search labels…	લેબલ શોધો…
+	Search languages	ભાષાઓ શોધો
 	Search shapes	આકારો શોધો
 	Search slides & questions…	સ્લાઇડ અને સવાલ શોધો…
 	Search text is too long	શોધવાનું લખાણ બહુ લાંબું છે
@@ -4224,6 +4271,8 @@
 	Secondary background	બીજું બૅકગ્રાઉન્ડ
 	Secondary text	બીજું લખાણ
 	Seconds	સેકન્ડ
+	Seconds after the object appears	ઑબ્જેક્ટ દેખાય તે પછીની સેકન્ડ
+	Seconds after the slide or layer starts	સ્લાઇડ અથવા લેયર શરૂ થાય તે પછીની સેકન્ડ
 	Secret	સીક્રેટ
 	Section	સેક્શન
 	Section colour	સેક્શનનો રંગ
@@ -4319,6 +4368,7 @@
 	Select at least two objects	ઓછામાં ઓછા બે ઑબ્જેક્ટ પસંદ કરો
 	Select every trigger in the list	યાદીનાં દરેક ટ્રિગર પસંદ કરો
 	Select media {name}	મીડિયા {name} પસંદ કરો
+	Select more cells of a table	ટેબલના વધુ સેલ પસંદ કરો
 	Select one audio clip that has its file	જેની ફાઇલ હોય એવી એક ઑડિયો ક્લિપ પસંદ કરો
 	Select one button	એક બટન પસંદ કરો
 	Select one button with an icon	આઇકનવાળું એક બટન પસંદ કરો
@@ -4368,7 +4418,9 @@
 	Sends results to a Learning Record Store.	પરિણામો Learning Record Store ને મોકલે છે.
 	Sentence	વાક્ય
 	Sentence case	વાક્ય કેસ
+	Sep	સપ્ટે
 	Separate file (.srt)	અલગ ફાઇલ (.srt)
+	Separate text for {answer}	{answer} માટે અલગ લખાણ
 	Sepia	સેપિયા
 	Sequence	ક્રમ
 	Sequential access	ક્રમિક ઍક્સેસ
@@ -4658,6 +4710,7 @@
 	Slide options	સ્લાઇડના વિકલ્પો
 	Slide player settings	સ્લાઇડ પ્લેયર સેટિંગ્સ
 	Slide properties	સ્લાઇડ પ્રોપર્ટીઝ
+	Slide saved as a template	સ્લાઇડ ટેમ્પ્લેટ તરીકે સેવ થઈ
 	Slide size	સ્લાઇડનું કદ
 	Slide size ({ratio}) — click to change	સ્લાઇડનું કદ ({ratio}) — બદલવા ક્લિક કરો
 	Slide size is already at these dimensions	સ્લાઇડ પહેલેથી આ માપની છે
@@ -4666,6 +4719,7 @@
 	Slide templates	સ્લાઇડ ટેમ્પ્લેટ
 	Slide text	સ્લાઇડનું લખાણ
 	Slide texts	સ્લાઇડનાં લખાણ
+	Slide timeline	સ્લાઇડ ટાઇમલાઇન
 	Slide title	સ્લાઇડનું શીર્ષક
 	Slide transition	સ્લાઇડ ટ્રાન્ઝિશન
 	Slide {number}	સ્લાઇડ {number}
@@ -4683,6 +4737,7 @@
 	Slides can't be pasted as text	સ્લાઇડ લખાણ તરીકે પેસ્ટ કરી શકાતી નથી
 	Slides from Outline…	રૂપરેખામાંથી સ્લાઇડ…
 	Slides from a .pptx file.	.pptx ફાઇલમાંથી સ્લાઇડ.
+	Slides from a Word, text or Markdown document.	Word, ટેક્સ્ટ અથવા Markdown ડૉક્યુમેન્ટમાંથી સ્લાઇડ્સ.
 	Slides from outline	રૂપરેખામાંથી સ્લાઇડ
 	Slides from outline…	રૂપરેખામાંથી સ્લાઇડ…
 	Slides in the menu	મેનૂમાં સ્લાઇડ
@@ -4730,6 +4785,7 @@
 	Some transcript captions were shortened or left out at the 100-hour caption limit.	100 કલાકની કૅપ્શન મર્યાદાને લીધે ટ્રાન્સક્રિપ્ટના અમુક કૅપ્શન ટૂંકા કર્યા કે છોડી દીધા.
 	Sort	સૉર્ટ
 	Sort A–Z	A–Z ગોઠવો
+	Sort by	આ પ્રમાણે ગોઠવો
 	Sort glossary	શબ્દાવલિ ગોઠવો
 	Sort glossary terms alphabetically (A–Z)	શબ્દાવલિના શબ્દ મૂળાક્ષર પ્રમાણે ગોઠવો (A–Z)
 	Sort:	ક્રમ:
@@ -4742,6 +4798,7 @@
 	Source document	સ્રોત દસ્તાવેજ
 	Source scenes	સોર્સ સીન
 	Source variable cannot be empty	સોર્સ વેરિએબલ ખાલી ન હોઈ શકે
+	Space	Space
 	Space + Drag	Space + ખેંચો
 	Space after	પછી જગ્યા
 	Space before	પહેલાં જગ્યા
@@ -4807,6 +4864,7 @@
 	Start with the sound off	અવાજ બંધ રાખીને શરૂ કરો
 	Starting camera preview…	કૅમેરા પ્રીવ્યૂ શરૂ થાય છે…
 	Starting in {secs}…	{secs} માં શરૂ થશે…
+	Starts	શરૂઆત
 	Starts from the scenes and slides	સીન અને સ્લાઇડમાંથી શરૂ થાય છે
 	Starts hidden	છુપાયેલું શરૂ થાય છે
 	Starts with a condition you edit in the Question panel.	એક શરત સાથે શરૂ થાય છે, જે તમે સવાલ પૅનલમાં એડિટ કરી શકો.
@@ -5065,6 +5123,7 @@
 	The course title.	કોર્સનું શીર્ષક.
 	The course's colours are the pack's own. A variant keeps the colours the course has when you add it.	કોર્સના રંગ પૅકના પોતાના છે. વેરિઅન્ટમાં તે રંગ રહે છે જે ઉમેરતી વખતે કોર્સમાં હોય.
 	The course's embedded fonts.	કોર્સમાં સામેલ ફૉન્ટ.
+	The course's files and the player that opens them. A file is kept as it is when re-encoding would not make it smaller. Resources are never re-encoded.	કોર્સની ફાઇલો અને તેને ખોલતું પ્લેયર. ફરી એન્કોડ કરવાથી ફાઇલ નાની ન થાય તો તેને જેવી છે તેવી જ રખાય છે. રિસોર્સ ક્યારેય ફરી એન્કોડ થતા નથી.
 	The course's languages and translation files.	કોર્સની ભાષાઓ અને અનુવાદ ફાઇલો.
 	The current scene's position in the course (1 is the first scene).	કોર્સમાં હાલના સીનનો ક્રમ (પહેલા સીન માટે 1).
 	The current scene's title.	હાલના સીનનું શીર્ષક.
@@ -5098,6 +5157,7 @@
 	The image file is missing.	ઇમેજ ફાઇલ મળતી નથી.
 	The labels marked in red are too long. Shorten them before applying.	લાલ રંગે બતાવેલા લેબલ બહુ લાંબા છે. લાગુ કરતાં પહેલાં તેને ટૂંકા કરો.
 	The language the canvas and Preview show	કૅનવાસ અને પ્રીવ્યૂ જે ભાષા બતાવે છે
+	The language the course is written in. Changing it translates nothing. Screen readers use it too.	કોર્સ જે ભાષામાં લખાયો છે તે ભાષા. તેને બદલવાથી કશું અનુવાદ થતું નથી. સ્ક્રીન રીડર પણ તેનો ઉપયોગ કરે છે.
 	The learner gives a whole number from 0, typed or changed with plus and minus buttons	શીખનાર 0 થી શરૂ થતી પૂર્ણ સંખ્યા આપે છે, લખીને કે વત્તા અને ઓછા બટનથી બદલીને
 	The learner passes with this many points. The passing score in percent is then not used.	શીખનાર આટલા પૉઇન્ટથી પાસ થાય છે. પછી ટકામાં પાસિંગ સ્કોર વપરાતો નથી.
 	The learner picks objects on the slide	શીખનાર સ્લાઇડ પરના ઑબ્જેક્ટ પસંદ કરે છે
@@ -5132,6 +5192,11 @@
 	The pack's own colours	પૅકના પોતાના રંગ
 	The passing score as a percentage.	પાસિંગ સ્કોર ટકાવારીમાં.
 	The path '{src}' used by object {object} can't be included in a published package.	ઑબ્જેક્ટ {object} દ્વારા વપરાતો '{src}' પાથ પબ્લિશ પૅકેજમાં સામેલ કરી શકાતો નથી.
+	The path has its own place on the slide, wherever the object is.	ઑબ્જેક્ટ ગમે ત્યાં હોય, પાથની સ્લાઇડ પર પોતાની જગ્યા હોય છે.
+	The path starts by itself. Its start is counted from the start of the slide or layer, and stays there when you move the object on the Timeline.	પાથ આપોઆપ શરૂ થાય છે. તેની શરૂઆત સ્લાઇડ અથવા લેયરની શરૂઆતથી ગણાય છે, અને ટાઇમલાઇન પર ઑબ્જેક્ટ ખસેડો તો પણ તે ત્યાં જ રહે છે.
+	The path starts by itself. Its start is counted from when the object appears, and moves with the object on the Timeline.	પાથ આપોઆપ શરૂ થાય છે. તેની શરૂઆત ઑબ્જેક્ટ દેખાય ત્યારથી ગણાય છે, અને ટાઇમલાઇન પર ઑબ્જેક્ટની સાથે ખસે છે.
+	The path starts where the object is, and moves with it.	ઑબ્જેક્ટ જ્યાં છે ત્યાંથી પાથ શરૂ થાય છે અને તેની સાથે ખસે છે.
+	The path waits for a trigger with the Move on path action.	પાથ "પાથ પર ખસેડો" ક્રિયા ધરાવતા ટ્રિગરની રાહ જુએ છે.
 	The percentage of the course's slides the learner has viewed (0 to 100).	શીખનારે કોર્સની કેટલા ટકા સ્લાઇડ જોઈ છે (0 થી 100).
 	The percentage of the current scene's slides the learner has viewed (0 to 100).	શીખનારે હાલના સીનની કેટલા ટકા સ્લાઇડ જોઈ છે (0 થી 100).
 	The percentage of the menu's slides the learner has viewed (0 to 100).	શીખનારે મેનૂની કેટલા ટકા સ્લાઇડ જોઈ છે (0 થી 100).
@@ -5187,15 +5252,20 @@
 	The strip with the controls. Off, the slide has the whole window.	કંટ્રોલવાળી પટ્ટી. બંધ હોય તો સ્લાઇડ પાસે આખી વિન્ડો છે.
 	The template “{name}”, which cannot work outside this course	“{name}” ટેમ્પ્લેટ, જે આ કોર્સની બહાર કામ કરી શકતું નથી
 	The text has no highlight.	લખાણ પર કોઈ હાઇલાઇટ નથી.
+	The text of {n} question slide did not fit, so it is in the slide's notes.	{n} સવાલ સ્લાઇડનું લખાણ સમાયું નહીં, તેથી તે સ્લાઇડની નોટ્સમાં છે.
+	The text of {n} question slides did not fit, so it is in the slides' notes.	{n} સવાલ સ્લાઇડ્સનું લખાણ સમાયું નહીં, તેથી તે સ્લાઇડ્સની નોટ્સમાં છે.
 	The text places of slides follow it until their text is changed.	સ્લાઇડની લખાણ જગ્યાઓ તેમનું લખાણ ન બદલાય ત્યાં સુધી તેને અનુસરે છે.
 	The texts went into {language}. The main language stays as it was.	લખાણ {language} માં ગયાં. મુખ્ય ભાષા જેમ હતી તેમ રહી.
+	The timeline ends before this start, so the path never plays. Start it earlier or make the timeline longer.	આ શરૂઆત પહેલાં જ ટાઇમલાઇન પૂરી થઈ જાય છે, તેથી પાથ ક્યારેય ચાલતો નથી. વહેલો શરૂ કરો અથવા ટાઇમલાઇન લાંબી કરો.
 	The transcript has too many words to save. The previous transcript was kept.	ટ્રાન્સક્રિપ્ટમાં સેવ કરવા માટે ઘણા બધા શબ્દો છે. પહેલાંનું ટ્રાન્સક્રિપ્ટ રાખ્યું છે.
 	The transcript is too large to save (over 4 MB). The previous transcript was kept.	ટ્રાન્સક્રિપ્ટ સેવ કરવા માટે બહુ મોટું છે (4 MB થી વધુ). પહેલાંનું ટ્રાન્સક્રિપ્ટ રાખ્યું છે.
 	The translations are shown here first. Nothing changes until you click Apply.	અનુવાદ પહેલાં અહીં દેખાય છે. તમે “લાગુ કરો” પર ક્લિક ન કરો ત્યાં સુધી કંઈ બદલાતું નથી.
 	The trigger changed or was removed while the editor was open, so it was not saved. Open it again to edit it.	એડિટર ખુલ્લું હતું ત્યારે ટ્રિગર બદલાયું કે દૂર થયું, એટલે તે સેવ થયું નથી. એડિટ કરવા ફરી ખોલો.
 	The variables are open in their own window.	વેરિએબલ તેમની અલગ વિન્ડોમાં ખુલ્લા છે.
+	The web player in this program is from another version, so the course may not open. Run `cargo xtask build-player`, then build the editor again.	આ પ્રોગ્રામમાં રહેલું વેબ પ્લેયર બીજા વર્ઝનનું છે, તેથી કોર્સ કદાચ નહીં ખૂલે. `cargo xtask build-player` ચલાવો, પછી એડિટર ફરી બિલ્ડ કરો.
 	The word-timing helper can align a script. Download a transcription model for audio-only transcription.	શબ્દ-ટાઇમિંગ હેલ્પર સ્ક્રિપ્ટ ગોઠવી શકે છે. માત્ર ઑડિયો ટ્રાન્સક્રિપ્શન માટે ટ્રાન્સક્રિપ્શન મૉડલ ડાઉનલોડ કરો.
 	The word-timing helper is included, so word times are sharpened automatically.	શબ્દ-ટાઇમિંગ હેલ્પર સામેલ છે, એટલે શબ્દોનો સમય આપોઆપ વધુ ચોક્કસ થાય છે.
+	The word-timing helper knows English only.	શબ્દ-ટાઇમિંગ હેલ્પર ફક્ત અંગ્રેજી સમજે છે.
 	Theme	થીમ
 	Theme Fonts	થીમના ફૉન્ટ
 	Theme Options	થીમ વિકલ્પો
@@ -5264,6 +5334,8 @@
 	This format can't be sent.	આ ફૉર્મેટ મોકલી શકાતું નથી.
 	This icon has no such style	આ આઇકનમાં આવી કોઈ સ્ટાઇલ નથી
 	This is a theme pack, not a course. Open it from Design, Themes, Open theme pack.	આ થીમ પૅક છે, કોર્સ નહીં. તેને ડિઝાઇન, થીમ, “થીમ પૅક ખોલો…” માંથી ખોલો.
+	This is already the first scene	આ પહેલેથી જ પહેલો સીન છે
+	This is already the last scene	આ પહેલેથી જ છેલ્લો સીન છે
 	This is everything that would be shared besides your text.	તમારા લખાણ સિવાય જે કંઈ શેર થશે તે આ જ છે.
 	This is the end of the preview	પ્રીવ્યૂ અહીં પૂરું થાય છે
 	This label is too long	આ લેબલ બહુ લાંબું છે
@@ -5272,6 +5344,8 @@
 	This layer	આ લેયર
 	This layer has no text box	આ લેયરમાં કોઈ ટેક્સ્ટ બૉક્સ નથી
 	This look has a problem that stops it being saved as a pack.	આ દેખાવમાં એવી સમસ્યા છે કે તે પૅક તરીકે સેવ થઈ શકતો નથી.
+	This model follows the course's language ({language}).	આ મૉડલ કોર્સની ભાષા ({language}) અનુસરે છે.
+	This model understands English only.	આ મૉડલ ફક્ત અંગ્રેજી સમજે છે.
 	This object already has the maximum of {max} states. Skipped 1 file.	આ ઑબ્જેક્ટમાં પહેલેથી વધુમાં વધુ {max} સ્ટેટ છે. 1 ફાઇલ છોડી દીધી.
 	This object already has the maximum of {max} states. Skipped {skipped} files.	આ ઑબ્જેક્ટમાં પહેલેથી વધુમાં વધુ {max} સ્ટેટ છે. {skipped} ફાઇલો છોડી દીધી.
 	This object already has the maximum of {n} states.	આ ઑબ્જેક્ટમાં પહેલેથી વધુમાં વધુ {n} સ્ટેટ છે.
@@ -5308,6 +5382,7 @@
 	This slide already uses the theme background	આ સ્લાઇડ પહેલેથી જ થીમ બૅકગ્રાઉન્ડ વાપરે છે
 	This slide draws questions from a bank. Edit the draw in Properties.	આ સ્લાઇડ બેંકમાંથી સવાલ ખેંચે છે. ડ્રૉ પ્રોપર્ટીઝમાં એડિટ કરો.
 	This slide has no master	આ સ્લાઇડનો કોઈ માસ્ટર નથી
+	This slide has no notes. Text written in its notes shows here, to read while recording.	આ સ્લાઇડમાં કોઈ નોટ્સ નથી. નોટ્સમાં લખેલું લખાણ રેકોર્ડ કરતી વખતે વાંચવા માટે અહીં દેખાશે.
 	This slide has no picture to use.	આ સ્લાઇડમાં વાપરવા જેવું કોઈ ચિત્ર નથી.
 	This slide has no question	આ સ્લાઇડમાં કોઈ સવાલ નથી
 	This slide has no question.	આ સ્લાઇડ પર કોઈ સવાલ નથી.
@@ -5548,6 +5623,7 @@
 	Until end of slide	સ્લાઇડના અંત સુધી
 	Until slide end	સ્લાઇડ પૂરી થાય ત્યાં સુધી
 	Untitled slide	શીર્ષક વિનાની સ્લાઇડ
+	Unused	ન વપરાતી
 	Unzip and upload the folder to any web server. Results are not reported to an LMS.	ફોલ્ડર અનઝિપ કરીને કોઈ પણ વેબ સર્વર પર અપલોડ કરો. પરિણામ LMS ને મોકલાતાં નથી.
 	Unzip the review copy and keep the media folder beside review.html.	રિવ્યૂ કૉપિ અનઝિપ કરો અને media ફોલ્ડર review.html ની બાજુમાં રાખો.
 	Up arrow	ઉપર તીર
@@ -5760,6 +5836,7 @@
 	When shown again	ફરી દેખાય ત્યારે
 	When started again	ફરી શરૂ થાય ત્યારે
 	When the course counts as complete is set where you publish it.	કોર્સ ક્યારે પૂરો ગણાય તે તમે તેને પબ્લિશ કરો ત્યાં સેટ થાય છે.
+	When the object's motion path starts, where it is, and how the object travels along it.	ઑબ્જેક્ટનો મોશન પાથ ક્યારે શરૂ થાય છે, ક્યાં છે અને ઑબ્જેક્ટ તેના પર કેવી રીતે જાય છે.
 	When the preview opens	પ્રીવ્યૂ ખૂલે ત્યારે
 	When the timeline ends	ટાઇમલાઇન પૂરી થાય ત્યારે
 	When videos are watched	વિડિયો જોવાઈ જાય ત્યારે
@@ -5770,6 +5847,7 @@
 	While this layer shows	આ લેયર દેખાય ત્યાં સુધી
 	Whisper Base (English)	Whisper Base (અંગ્રેજી)
 	Whisper Large v3 Turbo	Whisper Large v3 Turbo
+	Whisper Large v3 Turbo and the Cohere models follow the course's language. The other models understand English only.	Whisper Large v3 Turbo અને Cohere મૉડલ કોર્સની ભાષા અનુસરે છે. બાકીનાં મૉડલ ફક્ત અંગ્રેજી સમજે છે.
 	Whisper Medium (English)	Whisper Medium (અંગ્રેજી)
 	Whisper Small (English)	Whisper Small (અંગ્રેજી)
 	Whisper Tiny (English)	Whisper Tiny (અંગ્રેજી)
@@ -5782,6 +5860,7 @@
 	Whole seconds left in the quiz (0 without a time limit).	ક્વિઝમાં બાકી રહેલી પૂર્ણ સેકન્ડ (સમય મર્યાદા વિના 0).
 	Whole seconds left on this slide's timer	આ સ્લાઇડના ટાઇમર પર બાકી આખી સેકન્ડ
 	Whole slide	આખી સ્લાઇડ
+	Whole slide / Fixed scale at its normal distance	આખી સ્લાઇડ / સામાન્ય અંતરે નિશ્ચિત સ્કેલ
 	Whole table: click an edge to add or remove it	આખું ટેબલ: ઉમેરવા કે કાઢવા કિનારી પર ક્લિક કરો
 	Whole word	આખો શબ્દ
 	Why?	કેમ?
@@ -5878,6 +5957,7 @@
 	Zoom In	ઝૂમ ઇન
 	Zoom Out	ઝૂમ આઉટ
 	Zoom Picture	ચિત્ર ઝૂમ
+	Zoom canvas or timeline	કૅનવાસ અથવા ટાઇમલાઇન ઝૂમ કરો
 	Zoom in	ઝૂમ ઇન
 	Zoom in / out	ઝૂમ ઇન / આઉટ
 	Zoom in on the slide canvas.	સ્લાઇડ કૅનવાસ પર ઝૂમ ઇન કરો.
@@ -6068,6 +6148,7 @@
 	{action} when {when}	{when} ત્યારે {action}
 	{action} when {when} if {condition}	{when} ત્યારે, જો {condition}, તો {action}
 	{action}: {name}	{action}: {name}
+	{added}. {moved}	{added}. {moved}
 	{audit_errors} accessibility findings. You can still publish.	ઍક્સેસિબિલિટીની {audit_errors} નોંધ મળી. છતાં તમે પબ્લિશ કરી શકો છો.
 	{bank}: {title}	{bank}: {title}
 	{base} ({formatted})	{base} ({formatted})
@@ -6082,6 +6163,7 @@
 	{count}	{count}
 	{count} triggers use "{name}". Deleting this cue also removes those triggers.	{count} ટ્રિગર “{name}” વાપરે છે. આ ક્યૂ કાઢવાથી તે ટ્રિગર પણ દૂર થશે.
 	{cur_cols}	{cur_cols}
+	{day} {month} {year}, {time}	{day} {month} {year}, {time}
 	{done} of {total}	{total}માંથી {done}
 	{done} of {total} MB	{total}માંથી {done} MB
 	{done} of {total} texts translated	{total} માંથી {done} લખાણનો અનુવાદ થયો
@@ -6108,6 +6190,7 @@
 	{item} belongs on {target}	{item} ને {target} પર મૂકવાનું છે
 	{kb} KB	{kb} KB
 	{kind} (reset to restore)	{kind} (પાછું લાવવા રીસેટ કરો)
+	{kind} ({count})	{kind} ({count})
 	{kind} {n}	{kind} {n}
 	{label}  ({px} px)	{label}  ({px} px)
 	{label} (Auto)	{label} (ઑટો)
@@ -6162,6 +6245,7 @@
 	{name}: wrong	{name}: ખોટો
 	{name}\n{help_line}	{name}\n{help_line}
 	{name}\n{reason}	{name}\n{reason}
+	{number} {title}	{number} {title}
 	{number}.	{number}.
 	{number}. {title}	{number}. {title}
 	{n}	{n}
@@ -6233,6 +6317,8 @@
 	{n} triggers on this slide need attention	આ સ્લાઇડ પરના {n} ટ્રિગર પર ધ્યાન આપવું પડશે
 	{n} triggers point at objects not on this slide	{n} ટ્રિગર એવા ઑબ્જેક્ટ સાથે જોડાયેલાં છે જે આ સ્લાઇડ પર નથી
 	{n} triggers selected	{n} ટ્રિગર પસંદ છે
+	{n} use	{n} વપરાશ
+	{n} uses	{n} વપરાશ
 	{n} video, this design has room for {room}	{n} વિડિયો, આ ડિઝાઇનમાં {room} માટે જગ્યા છે
 	{n} videos, this design has room for {room}	{n} વિડિયો, આ ડિઝાઇનમાં {room} માટે જગ્યા છે
 	{n} warning. You can still publish.	{n} ચેતવણી. છતાં તમે પબ્લિશ કરી શકો છો.
@@ -6270,6 +6356,7 @@
 	{reason} — needs a manual test	{reason} — જાતે ટેસ્ટ કરવું પડશે
 	{reason}, if {condition}	{reason}, જો {condition}
 	{rows} × {columns} table	{rows} × {columns} ટેબલ
+	{sc} / Ctrl+Shift+Z	{sc} / Ctrl+Shift+Z
 	{seconds} s	{seconds} s
 	{setting}: these slides use their own setting: {slides}	{setting}: આ સ્લાઇડ પોતાનું અલગ સેટિંગ વાપરે છે: {slides}
 	{severity} [{criterion}]{object} — {message}	{severity} [{criterion}]{object} — {message}
@@ -6313,6 +6400,7 @@
 	{weight} px	{weight} px
 	{what}; clip length unknown	{what}; ક્લિપની લંબાઈ ખબર નથી
 	{what}; clip length {length}	{what}; ક્લિપની લંબાઈ {length}
+	{width} × {height} px	{width} × {height} px
 	{words} words	{words} શબ્દો
 	{word}	{word}
 	{w} px	{w} px
@@ -6587,6 +6675,7 @@
 @id	results.insert	પરિણામ સ્લાઇડ
 @id	scene.add	નવો સીન
 @id	scene.delete	સીન કાઢી નાખો
+@id	scene.move	સીન ખસેડો
 @id	scene.update	સીન પ્રોપર્ટીઝ
 @id	shape.change_kind	આકાર બદલો
 @id	slide.add	નવી સ્લાઇડ
@@ -6675,37 +6764,185 @@
 @msg	"{category}" is not an icon category	"{category}" આઇકન કેટેગરી નથી
 @msg	"{layout}" is not a layout	"{layout}" લેઆઉટ નથી
 @msg	"{name}" is not in the icon library	"{name}" આઇકન લાઇબ્રેરીમાં નથી
+@msg	1 object is off the slide and can still be read by screen readers, reached by keyboard, or play sound: {names}.	1 ઑબ્જેક્ટ સ્લાઇડની બહાર છે અને તેને હજી પણ સ્ક્રીન રીડર વાંચી શકે છે, કીબોર્ડથી પહોંચી શકાય છે અથવા તે અવાજ વગાડી શકે છે: {names}.
+@msg	Add a Pause timer or Reset timer trigger so learners can extend or stop the countdown.	શીખનારા કાઉન્ટડાઉન વધારી કે રોકી શકે તે માટે "ટાઇમર થોભાવો" અથવા "ટાઇમર રીસેટ કરો" ટ્રિગર ઉમેરો.
+@msg	Add a WebVTT captions file in the object's Properties panel.	ઑબ્જેક્ટની પ્રોપર્ટીઝ પૅનલમાં WebVTT કૅપ્શન ફાઇલ ઉમેરો.
+@msg	Add a WebVTT captions file, or make a transcript available elsewhere.	WebVTT કૅપ્શન ફાઇલ ઉમેરો, અથવા બીજે ક્યાંક ટ્રાન્સક્રિપ્ટ ઉપલબ્ધ કરાવો.
+@msg	Add a chart title or an accessibility description explaining what the chart shows.	ચાર્ટ શું બતાવે છે તે સમજાવતું ચાર્ટનું શીર્ષક અથવા ઍક્સેસિબિલિટી વર્ણન ઉમેરો.
+@msg	Add a click or key press trigger on the same object so keyboard users can reach it.	કીબોર્ડ વાપરનારા પહોંચી શકે તે માટે એ જ ઑબ્જેક્ટ પર ક્લિક કે કી દબાવવાનું ટ્રિગર ઉમેરો.
+@msg	Add a clickable or key-triggered Pause timeline action, or let the learner advance with Next.	ક્લિક કે કીથી ચાલતી "ટાઇમલાઇન થોભાવો" ક્રિયા ઉમેરો, અથવા શીખનારને આગળ બટનથી આગળ વધવા દો.
+@msg	Add a description or name to the group, or give one of its members text or alt text.	ગ્રૂપને વર્ણન કે નામ આપો, અથવા તેના કોઈ સભ્યને લખાણ કે ઑલ્ટ ટેક્સ્ટ આપો.
+@msg	Add a description that says what the video shows, or mark it decorative.	વિડિયો શું બતાવે છે તેનું વર્ણન ઉમેરો, અથવા તેને ફક્ત સજાવટ તરીકે ચિહ્નિત કરો.
+@msg	Add a label or description that names what it does, or mark it decorative.	તે શું કરે છે તે દર્શાવતું લેબલ કે વર્ણન ઉમેરો, અથવા તેને ફક્ત સજાવટ તરીકે ચિહ્નિત કરો.
+@msg	Add a screen-reader label to each hotspot area, including incorrect ones.	ખોટા વિસ્તારો સહિત દરેક હૉટસ્પૉટ વિસ્તારને સ્ક્રીન રીડર લેબલ આપો.
+@msg	Add a trigger that pauses or stops it, or turn off autoplay.	તેને થોભાવવા કે રોકવા માટે ટ્રિગર ઉમેરો, અથવા ઑટોપ્લે બંધ કરો.
+@msg	Add alt text that says what the answer picture shows, or remove the picture.	જવાબનું ચિત્ર શું બતાવે છે તેનો ઑલ્ટ ટેક્સ્ટ ઉમેરો, અથવા ચિત્ર દૂર કરો.
+@msg	Add alt text that says what the image shows, or mark it decorative.	ઇમેજ શું બતાવે છે તેનો ઑલ્ટ ટેક્સ્ટ ઉમેરો, અથવા તેને ફક્ત સજાવટ તરીકે ચિહ્નિત કરો.
+@msg	Add at least one incorrect hotspot region with a screen-reader label.	સ્ક્રીન રીડર લેબલ સાથે ઓછામાં ઓછો એક ખોટો હૉટસ્પૉટ વિસ્તાર ઉમેરો.
+@msg	Answer input	જવાબ ઇનપુટ
+@msg	Bars that do not start at zero can mislead.	શૂન્યથી શરૂ ન થતા બાર ગેરમાર્ગે દોરી શકે છે.
+@msg	Best practice	સારી રીત
+@msg	Button label "{text}"	બટન લેબલ "{text}"
 @msg	Charts can't be placed on a slide master.	સ્લાઇડ માસ્ટર પર ચાર્ટ મૂકી શકાતા નથી.
+@msg	Check it in Preview at a phone size, or set Phone layout to Whole slide for this slide.	પ્રીવ્યૂમાં ફોનના કદમાં તપાસો, અથવા આ સ્લાઇડ માટે ફોન લેઆઉટ "આખી સ્લાઇડ" પર સેટ કરો.
+@msg	Check the text where it appears and keep enough contrast on every part of the background. The player may scale text.	લખાણ જ્યાં દેખાય છે ત્યાં તપાસો અને બૅકગ્રાઉન્ડના દરેક ભાગ પર પૂરતો કૉન્ટ્રાસ્ટ રાખો. પ્લેયર લખાણનું કદ બદલી શકે છે.
+@msg	Choice "{text}"	વિકલ્પ "{text}"
+@msg	Could not initialize player.	પ્લેયર શરૂ થઈ શક્યું નહીં.
+@msg	Double-click has no keyboard equivalent; add a click or key trigger too.	ડબલ-ક્લિકનો કીબોર્ડ વિકલ્પ નથી; ક્લિક કે કી ટ્રિગર પણ ઉમેરો.
+@msg	Fail (with retry) failed: {reason}	ફેલ (ફરી પ્રયાસ સાથે): ટેસ્ટ નિષ્ફળ — {reason}
+@msg	Fail (with retry) needs manual test ({note})	ફેલ (ફરી પ્રયાસ સાથે): જાતે ટેસ્ટ કરવું પડશે ({note})
+@msg	Fail (with retry) stuck on '{slide}'	ફેલ (ફરી પ્રયાસ સાથે): '{slide}' પર અટક્યું
+@msg	Fail (with retry) works ✓	ફેલ (ફરી પ્રયાસ સાથે): કામ કરે છે ✓
+@msg	Fail failed: {reason}	ફેલ: ટેસ્ટ નિષ્ફળ — {reason}
+@msg	Fail learner did not run.	ફેલ શીખનારનું ટેસ્ટ ચાલ્યું નહીં.
+@msg	Fail needs manual test ({note})	ફેલ: જાતે ટેસ્ટ કરવું પડશે ({note})
+@msg	Fail stuck on '{slide}'	ફેલ: '{slide}' પર અટક્યું
+@msg	Fail works ✓	ફેલ: કામ કરે છે ✓
+@msg	Freeform or variable/state-graded question needs a manual test.	ફ્રીફૉર્મ અથવા વેરિએબલ/સ્ટેટથી તપાસાતા સવાલનું જાતે ટેસ્ટ કરવું પડશે.
+@msg	Give each object its own focus_order, or remove it to keep the default reading order.	દરેક ઑબ્જેક્ટને અલગ focus_order આપો, અથવા ડિફૉલ્ટ વાંચન ક્રમ રાખવા તેને દૂર કરો.
+@msg	Give it a place from 1 on, or none.	તેને 1 થી આગળનું સ્થાન આપો, અથવા કંઈ નહીં.
+@msg	Hotspot area "{area}" has its centre outside the hotspot image.	"{area}" હૉટસ્પૉટ વિસ્તારનું કેન્દ્ર હૉટસ્પૉટ ઇમેજની બહાર છે.
+@msg	Incorrect hotspot area "{area}" has its centre inside a correct area, so choosing it would grade as correct.	"{area}" ખોટા હૉટસ્પૉટ વિસ્તારનું કેન્દ્ર સાચા વિસ્તારની અંદર છે, તેથી તેને પસંદ કરવાથી સાચું ગણાશે.
+@msg	Interactive group "{group}" has no label.	"{group}" ઇન્ટરએક્ટિવ ગ્રૂપમાં કોઈ લેબલ નથી.
+@msg	Label some incorrect areas too, or the list gives the answer away.	કેટલાક ખોટા વિસ્તારોને પણ લેબલ આપો, નહીંતર યાદીમાંથી જવાબ ખુલ્લો પડી જશે.
+@msg	Made no progress on this slide.	આ સ્લાઇડ પર કોઈ પ્રગતિ થઈ નથી.
+@msg	Make the clickable area at least 24 by 24 slide px, or move the action to a larger control.	ક્લિક કરવાનો વિસ્તાર ઓછામાં ઓછો 24 × 24 સ્લાઇડ px કરો, અથવા ક્રિયાને મોટા કંટ્રોલ પર ખસેડો.
+@msg	Make the control higher or its label shorter.	કંટ્રોલને ઊંચો કરો અથવા તેનું લેબલ ટૂંકું કરો.
+@msg	Match item "{text}"	જોડવાની વસ્તુ "{text}"
+@msg	Match target "{text}"	જોડવાનું લક્ષ્ય "{text}"
+@msg	Move the hotspot area so its centre lies inside the hotspot image.	હૉટસ્પૉટ વિસ્તારને એવી રીતે ખસેડો કે તેનું કેન્દ્ર હૉટસ્પૉટ ઇમેજની અંદર આવે.
+@msg	Move the incorrect hotspot area so its centre does not overlap a correct area.	ખોટા હૉટસ્પૉટ વિસ્તારને એવી રીતે ખસેડો કે તેનું કેન્દ્ર સાચા વિસ્તાર પર ન આવે.
+@msg	Move the object onto the slide, hide it in the editor, or remove it if it is a draft.	ઑબ્જેક્ટને સ્લાઇડ પર ખસેડો, એડિટરમાં છુપાવો, અથવા જો તે ડ્રાફ્ટ હોય તો દૂર કરો.
+@msg	Move the text apart from what it overlaps, make it larger, or hide the block on phones.	જેની ઉપર લખાણ આવે છે તેનાથી દૂર ખસેડો, મોટું કરો, અથવા ફોન પર બ્લૉક છુપાવો.
+@msg	No enabled navigation, trigger, or Next button can advance from this slide.	આ સ્લાઇડથી આગળ જવા કોઈ સક્રિય નેવિગેશન, ટ્રિગર કે આગળ બટન નથી.
+@msg	Objects {objects} share focus_order {order}.	{objects} ઑબ્જેક્ટ્સનો focus_order {order} સરખો છે.
+@msg	On a phone Next stays locked on this slide: it waits until a video is watched, but the video is hidden on phones and nothing starts it.	ફોન પર આ સ્લાઇડમાં આગળ બટન લૉક રહે છે: તે વિડિયો જોવાઈ જવાની રાહ જુએ છે, પણ વિડિયો ફોન પર છુપાયેલો છે અને કંઈ તેને શરૂ કરતું નથી.
+@msg	On a phone a control on this slide gets narrower, and its label may need more lines than it has room for.	ફોન પર આ સ્લાઇડનો એક કંટ્રોલ સાંકડો થઈ જાય છે, અને તેના લેબલને જગ્યા કરતાં વધુ લીટીઓની જરૂર પડી શકે છે.
+@msg	On a phone nothing on this slide leads on, because what does is hidden on phones.	ફોન પર આ સ્લાઇડ પરથી કંઈ આગળ નથી જતું, કારણ કે જે આગળ લઈ જાય છે તે ફોન પર છુપાયેલું છે.
+@msg	On a phone some text on this slide is smaller than 14 points, because it is part of a control or drawn as one block with what is around it.	ફોન પર આ સ્લાઇડનું અમુક લખાણ 14 પૉઇન્ટ કરતાં નાનું છે, કારણ કે તે કંટ્રોલનો ભાગ છે અથવા આસપાસની વસ્તુઓ સાથે એક બ્લૉક તરીકે દોરેલું છે.
+@msg	On a phone this slide shows whole, because {reason}.	ફોન પર આ સ્લાઇડ આખી દેખાય છે, કારણ કે {reason}.
+@msg	Pass failed: {reason}	પાસ: ટેસ્ટ નિષ્ફળ — {reason}
+@msg	Pass learner did not pass the quiz.	પાસ શીખનાર ક્વિઝમાં પાસ થયો નથી.
+@msg	Pass learner did not run.	પાસ શીખનારનું ટેસ્ટ ચાલ્યું નહીં.
+@msg	Pass needs manual test ({note})	પાસ: જાતે ટેસ્ટ કરવું પડશે ({note})
+@msg	Pass stuck on '{slide}'	પાસ: '{slide}' પર અટક્યું
+@msg	Pass works ✓	પાસ: કામ કરે છે ✓
+@msg	Peak resume data: {size}/{limit} characters	મહત્તમ ફરી શરૂ કરવાનો ડેટા: {size}/{limit} કૅરેક્ટર
+@msg	Peak resume data: {size}/{limit} characters (OVERFLOW)	મહત્તમ ફરી શરૂ કરવાનો ડેટા: {size}/{limit} કૅરેક્ટર (મર્યાદા વટાવી)
+@msg	Pie and doughnut charts ignore negative values.	પાઇ અને ડોનટ ચાર્ટ નેગેટિવ મૂલ્યોને અવગણે છે.
+@msg	Pie and doughnut charts plot only the first series.	પાઇ અને ડોનટ ચાર્ટ ફક્ત પહેલી સિરીઝ બતાવે છે.
+@msg	Player state invalid ({n} issue(s)).	પ્લેયર સ્ટેટ અમાન્ય છે ({n} સમસ્યા).
+@msg	Question bank: {passed}/{total} seeds passed	સવાલ બેંક: {passed}/{total} સીડ પાસ થયા
+@msg	Question prompt "{text}"	સવાલનું લખાણ "{text}"
+@msg	Raise it to at least 16 slide px. The player may scale text, so treat this as a floor.	તેને ઓછામાં ઓછું 16 સ્લાઇડ px કરો. પ્લેયર લખાણનું કદ બદલી શકે છે, તેથી આને ન્યૂનતમ માનો.
+@msg	Reached step cap ({n} steps).	પગલાંની મર્યાદા આવી ગઈ ({n} પગલાં).
+@msg	Reached total step cap ({n}).	કુલ પગલાંની મર્યાદા આવી ગઈ ({n}).
+@msg	Remove `decorative` and give the object a label, or stop it taking clicks.	`decorative` દૂર કરો અને ઑબ્જેક્ટને લેબલ આપો, અથવા તેના પર ક્લિક ન થાય તેવું કરો.
+@msg	Resume failed: {reason}	ફરી શરૂ: ટેસ્ટ નિષ્ફળ — {reason}
+@msg	Resume learner did not run.	ફરી શરૂ શીખનારનું ટેસ્ટ ચાલ્યું નહીં.
+@msg	Resume needs manual test ({note})	ફરી શરૂ: જાતે ટેસ્ટ કરવું પડશે ({note})
+@msg	Resume returns to slide {n} ({title}) ✓	ફરી શરૂ: સ્લાઇડ {n} ({title}) પર પાછું જાય છે ✓
+@msg	Resume returns to slide {n} ✓	ફરી શરૂ: સ્લાઇડ {n} પર પાછું જાય છે ✓
+@msg	Resume stuck on '{slide}'	ફરી શરૂ: '{slide}' પર અટક્યું
+@msg	Resume works ✓	ફરી શરૂ: કામ કરે છે ✓
+@msg	Resumed state invalid ({n} issue(s)).	ફરી શરૂ થયેલું સ્ટેટ અમાન્ય છે ({n} સમસ્યા).
+@msg	Run JavaScript needs a manual test in a browser.	"JavaScript ચલાવો" ને બ્રાઉઝરમાં જાતે ટેસ્ટ કરવું પડશે.
+@msg	Screen-reader users can't answer this hotspot. Give its areas a screen-reader label.	સ્ક્રીન રીડર વાપરનારા આ હૉટસ્પૉટનો જવાબ આપી શકતા નથી. તેના વિસ્તારોને સ્ક્રીન રીડર લેબલ આપો.
+@msg	Set a link colour that contrasts at least 4.5:1 with the theme background.	થીમ બૅકગ્રાઉન્ડ સાથે ઓછામાં ઓછો 4.5:1 કૉન્ટ્રાસ્ટ હોય તેવો લિંકનો રંગ સેટ કરો.
+@msg	Set a secondary text colour and secondary background colour that contrast at least 4.5:1.	ઓછામાં ઓછો 4.5:1 કૉન્ટ્રાસ્ટ હોય તેવા બીજા લખાણ અને બીજા બૅકગ્રાઉન્ડના રંગ સેટ કરો.
+@msg	Set a visited link colour that contrasts at least 4.5:1 with the theme background.	થીમ બૅકગ્રાઉન્ડ સાથે ઓછામાં ઓછો 4.5:1 કૉન્ટ્રાસ્ટ હોય તેવો જોયેલી લિંકનો રંગ સેટ કરો.
+@msg	Shape text "{text}"	આકારનું લખાણ "{text}"
+@msg	Show the object on phones, or show Previous and Next on this slide.	ઑબ્જેક્ટ ફોન પર બતાવો, અથવા આ સ્લાઇડ પર પાછળ અને આગળ બટન બતાવો.
+@msg	Show the video on phones, let it start by itself, or change when Next unlocks on this slide.	વિડિયો ફોન પર બતાવો, તેને આપોઆપ ચાલુ થવા દો, અથવા આ સ્લાઇડ પર આગળ ક્યારે અનલૉક થાય તે બદલો.
+@msg	Skipped after reaching total step cap.	કુલ પગલાંની મર્યાદા આવી ગયા પછી છોડી દીધું.
+@msg	Text "{text}"	લખાણ "{text}"
+@msg	Text "{text}" is {size} slide px, under 16 px (12 pt).	"{text}" લખાણ {size} સ્લાઇડ px છે, જે 16 px (12 pt) કરતાં નાનું છે.
+@msg	The audio has no captions.	ઑડિયોમાં કોઈ કૅપ્શન નથી.
+@msg	The audio plays automatically and no trigger pauses or stops it.	ઑડિયો આપોઆપ ચાલે છે અને કોઈ ટ્રિગર તેને થોભાવતું કે રોકતું નથી.
+@msg	The chart has no title or description.	ચાર્ટમાં કોઈ શીર્ષક કે વર્ણન નથી.
+@msg	The course title is empty.	કોર્સનું શીર્ષક ખાલી છે.
+@msg	The image has no alt text.	ઇમેજમાં કોઈ ઑલ્ટ ટેક્સ્ટ નથી.
+@msg	The interactive area is {width} by {height} slide px, under 24 by 24 px.	ઇન્ટરએક્ટિવ વિસ્તાર {width} × {height} સ્લાઇડ px છે, જે 24 × 24 px કરતાં નાનો છે.
+@msg	The interactive object has no label.	ઇન્ટરએક્ટિવ ઑબ્જેક્ટમાં કોઈ લેબલ નથી.
+@msg	The legend may have no room for every name. Make the chart larger, its text smaller or its names shorter.	લેજન્ડમાં બધાં નામ સમાવવાની જગ્યા ન પણ હોય. ચાર્ટ મોટો કરો, લખાણ નાનું કરો અથવા નામ ટૂંકા કરો.
+@msg	The object is marked decorative but takes pointer input.	ઑબ્જેક્ટ ફક્ત સજાવટ તરીકે ચિહ્નિત છે, પરંતુ તે પૉઇન્ટર ઇનપુટ લે છે.
+@msg	The picture for choice "{choice}" has no alt text.	"{choice}" વિકલ્પના ચિત્રમાં કોઈ ઑલ્ટ ટેક્સ્ટ નથી.
+@msg	The place of an object in the phone's column is not between 1 and 999.	ફોનની કૉલમમાં ઑબ્જેક્ટનું સ્થાન 1 થી 999 ની વચ્ચે નથી.
+@msg	The slide title is empty.	સ્લાઇડનું શીર્ષક ખાલી છે.
+@msg	The video has no captions.	વિડિયોમાં કોઈ કૅપ્શન નથી.
+@msg	The video has no description.	વિડિયોમાં કોઈ વર્ણન નથી.
+@msg	The video plays automatically and no trigger pauses or stops it.	વિડિયો આપોઆપ ચાલે છે અને કોઈ ટ્રિગર તેને થોભાવતું કે રોકતું નથી.
+@msg	This slide advances automatically when its timeline ends or reaches a cue, without a pause control.	ટાઇમલાઇન પૂરી થાય કે ક્યૂ પૉઇન્ટ પર પહોંચે ત્યારે થોભાવવાના કંટ્રોલ વિના આ સ્લાઇડ આપોઆપ આગળ વધે છે.
+@msg	Timer "{timer}" advances or submits automatically when it ends without a pause or reset control.	"{timer}" ટાઇમર પૂરું થાય ત્યારે થોભાવવા કે રીસેટ કંટ્રોલ વિના આપોઆપ આગળ વધે છે કે સબમિટ કરે છે.
+@msg	Trigger can never run because an earlier trigger on the same event leaves the slide.	ટ્રિગર ક્યારેય ચાલી શકતું નથી કારણ કે એ જ ઇવેન્ટનું અગાઉનું ટ્રિગર સ્લાઇડ છોડી દે છે.
+@msg	Use a darker or lighter colour for the text or its background. The player may scale text, so check the slide at the size it will be shown.	લખાણ કે બૅકગ્રાઉન્ડ માટે વધુ ઘાટો કે આછો રંગ વાપરો. પ્લેયર લખાણનું કદ બદલી શકે છે, તેથી સ્લાઇડ દેખાવાની હોય તે કદમાં તપાસો.
+@msg	Word bank sentence "{text}"	શબ્દ બેંક વાક્ય "{text}"
+@msg	Word bank word "{text}"	શબ્દ બેંક શબ્દ "{text}"
+@msg	Write a title that describes the slide.	સ્લાઇડનું વર્ણન કરતું શીર્ષક લખો.
+@msg	Write a title that names the course.	કોર્સનું નામ જણાવતું શીર્ષક લખો.
 @msg	`{key}` is too long	`{key}` ઘણું લાંબું છે
 @msg	`{key}` must be a colour like #RRGGBB	`{key}` #RRGGBB જેવો રંગ હોવો જોઈએ
 @msg	`{key}` must be a finite number	`{key}` મર્યાદિત નંબર હોવો જોઈએ
 @msg	`{key}` must be at most {max}	`{key}` વધુમાં વધુ {max} હોઈ શકે
 @msg	a comment with id "{id}" already exists	"{id}" ID વાળી ટિપ્પણી પહેલેથી છે
+@msg	all conditions must be met	બધી શરતો પૂરી થવી જોઈએ
+@msg	an object can be dragged anywhere on it	તેના પર ઑબ્જેક્ટ ગમે ત્યાં ખેંચી શકાય છે
 @msg	bad params for {cmd}: {detail}	{cmd} માટે ખોટા પૅરામીટર: {detail}
 @msg	bank "{id}" does not exist	"{id}" નામની કોઈ સવાલ બેંક નથી
 @msg	bank "{id}" is drawn from; remove those draws first	"{id}" સવાલ બેંકમાંથી સવાલ ડ્રૉ થાય છે; પહેલાં એ ડ્રૉ દૂર કરો
+@msg	blocks clicks on the slide	સ્લાઇડ પર ક્લિક અટકાવે છે
 @msg	color "{color}" is not #RRGGBB or #RRGGBBAA	"{color}" રંગ #RRGGBB કે #RRGGBBAA ફૉર્મેટમાં નથી
 @msg	comment "{id}" does not exist	"{id}" ID વાળી કોઈ ટિપ્પણી નથી
 @msg	comment cannot be written: {error}	ટિપ્પણી લખી શકાઈ નહીં: {error}
 @msg	comments cannot be exported: {error}	ટિપ્પણીઓ એક્સપોર્ટ કરી શકાઈ નહીં: {error}
+@msg	condition nesting limit reached	શરતની અંદર શરતની મર્યાદા આવી ગઈ
 @msg	cue "{cue}" is not defined	"{cue}" ક્યૂ બનાવેલો નથી
 @msg	cue "{cue}" is not defined on "{object}"	"{object}" પર "{cue}" ક્યૂ બનાવેલો નથી
 @msg	cue "{cue}" is not on "{object}"	"{cue}" ક્યૂ "{object}" પર નથી
 @msg	cue "{cue}" not found	"{cue}" ક્યૂ મળ્યો નહીં
 @msg	effect "{effect}" is only for a spotlight	"{effect}" ઇફેક્ટ માત્ર સ્પૉટલાઇટ માટે જ છે
+@msg	error	ભૂલ
+@msg	every entry of the menu is hidden: the player's menu is empty	મેનૂની દરેક એન્ટ્રી છુપાયેલી છે: પ્લેયરનું મેનૂ ખાલી છે
+@msg	everything on it overlaps or belongs together	આના પરનું બધું એકબીજા પર આવે છે અથવા સાથે રહે છે
 @msg	glossary entry "{id}" does not exist	"{id}" નામની કોઈ શબ્દાવલિ એન્ટ્રી નથી
+@msg	group "{group}" has only one member on this layer	આ લેયર પર "{group}" ગ્રૂપમાં ફક્ત એક જ સભ્ય છે
 @msg	group "{group}" is not on slide "{slide}"	"{group}" ગ્રૂપ "{slide}" સ્લાઇડ પર નથી
 @msg	id "{id}" must contain only [A-Za-z0-9_-]	"{id}" ID માં માત્ર [A-Za-z0-9_-] અક્ષરો જ હોઈ શકે
 @msg	invalid animation: {error}	અમાન્ય એનિમેશન: {error}
 @msg	invalid color hex "{hex}"	અમાન્ય રંગ હેક્સ "{hex}"
 @msg	invalid player preset JSON: {error}	અમાન્ય પ્લેયર પ્રીસેટ JSON: {error}
+@msg	it has a spotlight	તેમાં સ્પૉટલાઇટ છે
 @msg	layer "{layer}" is not on slide "{slide}"	"{layer}" લેયર "{slide}" સ્લાઇડ પર નથી
 @msg	layer "{layer}" is not on this slide	"{layer}" લેયર આ સ્લાઇડ પર નથી
 @msg	master "{id}" does not exist	"{id}" નામનો કોઈ માસ્ટર નથી
 @msg	missing `{key}`	`{key}` ખૂટે છે
+@msg	negated condition was true	નકારાત્મક શરત સાચી હતી
+@msg	no alternative condition matched	કોઈ વૈકલ્પિક શરત મેળ ખાતી નથી
+@msg	no control on this slide submits the question: add a Submit button or turn on the player bar's Submit	આ સ્લાઇડનો કોઈ કંટ્રોલ સવાલ સબમિટ કરતો નથી: "સબમિટ કરો" બટન ઉમેરો અથવા પ્લેયર બારમાં "સબમિટ કરો" ચાલુ કરો
 @msg	no table cell {row},{column}	ટેબલમાં {row},{column} સેલ નથી
 @msg	no table column {index}	ટેબલમાં કૉલમ {index} નથી
 @msg	no table row {index}	ટેબલમાં હરોળ {index} નથી
+@msg	no trigger runs submit_question, so this question can never be graded	કોઈ ટ્રિગર submit_question ચલાવતું નથી, તેથી આ સવાલ ક્યારેય તપાસી શકાશે નહીં
+@msg	not ({object} has been visited)	({object} ની મુલાકાત લેવાઈ છે) એવું નથી
+@msg	not ({object} has not been visited)	({object} ની મુલાકાત લેવાઈ નથી) એવું નથી
+@msg	not ({object} state is not {state}) ({name} state is {actual})	({object} નું સ્ટેટ {state} નથી) એવું નથી ({name} નું સ્ટેટ {actual} છે)
+@msg	not ({object} state is {state}) ({name} state is {actual})	({object} નું સ્ટેટ {state} છે) એવું નથી ({name} નું સ્ટેટ {actual} છે)
+@msg	not ({variable} < {value}) ({name} is {actual})	({variable} < {value}) એવું નથી ({name} {actual} છે)
+@msg	not ({variable} <= {value}) ({name} is {actual})	({variable} <= {value}) એવું નથી ({name} {actual} છે)
+@msg	not ({variable} > {value}) ({name} is {actual})	({variable} > {value}) એવું નથી ({name} {actual} છે)
+@msg	not ({variable} >= {value}) ({name} is {actual})	({variable} >= {value}) એવું નથી ({name} {actual} છે)
+@msg	not ({variable} contains (ignore case) {value}) ({name} is {actual})	({variable} માં {value} સામેલ હોય (કૅપિટલ-નાના ગણ્યા વિના)) એવું નથી ({name} {actual} છે)
+@msg	not ({variable} contains {value}) ({name} is {actual})	({variable} માં {value} સામેલ હોય) એવું નથી ({name} {actual} છે)
+@msg	not ({variable} does not equal {value}) ({name} is {actual})	({variable} બરાબર {value} ન હોય) એવું નથી ({name} {actual} છે)
+@msg	not ({variable} ends with (ignore case) {value}) ({name} is {actual})	({variable} {value} થી સમાપ્ત થાય છે (કૅપિટલ-નાના ગણ્યા વિના)) એવું નથી ({name} {actual} છે)
+@msg	not ({variable} ends with {value}) ({name} is {actual})	({variable} {value} થી સમાપ્ત થાય છે) એવું નથી ({name} {actual} છે)
+@msg	not ({variable} equals (ignore case) {value}) ({name} is {actual})	({variable} બરાબર {value} હોય (કૅપિટલ-નાના ગણ્યા વિના)) એવું નથી ({name} {actual} છે)
+@msg	not ({variable} equals {value}) ({name} is {actual})	({variable} બરાબર {value} હોય) એવું નથી ({name} {actual} છે)
+@msg	not ({variable} is empty) ({name} is {actual})	({variable} ખાલી છે) એવું નથી ({name} {actual} છે)
+@msg	not ({variable} starts with (ignore case) {value}) ({name} is {actual})	({variable} {value} થી શરૂ થાય છે (કૅપિટલ-નાના ગણ્યા વિના)) એવું નથી ({name} {actual} છે)
+@msg	not ({variable} starts with {value}) ({name} is {actual})	({variable} {value} થી શરૂ થાય છે) એવું નથી ({name} {actual} છે)
+@msg	note	નોંધ
+@msg	nothing but a background shows on its base layer	તેના બેઝ લેયર પર બૅકગ્રાઉન્ડ સિવાય કંઈ દેખાતું નથી
 @msg	object "{id}" has text, and the new shape cannot hold text	"{id}" ઑબ્જેક્ટમાં લખાણ છે, અને નવા આકારમાં લખાણ રાખી શકાતું નથી
 @msg	object "{id}" is not a Lottie object	"{id}" ઑબ્જેક્ટ Lottie ઑબ્જેક્ટ નથી
 @msg	object "{id}" is not a button	"{id}" ઑબ્જેક્ટ બટન નથી
@@ -6728,6 +6965,7 @@
 @msg	palette colour "{id}" does not exist	"{id}" નામનો કોઈ પૅલેટ રંગ નથી
 @msg	resource "{id}" does not exist	"{id}" નામનો કોઈ રિસોર્સ નથી
 @msg	scene "{id}" does not exist	"{id}" નામનો કોઈ સીન નથી
+@msg	scene "{scene}" has no slides	"{scene}" સીનમાં કોઈ સ્લાઇડ્સ નથી
 @msg	scrolling panel "{id}" cannot be inside another panel	"{id}" સ્ક્રોલિંગ પૅનલ બીજી પૅનલની અંદર ન હોઈ શકે
 @msg	slide "{id}" does not exist	"{id}" નામની કોઈ સ્લાઇડ નથી
 @msg	state "{state}" already exists	"{state}" સ્ટેટ પહેલેથી છે
@@ -6735,7 +6973,9 @@
 @msg	state "{state}" not found on object "{id}"	"{id}" ઑબ્જેક્ટ પર "{state}" સ્ટેટ મળ્યું નહીં
 @msg	state '{state}' already exists	'{state}' સ્ટેટ પહેલેથી છે
 @msg	status "{status}" is not open, fixed, or won't fix	"{status}" સ્થિતિ open, fixed કે won't fix નથી
+@msg	submit trigger on a slide without a question never fires	સવાલ વગરની સ્લાઇડ પર સબમિટ ટ્રિગર ક્યારેય ચાલતું નથી
 @msg	text style "{id}" does not exist	"{id}" નામની કોઈ લખાણ સ્ટાઇલ નથી
+@msg	the question's {what} is not fully inside the slide	સવાલનો {what} ભાગ પૂરેપૂરો સ્લાઇડની અંદર નથી
 @msg	trigger "{id}" does not exist	"{id}" નામનું કોઈ ટ્રિગર નથી
 @msg	unknown command "{cmd}"	અજાણ્યો કમાન્ડ "{cmd}"
 @msg	unknown parameter `{key}`	અજાણ્યું પૅરામીટર `{key}`
@@ -6743,8 +6983,32 @@
 @msg	variable "{name}" already exists	"{name}" વેરિએબલ પહેલેથી છે
 @msg	variable "{name}" does not exist	"{name}" નામનો કોઈ વેરિએબલ નથી
 @msg	variable "{name}" is not true/false	"{name}" વેરિએબલ સાચું/ખોટું પ્રકારનો નથી
+@msg	warning	ચેતવણી
 @msg	web URL "{url}" must be an https:// address or iframe embed code	વેબ URL "{url}" https:// સરનામું કે iframe એમ્બેડ કોડ હોવું જોઈએ
+@msg	what stands on its picture would be too small to touch	તેના ચિત્ર પરની વસ્તુઓ ટચ કરવા માટે બહુ નાની હશે
 @msg	which must be 'entrance' or 'exit', got "{which}"	which ની કિંમત 'entrance' કે 'exit' હોવી જોઈએ, "{which}" મળી
+@msg	{n} LMS issue(s)	{n} LMS સમસ્યા
+@msg	{n} item(s) need manual test	{n} વસ્તુઓ જાતે ટેસ્ટ કરવી પડશે
+@msg	{n} objects are off the slide and can still be read by screen readers, reached by keyboard, or play sound: {names}.	{n} ઑબ્જેક્ટ્સ સ્લાઇડની બહાર છે અને તેને હજી પણ સ્ક્રીન રીડર વાંચી શકે છે, કીબોર્ડથી પહોંચી શકાય છે અથવા તે અવાજ વગાડી શકે છે: {names}.
+@msg	{object} state is {actual} (expected not {state})	{object} નું સ્ટેટ {actual} છે ({state} ન હોવું જોઈએ)
+@msg	{object} state is {actual} (expected {state})	{object} નું સ્ટેટ {actual} છે ({state} હોવું જોઈએ)
+@msg	{subject} colour has {ratio}:1 contrast against its background; {minimum}:1 is the minimum here.	{subject} રંગનો તેના બૅકગ્રાઉન્ડ સાથે {ratio}:1 કૉન્ટ્રાસ્ટ છે; અહીં ઓછામાં ઓછો {minimum}:1 જરૂરી છે.
+@msg	{subject} has {ratio}:1 contrast against its background; {minimum}:1 is the minimum here.	{subject} નો તેના બૅકગ્રાઉન્ડ સાથે {ratio}:1 કૉન્ટ્રાસ્ટ છે; અહીં ઓછામાં ઓછો {minimum}:1 જરૂરી છે.
+@msg	{subject} sits over an image, video, control or partly covering shape, so its background cannot be measured.	{subject} ઇમેજ, વિડિયો, કંટ્રોલ કે અડધા ઢંકાયેલા આકાર પર છે, તેથી તેનું બૅકગ્રાઉન્ડ માપી શકાતું નથી.
+@msg	{variable} < {value} ({name} is {actual})	{variable} < {value} ({name} {actual} છે)
+@msg	{variable} <= {value} ({name} is {actual})	{variable} <= {value} ({name} {actual} છે)
+@msg	{variable} > {value} ({name} is {actual})	{variable} > {value} ({name} {actual} છે)
+@msg	{variable} >= {value} ({name} is {actual})	{variable} >= {value} ({name} {actual} છે)
+@msg	{variable} contains (ignore case) {value} ({name} is {actual})	{variable} માં {value} સામેલ હોય (કૅપિટલ-નાના ગણ્યા વિના) ({name} {actual} છે)
+@msg	{variable} contains {value} ({name} is {actual})	{variable} માં {value} સામેલ હોય ({name} {actual} છે)
+@msg	{variable} does not equal {value} ({name} is {actual})	{variable} બરાબર {value} ન હોય ({name} {actual} છે)
+@msg	{variable} ends with (ignore case) {value} ({name} is {actual})	{variable} {value} થી સમાપ્ત થાય છે (કૅપિટલ-નાના ગણ્યા વિના) ({name} {actual} છે)
+@msg	{variable} ends with {value} ({name} is {actual})	{variable} {value} થી સમાપ્ત થાય છે ({name} {actual} છે)
+@msg	{variable} equals (ignore case) {value} ({name} is {actual})	{variable} બરાબર {value} હોય (કૅપિટલ-નાના ગણ્યા વિના) ({name} {actual} છે)
+@msg	{variable} equals {value} ({name} is {actual})	{variable} બરાબર {value} હોય ({name} {actual} છે)
+@msg	{variable} is empty ({name} is {actual})	{variable} ખાલી છે ({name} {actual} છે)
+@msg	{variable} starts with (ignore case) {value} ({name} is {actual})	{variable} {value} થી શરૂ થાય છે (કૅપિટલ-નાના ગણ્યા વિના) ({name} {actual} છે)
+@msg	{variable} starts with {value} ({name} is {actual})	{variable} {value} થી શરૂ થાય છે ({name} {actual} છે)
 @plural	+ {n} more LMS problem|+ {n} more LMS problems	+ વધુ {n} LMS સમસ્યા|+ વધુ {n} LMS સમસ્યાઓ
 @plural	+ {n} more warning|+ {n} more warnings	+ વધુ {n} ચેતવણી|+ વધુ {n} ચેતવણીઓ
 @plural	Add its {n} slide template|Add its {n} slide templates	તેનું {n} સ્લાઇડ ટેમ્પ્લેટ ઉમેરો|તેનાં {n} સ્લાઇડ ટેમ્પ્લેટ ઉમેરો
@@ -6774,6 +7038,7 @@
 @plural	Skipped {n} image that changed or no longer exists.|Skipped {n} images that changed or no longer exist.	બદલાયેલી કે હવે ન મળતી {n} ઇમેજ છોડી દીધી.|બદલાયેલી કે હવે ન મળતી {n} ઇમેજ છોડી દીધી.
 @plural	Skipped {n} inside a variable reference.|Skipped {n} inside variable references.	વેરિએબલ રેફરન્સમાં આવતું {n} છોડી દીધું.|વેરિએબલ રેફરન્સમાં આવતા {n} છોડી દીધા.
 @plural	Skipped {n} text that would be left empty, such as a glossary term or a title.|Skipped {n} texts that would be left empty, such as a glossary term or a title.	ખાલી રહી જાય તેવું {n} લખાણ છોડી દીધું (જેમ કે શબ્દાવલિનો શબ્દ કે શીર્ષક).|ખાલી રહી જાય તેવાં {n} લખાણ છોડી દીધાં (જેમ કે શબ્દાવલિનો શબ્દ કે શીર્ષક).
+@plural	The text of {n} question slide did not fit, so it is in the slide's notes.|The text of {n} question slides did not fit, so it is in the slides' notes.	{n} સવાલ સ્લાઇડનું લખાણ સમાયું નહીં, તેથી તે સ્લાઇડની નોટ્સમાં છે.|{n} સવાલ સ્લાઇડ્સનું લખાણ સમાયું નહીં, તેથી તે સ્લાઇડ્સની નોટ્સમાં છે.
 @plural	Theme applied: {n} place changed|Theme applied: {n} places changed	થીમ લાગુ થઈ: {n} જગ્યા બદલાઈ|થીમ લાગુ થઈ: {n} જગ્યાઓ બદલાઈ
 @plural	This course has {n} problem to fix before publishing.|This course has {n} problems to fix before publishing.	પબ્લિશ કરતાં પહેલાં આ કોર્સમાં {n} સમસ્યા સુધારવી પડશે.|પબ્લિશ કરતાં પહેલાં આ કોર્સમાં {n} સમસ્યાઓ સુધારવી પડશે.
 @plural	Updated {n} image.|Updated {n} images.	{n} ઇમેજ અપડેટ કરી.|{n} ઇમેજ અપડેટ કરી.
@@ -6822,6 +7087,7 @@
 @plural	{n} translation is not applied. Close and lose it?|{n} translations are not applied. Close and lose them?	{n} અનુવાદ લાગુ થયો નથી. બંધ કરીને તેને ગુમાવવો છે?|{n} અનુવાદ લાગુ થયા નથી. બંધ કરીને તેમને ગુમાવવા છે?
 @plural	{n} translation is not applied. Translate again and lose it?|{n} translations are not applied. Translate again and lose them?	{n} અનુવાદ લાગુ થયો નથી. ફરી અનુવાદ કરીને તેને ગુમાવવો છે?|{n} અનુવાદ લાગુ થયા નથી. ફરી અનુવાદ કરીને તેમને ગુમાવવા છે?
 @plural	{n} trigger|{n} triggers	{n} ટ્રિગર|{n} ટ્રિગર
+@plural	{n} use|{n} uses	{n} વપરાશ|{n} વપરાશ
 @plural	{n} video, this design has room for {room}|{n} videos, this design has room for {room}	{n} વિડિયો, આ ડિઝાઇનમાં {room} માટે જગ્યા છે|{n} વિડિયો, આ ડિઝાઇનમાં {room} માટે જગ્યા છે
 @plural	{n} warning. You can still publish.|{n} warnings. You can still publish.	{n} ચેતવણી. છતાં તમે પબ્લિશ કરી શકો છો.|{n} ચેતવણીઓ. છતાં તમે પબ્લિશ કરી શકો છો.
 @plural	{status}; {n} copy of a component became ordinary objects|{status}; {n} copies of components became ordinary objects	{status}; કમ્પોનન્ટની {n} કૉપિ સામાન્ય ઑબ્જેક્ટ બની|{status}; કમ્પોનન્ટની {n} કૉપિઓ સામાન્ય ઑબ્જેક્ટ બની
@@ -6873,4 +7139,4 @@ timeline target	this layer	આ લેયરની ટાઇમલાઇન
 timeline target	timeline	ટાઇમલાઇન
 verb	Format	ફૉર્મેટ કરો
 verb	Open…	ખોલો…
-# end-of-catalog 6862
+# end-of-catalog 7128
