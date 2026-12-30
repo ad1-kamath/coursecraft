@@ -388,6 +388,7 @@ fn panel_key(panel: dock::Panel) -> &'static str {
         dock::Panel::GridGuides => "grid_guides",
         dock::Panel::Ai => "ai",
         dock::Panel::Comments => "comments",
+        dock::Panel::Phone => "phone",
     }
 }
 

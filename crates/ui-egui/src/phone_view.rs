@@ -19,8 +19,8 @@ use crate::{Editor, tl};
 
 /// How often a continuously changing slide is laid out again.
 const THROTTLE_SECS: f64 = 0.1;
-/// The phone picture's corner rounding.
-const PHONE_RADIUS: u8 = 14;
+/// The phone picture's corner rounding: none, since the slide in it has square corners.
+const PHONE_RADIUS: u8 = 0;
 
 /// What Phone view remembers between frames.
 #[derive(Debug, Default)]
@@ -801,8 +801,6 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
             egui::Frame::NONE
                 .inner_margin(egui::Margin::same(coursecraft_render::PANEL_MARGIN as i8))
                 .show(ui, |ui| {
-                    ui.heading(tl!("Phone view"));
-                    ui.add_space(4.0);
                     let width = ui.available_width().max(1.0);
                     let layer = editor.selection.layer.clone();
                     ensure_frame(editor, ui.ctx(), &slide_id, layer.as_deref(), width, now);

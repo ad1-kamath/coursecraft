@@ -487,6 +487,9 @@ pub const WINDOWS: &[WindowSpec] = &[
     window!("tutorial-publish", "Skip step", |e| {
         crate::tutorials::start_lesson(e, "publish-course");
     }),
+    window!("phone-view", "Phone view", |e| {
+        crate::panels::open_at(e, crate::dock::Panel::Phone, None);
+    }),
     window!("many-questions", "questions selected", |e| {
         select_question_slides(e);
         crate::panels::open_at(e, crate::dock::Panel::Question, None);
