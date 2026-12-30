@@ -126,6 +126,7 @@
 	A bar or ring bound to a variable.	Полоса или кольцо, связанные с переменной.
 	A bold technical look: near black, one vivid accent, thick bars and square corners.	Смелый технический стиль: почти чёрный фон, один яркий акцент, широкие полосы и прямые углы.
 	A built-in look for the whole table. It replaces the cells' own fills and borders.	Готовый стиль для всей таблицы. Он заменяет собственные заливки и границы ячеек.
+	A button that opens a layer	Кнопка, открывающая слой
 	A calm corporate look: deep blue green, a slim side rail and quiet panels.	Спокойный деловой стиль: глубокий сине-зелёный, узкая боковая полоса и сдержанные панели.
 	A calm look for long courses. 	Спокойное оформление для длинных курсов. 
 	A calm look for short courses.	Спокойный стиль для коротких курсов.
@@ -232,6 +233,8 @@
 	Accent 6	Акцент 6
 	Accent colour	Акцентный цвет
 	Accents	Акценты
+	Accept accessibility finding	Принять замечание по доступности
+	Accepted ({n})	Принятые ({n})
 	Accepted answer	Допустимый ответ
 	Accepted answers	Допустимые ответы
 	Accepted answers, one per line:	Допустимые ответы (по одному на строку):
@@ -262,7 +265,9 @@
 	Add Submit button	Добавить кнопку «Отправить»
 	Add Try Again layer	Добавить слой «Попробовать снова»
 	Add a button	Добавить кнопку
+	Add a button below, then show a layer when it is clicked.	Добавьте кнопку ниже и настройте показ слоя по нажатию.
 	Add a button to the last slide that completes the course	Добавить на последний слайд кнопку для завершения курса
+	Add a button, make a layer with a message, connect them with a trigger, and preview it.	Добавьте кнопку, создайте слой с сообщением, свяжите их триггером и проверьте в предпросмотре.
 	Add a clickable link to open a web address or jump to a slide.	Добавить кликабельную ссылку для открытия веб-адреса или перехода на слайд.
 	Add a cue at the playhead that doesn't pause (for triggers)	Добавить метку на указателе времени без паузы (для триггеров)
 	Add a cue at the playhead that pauses the video there	Добавить метку на указателе времени, которая ставит видео на паузу
@@ -277,6 +282,8 @@
 	Add a link	Добавить ссылку
 	Add a menu entry	Добавить пункт меню
 	Add a motion path on the Animations tab.	Добавьте траекторию движения на вкладке «Анимация».
+	Add a multiple choice question after this slide.	Добавьте после этого слайда вопрос с одним вариантом ответа.
+	Add a multiple choice question, mark the answer, check feedback, and add a results slide.	Добавьте вопрос с одним вариантом ответа, отметьте верный, проверьте обратную связь и добавьте слайд результатов.
 	Add a new, empty slide master.	Добавить новый пустой образец слайдов.
 	Add a picture or a video to the question slide	Добавить рисунок или видео на слайд с вопросом
 	Add a picture or an audio clip to this feedback layer	Добавить рисунок или аудиоклип на этот слой обратной связи
@@ -298,10 +305,12 @@
 	Add a slide first	Сначала добавьте слайд
 	Add a slide first.	Сначала добавьте слайд.
 	Add a text box or button to the slide first. An answer can then take its text and look from it (it must have no click trigger)	Сначала добавьте на слайд текстовое поле или кнопку. Тогда ответ сможет взять оттуда текст и внешний вид (у объекта не должно быть триггера нажатия)
+	Add a title, insert a shape or picture, animate it, and preview it.	Добавьте заголовок, вставьте фигуру или рисунок, настройте анимацию и посмотрите предпросмотр.
 	Add a trigger that runs when this button is clicked.	Добавить триггер, который срабатывает при нажатии на эту кнопку.
 	Add a trigger to the selected object or the slide.	Добавить триггер к выбранному объекту или слайду.
 	Add a variable first	Сначала добавьте переменную
 	Add accepted answer	Добавить допустимый ответ
+	Add alt text…	Добавить замещающий текст…
 	Add an action	Добавить действие
 	Add an audio clip that plays when the question slide shows	Добавить аудиоклип, который воспроизводится при показе слайда вопроса
 	Add an emphasis to the selected objects, at the playhead.	Добавить выделение для выбранных объектов на указателе времени.
@@ -311,6 +320,7 @@
 	Add at least one slide to the outline	Добавьте в структуру хотя бы один слайд
 	Add at least two terms to sort	Добавьте хотя бы два термина для сортировки
 	Add captions from a WebVTT or SRT file.	Добавить субтитры из файла WebVTT или SRT.
+	Add captions…	Добавить субтитры…
 	Add category	Добавить категорию
 	Add colour	Добавить цвет
 	Add comment	Добавить комментарий
@@ -319,6 +329,7 @@
 	Add cue point	Добавить метку времени
 	Add cue point on focused timeline	Добавить метку времени на активной шкале
 	Add current colours as a variant	Добавить текущие цвета как вариант
+	Add description	Добавить описание
 	Add drag item	Добавить перетаскиваемый элемент
 	Add emphasis	Добавить выделение
 	Add feedback layers	Добавить слои обратной связи
@@ -464,14 +475,17 @@
 	Already at minimum zoom	Уже минимальный масштаб
 	Already at the back	Уже на заднем плане
 	Already at the bottom	Уже внизу
+	Already at the bottom of the column	Уже в самом низу колонки
 	Already at the first level	Уже на первом уровне
 	Already at the front	Уже на переднем плане
 	Already at the top	Уже вверху
+	Already at the top of the column	Уже в самом верху колонки
 	Already automatic	Уже автоматически
 	Already first	Уже первый
 	Already first colour	Уже первый цвет
 	Already first custom state	Уже первое пользовательское состояние
 	Already first option	Это уже первый вариант
+	Already hidden on phones	Уже скрыто на телефонах
 	Already in front	Уже на переднем плане
 	Already last	Уже последний
 	Already last colour	Уже последний цвет
@@ -536,6 +550,7 @@
 	Applies to the selected object.	Применяется к выбранному объекту.
 	Applies to the transcription models below and the Kokoro voice. Takes effect the next time a model is loaded.	Применяется к моделям расшифровки ниже и голосу Kokoro. Вступит в силу при следующей загрузке модели.
 	Applies to {count} selected objects. A field left empty keeps each object's own value.	Применяется к выбранным объектам ({count}). Пустое поле сохраняет собственное значение каждого объекта.
+	Applies to {n} of {m}	Применяется к {n} из {m}
 	Apply	Применить
 	Apply Layout	Применить макет
 	Apply To All	Применить ко всем
@@ -656,6 +671,7 @@
 	Back	Назад
 	Back action button	Кнопка «Назад»
 	Back to course	Вернуться к курсу
+	Back to front	От заднего плана к переднему
 	Back to the slide canvas	Вернуться на холст слайда
 	Back to the slide canvas.	Вернуться на холст слайда.
 	Backdrop blur	Размытие фона
@@ -991,6 +1007,7 @@
 	Choose whether the video plays automatically or when clicked.	Выбрать, запускается ли видео автоматически или по нажатию.
 	Choose whether the video starts by itself.	Выберите, запускается ли видео само.
 	Choose which results slide scores this question.	Выбрать слайд результатов, который учитывает этот вопрос.
+	Choose {web} or {lms} (SCORM) in the side list. When you click {publish}, CourseCraft asks where to save the zip file or downloads it in your browser.	Выберите «{web}» или «{lms}» (SCORM) в списке слева. Когда вы нажмёте «{publish}», CourseCraft спросит, куда сохранить zip-файл, или скачает его в браузере.
 	Choose…	Выбрать…
 	Chord	Хорда
 	Circle	Круг
@@ -1005,6 +1022,7 @@
 	Clear background	Очистить фон
 	Clear filter	Очистить фильтр
 	Clear filters	Сбросить фильтры
+	Clear phone place	Сбросить позицию на телефонах
 	Clear text formatting	Очистить форматирование текста
 	Click Play to preview captions alongside the media.	Нажмите «Воспроизвести», чтобы посмотреть субтитры вместе с медиа.
 	Click a cell to edit its text and fill	Нажмите на ячейку, чтобы изменить её текст и заливку
@@ -1016,6 +1034,9 @@
 	Click on the slide to add a single-line label, or drag to draw a fixed-width text box.	Нажмите на слайд, чтобы добавить однострочную надпись, или протяните для поля фиксированной ширины.
 	Click on “{name}”	Нажатие на «{name}»
 	Click one or more target regions on an image or slide.	Нажмите на одну или несколько целевых областей на рисунке или слайде.
+	Click the arrow beside {preview} at the top of the window and choose {whole_course} to try your question and see your score.	Нажмите стрелку рядом с «{preview}» в верхней части окна и выберите «{whole_course}», чтобы проверить вопрос и увидеть баллы.
+	Click the button to see a note.	Нажмите кнопку, чтобы увидеть примечание.
+	Click the check button at the bottom of the window to open {dialog}.	Нажмите кнопку проверки внизу окна, чтобы открыть окно «{dialog}».
 	Click the picture to place the hotspot, or type its position in pixels.	Нажмите на рисунок, чтобы задать активную точку, или введите её координаты в пикселях.
 	Click to add content	Нажмите, чтобы добавить содержимое
 	Click to add media	Нажмите, чтобы добавить медиа
@@ -1030,6 +1051,11 @@
 	Click to select the referenced slide and object	Нажмите, чтобы выбрать связанный слайд и объект
 	Click to show it, double-click to edit it	Щёлкните, чтобы показать, двойной щелчок — изменить
 	Click to view error history	Нажмите, чтобы открыть журнал ошибок
+	Click {base} in {panel}, select your button, open {tab}, click {action}, choose {show_layer}, and click {add}.	Нажмите «{base}» на панели «{panel}», выберите кнопку, откройте вкладку «{tab}», нажмите «{action}», выберите «{show_layer}» и нажмите «{add}».
+	Click {close} in {dialog} to go back to your slide.	Нажмите «{close}» в окне «{dialog}», чтобы вернуться к слайду.
+	Click {preview} at the top of the window to see how your slide looks and moves.	Нажмите «{preview}» в верхней части окна, чтобы посмотреть, как выглядит слайд и работает анимация.
+	Click {preview} at the top of the window, then click your button to open the layer.	Нажмите «{preview}» в верхней части окна, а затем нажмите кнопку, чтобы открыть слой.
+	Click {publish} at the top of the window to open {dialog}.	Нажмите «{publish}» в верхней части окна, чтобы открыть окно «{dialog}».
 	Clicked Next: Next is locked until all videos on this slide are watched.	Нажато «Далее»: кнопка «Далее» заблокирована, пока не будут просмотрены все видео на этом слайде.
 	Clicked Next: Next is locked.	Нажато «Далее»: кнопка «Далее» заблокирована.
 	Clicked Previous: Previous is locked.	Нажата кнопка «Назад»: она заблокирована.
@@ -1059,6 +1085,7 @@
 	Close the trigger editor to duplicate triggers	Закройте редактор триггера, чтобы дублировать триггеры
 	Close the trigger editor to reorder triggers	Закройте редактор триггера, чтобы менять порядок триггеров
 	Close this slide's tab	Закрыть вкладку этого слайда
+	Close tutorial	Закрыть урок
 	Close window	Закрыть окно
 	Closed	Замкнутый
 	Closed Captions	Субтитры
@@ -1625,6 +1652,7 @@
 	Drag on the slide to place a button.	Проведите по слайду, чтобы разместить кнопку.
 	Drag over	При перетаскивании
 	Drag the crop handles on the canvas; Enter applies.	Перетащите маркеры обрезки на холсте; Enter — применить.
+	Drag the shape or picture to a new spot on the slide.	Перетащите фигуру или рисунок в другое место на слайде.
 	Drag to draw the {tool}	Протяните, чтобы нарисовать «{tool}»
 	Draggable	Перетаскиваемый
 	Draggable object	Перетаскиваемый объект
@@ -1670,6 +1698,7 @@
 	Duplicates skipped: {n}	Пропущено дубликатов: {n}
 	Duration	Длительность
 	Each accepted answer can be at most 500 characters.	Каждый допустимый ответ может содержать не более 500 символов.
+	Each lesson opens a new practice course and walks you through the steps.	Каждый урок открывает новый учебный курс и ведёт вас шаг за шагом.
 	Each one scores its own questions and has its own passing score.	Каждый оценивает свои вопросы и имеет свой проходной балл.
 	Each save keeps the file it replaced. 0 turns versions off.	При каждом сохранении остаётся копия прежнего файла. 0 отключает хранение версий.
 	Each save keeps the file it replaced. Open as copy never changes your project.	Каждое сохранение оставляет заменённый файл. «Открыть как копию» не меняет ваш проект.
@@ -1819,6 +1848,7 @@
 	Every text setting: font, paragraph, text box, in Properties › Object › Text. Opens by itself when you edit text.	Все настройки текста — шрифт, абзац, текстовое поле — в «Свойства › Объект › Текст». Открывается автоматически при правке текста.
 	Every trigger of the course in one list: find, open, turn off or delete many at once.	Все триггеры курса в одном списке: находите, открывайте, отключайте и удаляйте сразу много.
 	Everything	Всё
+	Everything is ready to check and publish.	Всё готово к проверке и публикации.
 	Everything on the slides can be kept. Colours, fonts, positions and the player are up to the LMS.	Всё, что на слайдах, можно сохранить. Цвета, шрифты, положение и плеер определяет LMS.
 	Exactly	Точно
 	Exceeds course slide count ({total}); completes when all slides are viewed.	Превышает число слайдов курса ({total}); завершится после просмотра всех слайдов.
@@ -1952,6 +1982,7 @@
 	Find and replace…	Найти и заменить…
 	Find text in the course and replace it.	Найти текст в курсе и заменить его.
 	Find the narration whose slide notes changed and make it again with the same voice.	Найти озвучку, у которой изменились заметки слайда, и создать её заново тем же голосом.
+	Finish	Готово
 	Finish editing the trigger first	Сначала закончите редактирование триггера
 	Finish the inline suggestion first	Сначала завершите текущее предложение
 	Finishing video…	Завершение видео…
@@ -1970,10 +2001,13 @@
 	Fits width to text. Turn on wrap or drag a side handle for fixed width.	Подгоняет ширину под текст. Включите перенос или потяните боковой маркер для фиксированной ширины.
 	Five dated points open details.	Пять точек с датами открывают подробности.
 	Fix Spelling and Grammar	Исправить орфографию и грамматику
+	Fix accessibility issues	Исправить проблемы доступности
+	Fix all ({n})	Исправить всё ({n})
 	Fix colours…	Исправить цвета…
 	Fix hard-to-read colours	Исправить плохо читаемые цвета
 	Fix hard-to-read colours…	Исправить плохо читаемые цвета…
 	Fix invalid numbers before applying	Исправьте неверные числа перед применением
+	Fix tab order	Исправить порядок перехода по Tab
 	Fix the first one	Исправить первый
 	Fix the problems above first	Сначала исправьте проблемы выше
 	Fix the problems listed above first	Сначала исправьте перечисленные выше проблемы
@@ -1985,6 +2019,8 @@
 	Fixed scale	Фиксированный масштаб
 	Fixed scale: a second is as long on every slide. Ctrl + wheel zooms in and out. Off, the whole slide always fits (Alt+0).	Фиксированный масштаб: секунда одинаковой длины на всех слайдах. Ctrl + колесо меняет масштаб. Если выключено, весь слайд всегда помещается целиком (Alt+0).
 	Fixed side menu	Закреплённое боковое меню
+	Fixed {n} things. {m} still need you.	Исправлено: {n}. Ещё требуют внимания: {m}.
+	Fixes repeated tab order numbers, invalid phone places, decorative controls that already have a name, and empty slide titles in one step.	За один шаг исправляет повторяющиеся номера в порядке перехода по Tab, неверные позиции на телефонах, декоративные элементы с заданным именем и пустые заголовки слайдов.
 	Flag	Флаг
 	Flashes off and on	Мигает (исчезает и появляется)
 	Flat	Плоская
@@ -2106,6 +2142,7 @@
 	Give the selected objects a fill, an outline and a text colour from the theme.	Применить к выбранным объектам заливку, контур и цвет текста из темы.
 	Give the selected shape another geometry; fill, outline, effects and text stay.	Задать выбранной фигуре другую форму; заливка, контур, эффекты и текст сохранятся.
 	Give the selected slides a design, keeping their content.	Задать оформление для выбранных слайдов, сохранив их содержимое.
+	Give those without one an entrance: Fade	Добавить анимацию входа «Выцветание» объектам без неё
 	Glossary	Глоссарий
 	Glossary is already sorted A–Z	Глоссарий уже отсортирован А–Я
 	Glow	Свечение
@@ -2115,6 +2152,8 @@
 	Go to	Перейти
 	Go to a time on the timeline	Перейти к моменту на шкале времени
 	Go to comment by {reviewer}	Перейти к комментарию от {reviewer}
+	Go to question	Перейти к вопросу
+	Go to slide	Перейти к слайду
 	Go to slide "{title}" — {reason}	Перейти к слайду «{title}» — {reason}
 	Go to the object	Перейти к объекту
 	Go to the slide	Перейти к слайду
@@ -2133,6 +2172,7 @@
 	Grid	Сетка
 	Grid and Guides	Сетка и направляющие
 	Group	Сгруппировать
+	Group ({count})	Группа ({count})
 	Group ({member_count})	Группа ({member_count})
 	Group animation	Анимация группы
 	Group name	Имя группы
@@ -2184,6 +2224,7 @@
 	Hexagon	Шестиугольник
 	Hidden	Скрытый
 	Hidden is built in — choose it in Initial or a trigger	«Скрыто» — встроенное состояние: выберите его в «Начальном» или в триггере
+	Hidden on phones	Скрыто на телефонах
 	Hide	Скрыть
 	Hide (editor and player)	Скрыть (в редакторе и плеере)
 	Hide Background Graphics	Скрыть фоновые рисунки
@@ -2309,6 +2350,7 @@
 	In the player bar when there is room.	На панели плеера, когда хватает места.
 	In this course	В этом курсе
 	In use	Используется
+	In {panel}, click the {correct} or {incorrect} layer to see the feedback learners get.	На панели «{panel}» нажмите слой «{correct}» или «{incorrect}», чтобы увидеть обратную связь для учащихся.
 	Include current slide or selected text	Включить текущий слайд или выделенный текст
 	Include microphone audio	Записывать звук с микрофона
 	Include question {n}	Включить вопрос {n}
@@ -2643,6 +2685,7 @@
 	Less	Меньше
 	Less than	Меньше
 	Less than or equal to	Меньше или равно
+	Lesson complete	Урок завершён
 	Letters	Буквы
 	Level {n}	Уровень {n}
 	Library	Библиотека
@@ -2662,6 +2705,7 @@
 	Lightens and back	Осветляется и возвращается
 	Lightning bolt	Молния
 	Likert scale	Шкала Лайкерта
+	Limit the time	Ограничить время
 	Limit the time for this question	Ограничить время на этот вопрос
 	Limit the time to answer	Ограничить время на ответ
 	Line	Линия
@@ -2709,6 +2753,7 @@
 	Locked	Заблокированный
 	Locked objects cannot be moved or resized. Unlock the object to change it.	Заблокированные объекты нельзя перемещать или изменять по размеру. Разблокируйте объект, чтобы изменить его.
 	Locked objects cannot be synced. Unlock the object to change it.	Заблокированные объекты нельзя синхронизировать. Разблокируйте объект, чтобы изменить его.
+	Locked objects stay where they are.	Заблокированные объекты остаются на месте.
 	Locked until timeline ends	Заблокировано до конца шкалы времени
 	Logo	Логотип
 	Longest side	Длинная сторона
@@ -2740,6 +2785,7 @@
 	Make button from group	Сделать группу кнопкой
 	Make everything the same as the component again: the objects deleted from this copy come back, and so do the component's triggers	Сделать всё как в компоненте: удалённые из этой копии объекты вернутся, как и триггеры компонента
 	Make it again from the objects on the Insert tab.	Создайте его заново из объектов на вкладке «Вставка».
+	Make it larger	Увеличить
 	Make narration again	Создать озвучку заново
 	Make text and bullets appear when the narration says them.	Показывать текст и пункты списка, когда они звучат в озвучке.
 	Make the bank again with Question Banks on the Slides tab.	Создайте банк заново через «Банки вопросов» на вкладке «Слайды».
@@ -2749,6 +2795,7 @@
 	Make the question again with Question on the Slides tab.	Создайте вопрос заново через «Вопрос» на вкладке «Слайды».
 	Make the selected buttons a group where choosing one deselects the others.	Собрать выбранные кнопки в группу, где выбор одной снимает выбор с остальных.
 	Make the slide longer if a bar passes its end	Увеличьте длину слайда, если полоса выходит за его конец
+	Make the text 16 px	Сделать текст 16 px
 	Make the trigger again in the Triggers panel.	Создайте триггер заново на панели «Триггеры».
 	Make this copy ordinary objects that no longer follow the component	Сделать эту копию обычными объектами, не связанными с компонентом
 	Making audio… part {done} of {total}	Создание аудио… часть {done} из {total}
@@ -2909,6 +2956,7 @@
 	Move back to start	Вернуть в начало
 	Move backward	Переместить назад
 	Move before the jump	Переместить до перехода
+	Move block on phones	Переместить блок на телефонах
 	Move category down	Опустить категорию
 	Move category up	Поднять категорию
 	Move colour down	Опустить цвет
@@ -3108,6 +3156,7 @@
 	No layers on this slide	На этом слайде нет слоёв
 	No linked objects	Нет связанных объектов
 	No locked objects on this slide	На этом слайде нет заблокированных объектов
+	No longer decorative	Снять отметку «Декоративный»
 	No masters yet.	Образцов пока нет.
 	No matches	Совпадений нет
 	No matching commands	Нет подходящих команд
@@ -3121,6 +3170,7 @@
 	No microphone found	Микрофон не найден
 	No microphone found; recording video only.	Микрофон не найден; записывается только видео.
 	No object on this timeline has an end	Ни у одного объекта на этой шкале нет конца
+	No objects can move.	Нет объектов, которые можно сдвинуть.
 	No other slides in this course	В этом курсе нет других слайдов
 	No overrides to reset	Нет изменений для сброса
 	No palette colours yet	В палитре пока нет цветов
@@ -3205,6 +3255,7 @@
 	Not supported: 	Не поддерживается: 
 	Not supported: {detail}	Не поддерживается: {detail}
 	Notched right arrow	Стрелка с вырезом вправо
+	Note	Примечание
 	Notes	Заметки
 	Notes added to View › Comments: {n}	Заметки добавлены в «Вид › Комментарии»: {n}
 	Nothing copied yet	Пока ничего не скопировано
@@ -3288,6 +3339,8 @@
 	On touch screens, swipe left for Next and right for Previous.	На сенсорных экранах смахивание влево открывает следующий слайд, а вправо — предыдущий.
 	Once completed, the course stays completed; a failed quiz still records its score.	После завершения курс остаётся завершённым; несданный тест всё равно записывает свои баллы.
 	Once open, the course plays on without a connection. It cannot be opened from the LMS without one.	Открытый курс работает дальше без подключения. Открыть его из LMS без подключения нельзя.
+	One after another	Один за другим
+	One after another…	Один за другим…
 	One clean slide ready to author	Один чистый слайд, готовый к работе
 	One colour	Один цвет
 	One column	Одна колонка
@@ -3312,6 +3365,7 @@
 	Open	Открыть
 	Open AI provider and model settings.	Открыть настройки AI-провайдера и моделей.
 	Open AI settings	Открыть настройки AI
+	Open Check course, fix a warning, open Publish, and choose Web or LMS (SCORM).	Откройте «Проверить курс», исправьте предупреждение, откройте «Опубликовать» и выберите «Веб» или «LMS» (SCORM).
 	Open Feedback Layouts first	Сначала откройте макеты обратной связи
 	Open Folder…	Открыть папку…
 	Open Preferences › Transcription	Открыть «Настройки › Расшифровка речи»
@@ -3357,7 +3411,14 @@
 	Open the start screen and recent projects.	Открыть стартовый экран и недавние проекты.
 	Open the translation guide on GitHub	Открыть руководство по переводу на GitHub
 	Open the version from {when} as a new copy	Открыть версию от {when} как новую копию
+	Open the {panel} panel and type your question under {field}.	Откройте панель «{panel}» и введите вопрос в поле «{field}».
 	Open the {panel} panel.	Открыть панель «{panel}».
+	Open the {tab} tab and choose {shape} or {picture} to add something visual to the slide.	Откройте вкладку «{tab}» и выберите «{shape}» или «{picture}», чтобы добавить на слайд визуальный элемент.
+	Open the {tab} tab and click {button} to add a layer on top of the slide.	Откройте вкладку «{tab}» и нажмите «{button}», чтобы добавить слой поверх слайда.
+	Open the {tab} tab and click {button} to add a slide that shows the learner's score.	Откройте вкладку «{tab}» и нажмите «{button}», чтобы добавить слайд с баллами учащегося.
+	Open the {tab} tab, click the arrow beside {button}, and choose {kind}.	Откройте вкладку «{tab}», нажмите стрелку рядом с «{button}» и выберите «{kind}».
+	Open the {tab} tab, click {button}, then click near the top of the slide.	Откройте вкладку «{tab}», нажмите «{button}», затем нажмите ближе к верхнему краю слайда.
+	Open the {tab} tab, click {button}, then drag on the slide to place it.	Откройте вкладку «{tab}», нажмите «{button}», затем проведите мышью по слайду, чтобы разместить объект.
 	Open theme pack…	Открыть набор тем…
 	Open trigger	Открыть триггер
 	Open {group} in Properties.	Открыть «{group}» на панели «Свойства».
@@ -3387,7 +3448,9 @@
 	Orange	Оранжевый
 	Orchard	Orchard
 	Order	Порядок
+	Order I selected them	В порядке выбора
 	Order and group	Порядок и группировка
+	Order and start times	Порядок и время начала
 	Order, align and distribute the selected objects.	Изменить порядок, выровнять и распределить выбранные объекты.
 	Orient to Path	Поворачивать по пути
 	Orient to path	Поворачивать по пути
@@ -3545,6 +3608,11 @@
 	Phone (Landscape)	Телефон (горизонтально)
 	Phone (Portrait)	Телефон (вертикально)
 	Phone layout	Макет для телефона
+	Phone layout is off, so this slide shows whole on a phone.	Макет для телефона выключен, поэтому этот слайд показывается на телефоне целиком.
+	Phone view	Вид на телефоне
+	Phone view shows slides, not components. Select a slide to see it on a phone.	Вид на телефоне показывает слайды, а не компоненты. Выберите слайд, чтобы увидеть его на телефоне.
+	Phone view shows slides, not feedback layouts. Leave Feedback Master to see a slide on a phone.	Вид на телефоне показывает слайды, а не макеты обратной связи. Выйдите из макетов обратной связи, чтобы увидеть слайд на телефоне.
+	Phone view shows slides, not slide masters. Leave Master View to see a slide on a phone.	Вид на телефоне показывает слайды, а не образцы слайдов. Выйдите из режима образца, чтобы увидеть слайд на телефоне.
 	Photo stack	Стопка фото
 	Photos	Фото
 	Pick a background from the theme colours.	Выбрать фон из цветов темы.
@@ -3678,6 +3746,7 @@
 	PowerPoint Presentation (*.pptx)	Презентация PowerPoint (*.pptx)
 	PowerPoint…	PowerPoint…
 	Practice (not scored)	Тренировка (без баллов)
+	Practice: {lesson}	Практика: {lesson}
 	Predefined process	Предопределённый процесс
 	Preferences	Настройки
 	Preferences…	Настройки…
@@ -3729,6 +3798,7 @@
 	Publish settings	Настройки публикации
 	Publish the course for the web or an LMS.	Опубликовать курс для веба или LMS.
 	Publish this folder to the CourseCraft LTI server, then launch it from your platform.	Опубликуйте эту папку на сервер LTI CourseCraft, затем запустите с вашей платформы.
+	Publish your course	Опубликуйте курс
 	Published to {file_name}	Опубликовано в «{file_name}»
 	Publishing is not available in this build	Публикация недоступна в этой сборке
 	Publishing stopped unexpectedly. Try again.	Публикация неожиданно прервалась. Попробуйте ещё раз.
@@ -3757,6 +3827,7 @@
 	Question banks	Банки вопросов
 	Question circle	Вопрос в круге
 	Question prompt	Текст вопроса
+	Question settings…	Настройки вопроса…
 	Question slides from a spreadsheet.	Слайды с вопросами из таблицы.
 	Question text	Текст вопроса
 	Question type	Тип вопроса
@@ -3772,6 +3843,7 @@
 	Quick Access Toolbar is full	Панель быстрого доступа заполнена
 	Quick Knowledge Check	Быстрая проверка знаний
 	Quick Styles	Экспресс-стили
+	Quick check	Быстрая проверка
 	Quiet studio for long compliance courses	Спокойный стиль для длинных курсов по правилам и стандартам
 	Quit	Выход
 	Quit is desktop-only — close the browser tab to quit	Выход доступен только в настольном приложении — просто закройте вкладку браузера
@@ -3801,6 +3873,7 @@
 	Re-encoding media…	Перекодирование медиа…
 	Re-record	Перезаписать
 	Re-transcribe…	Расшифровать заново…
+	Read more	Подробнее
 	Read-only variables the player keeps up to date	Переменные только для чтения, которые плеер обновляет сам
 	Reading direction	Направление чтения
 	Reading part {part} of {total}	Чтение части {part} из {total}
@@ -4325,6 +4398,7 @@
 	Select a slide to edit tab order.	Выберите слайд, чтобы настроить порядок перехода по Tab.
 	Select a slide to insert text	Выберите слайд, чтобы вставить текст
 	Select a slide to paste into	Выберите слайд для вставки
+	Select a slide to see it on a phone.	Выберите слайд, чтобы увидеть его на телефоне.
 	Select a slide to write its notes.	Выберите слайд, чтобы написать заметки.
 	Select a symbol first	Сначала выберите символ
 	Select a table cell first	Сначала выберите ячейку таблицы
@@ -4381,6 +4455,7 @@
 	Select one object	Выберите один объект
 	Select one object or group first	Сначала выберите один объект или группу
 	Select one object or group to copy its animations	Выберите один объект или группу, чтобы скопировать анимацию
+	Select one object to move it	Выберите один объект, чтобы переместить его
 	Select one or more pictures	Выберите один или несколько рисунков
 	Select one picture	Выберите один рисунок
 	Select one picture, video or audio	Выберите один рисунок, видео или аудио
@@ -4403,6 +4478,8 @@
 	Select triggers first	Сначала выберите триггеры
 	Select two or more cells first	Сначала выберите хотя бы две ячейки
 	Select two or more slides to preview them	Выберите хотя бы два слайда для предпросмотра
+	Select your new layer in {panel}, add a {text_box} or {shape}, and write a short message on it.	Выберите новый слой на панели «{panel}», добавьте «{text_box}» или «{shape}» и напишите короткое сообщение.
+	Select your shape or picture, open the {tab} tab, and pick an effect under {group}.	Выберите фигуру или рисунок, откройте вкладку «{tab}» и выберите эффект в группе «{group}».
 	Selected	Выбрано
 	Selected cell: click an edge to add or remove it	Выбранная ячейка: нажмите на границу, чтобы добавить или убрать её
 	Selected results slide no longer exists.	Выбранный слайд результатов больше не существует.
@@ -4462,6 +4539,7 @@
 	Set how many tries learners get on this question.	Задать число попыток учащегося на этот вопрос.
 	Set input	Настроить ввод
 	Set link	Задать ссылку
+	Set many questions	Настроить несколько вопросов
 	Set marker	Настроить маркер
 	Set media options	Настроить параметры медиа
 	Set menu options	Задать параметры меню
@@ -4613,6 +4691,7 @@
 	Show layer {layer} and hide the other layers	Показать слой {layer} и скрыть остальные слои
 	Show layer {layer} and keep the other layers	Показать слой {layer} и оставить остальные слои
 	Show objects off the slide	Показывать объекты за краем слайда
+	Show on phones	Показывать на телефонах
 	Show only the wrong answers	Показывать только неверные ответы
 	Show only those needing attention	Показать только требующие внимания
 	Show or hide draggable alignment guides.	Показать или скрыть направляющие выравнивания.
@@ -4651,6 +4730,7 @@
 	Shrink & turn	Уменьшение и поворот
 	Shrink Font	Уменьшить шрифт
 	Shrink text on overflow	Сжимать текст при переполнении
+	Shuffle	Перемешивать
 	Shuffle Answers	Перемешивать ответы
 	Shuffle choices	Перемешивать варианты
 	Shuffled each attempt	Перемешивается в каждой попытке
@@ -4668,6 +4748,7 @@
 	Size and Position…	Размер и положение…
 	Size and position match Normal	Размер и положение совпадают с «Обычным»
 	Skip	Пропустить
+	Skip step	Пропустить шаг
 	Skipped 1 file (reached the {max} state limit).	Пропущен 1 файл (достигнут лимит состояний: {max}).
 	Skipped {n} image that changed or no longer exists.	Пропущено {n} изображение, которое изменилось или было удалено.
 	Skipped {n} images that changed or no longer exist.	Пропущено изображений, которые изменились или были удалены: {n}.
@@ -4857,6 +4938,8 @@
 	Start over	Начать заново
 	Start screen	Стартовый экран
 	Start selected objects here	Начать выбранные объекты здесь
+	Start the selected objects one after another, with a gap between them.	Запускает выбранные объекты один за другим с паузой между ними.
+	Start the selected objects one after another.	Запускает выбранные объекты один за другим.
 	Start this bullet here	Начать этот пункт здесь
 	Start time for {name}	Время начала для «{name}»
 	Start timer	Запустить таймер
@@ -4887,6 +4970,8 @@
 	Step {num} never ran: an earlier step left the slide, opened a lightbox or ended the course.	Шаг {num} не выполнялся: предыдущий шаг ушёл со слайда, открыл лайтбокс или завершил курс.
 	Step {num} ran: {action}.	Шаг {num} выполнен: {action}.
 	Step {num} was skipped: {detail}.	Шаг {num} пропущен: {detail}.
+	Step {step} of {total}	Шаг {step} из {total}
+	Step {step} of {total}: {text}	Шаг {step} из {total}: {text}
 	Stepped	Ступенчатый
 	Steps	Шаги
 	Steps to reproduce	Шаги для воспроизведения
@@ -4990,6 +5075,7 @@
 	Taken off the quiz score for a wrong answer. The score never goes below zero.	Вычитается из результата теста за неверный ответ. Результат не опускается ниже нуля.
 	Takes effect the next time CourseCraft starts. Try OpenGL if the window flickers.	Вступит в силу при следующем запуске CourseCraft. Если окно мерцает, попробуйте OpenGL.
 	Takes the place of Previous and Next until the question is answered.	Заменяет кнопки «Назад» и «Далее», пока на вопрос не дан ответ.
+	Takes this off the list. It comes back if you change what it is about.	Убирает пункт из списка. Он вернётся, если изменить связанный элемент.
 	Tall reflection	Высокое отражение
 	Taped corners	Уголки на скотче
 	Target	Цель
@@ -5127,6 +5213,7 @@
 	The course's languages and translation files.	Языки курса и файлы перевода.
 	The current scene's position in the course (1 is the first scene).	Номер текущей сцены в курсе (1 — первая сцена).
 	The current scene's title.	Название текущей сцены.
+	The current slide as a phone shows it, beside the slide.	Показывает текущий слайд так, как он выглядит на телефоне, рядом со слайдом.
 	The current slide's identifier.	Идентификатор текущего слайда.
 	The current slide's number in the menu (0 when it is hidden from the menu).	Номер текущего слайда в меню (0, если он скрыт из меню).
 	The current slide's position in its scene.	Номер текущего слайда в его сцене.
@@ -5337,6 +5424,7 @@
 	This is already the first scene	Это уже первая сцена
 	This is already the last scene	Это уже последняя сцена
 	This is everything that would be shared besides your text.	Это всё, что будет отправлено помимо вашего текста.
+	This is fine	Так и должно быть
 	This is the end of the preview	Конец предпросмотра
 	This label is too long	Эта подпись слишком длинная
 	This language has no texts to translate	На этом языке нет текстов для перевода
@@ -5346,9 +5434,11 @@
 	This look has a problem that stops it being saved as a pack.	В этом оформлении есть проблема, мешающая сохранить его как набор.
 	This model follows the course's language ({language}).	Эта модель использует язык курса ({language}).
 	This model understands English only.	Эта модель понимает только английский.
+	This note blocks clicks until it is fixed.	Это примечание блокирует нажатия, пока его не исправят.
 	This object already has the maximum of {max} states. Skipped 1 file.	У этого объекта уже максимум состояний ({max}). Пропущен 1 файл.
 	This object already has the maximum of {max} states. Skipped {skipped} files.	У этого объекта уже максимум состояний ({max}). Пропущено файлов: {skipped}.
 	This object already has the maximum of {n} states.	У этого объекта уже максимум состояний ({n}).
+	This object is not in the phone column	Этого объекта нет в колонке для телефона
 	This object isn't in a group	Этот объект не входит в группу
 	This opens GitHub in your browser. Nothing is sent until you submit it there. You need a free GitHub account; if you don't have one, use Copy.	Откроет GitHub в браузере. Ничего не будет отправлено, пока вы сами не подтвердите отправку. Потребуется бесплатная учётная запись GitHub; если её нет, нажмите «Копировать».
 	This pack has no slide designs.	В этом наборе нет вариантов оформления слайдов.
@@ -5381,6 +5471,7 @@
 	This slide already has a question	На этом слайде уже есть вопрос
 	This slide already uses the theme background	Этот слайд уже использует фон темы
 	This slide draws questions from a bank. Edit the draw in Properties.	Этот слайд берёт вопросы из банка. Настройте выборку на панели «Свойства».
+	This slide draws questions from a question bank. Select a slide in the bank to see it on a phone.	Этот слайд берёт вопросы из банка вопросов. Выберите слайд в банке, чтобы увидеть его на телефоне.
 	This slide has no master	У этого слайда нет образца
 	This slide has no notes. Text written in its notes shows here, to read while recording.	У этого слайда нет заметок. Текст из заметок появится здесь, чтобы читать его во время записи.
 	This slide has no picture to use.	На этом слайде нет рисунка.
@@ -5391,6 +5482,12 @@
 	This slide is already the start slide of its scene	Этот слайд уже является начальным слайдом сцены
 	This slide only	Только этот слайд
 	This slide requires videos to be watched before Next, but has no video objects; Next will be unlocked immediately.	На этом слайде перед нажатием «Далее» нужно посмотреть видео, но видеообъектов нет; кнопка «Далее» будет разблокирована сразу.
+	This slide shows whole on a phone	Этот слайд показывается на телефоне целиком
+	This slide shows whole on a phone because an object can be dragged anywhere on it.	Этот слайд показывается на телефоне целиком, потому что объект на нём можно перетаскивать куда угодно.
+	This slide shows whole on a phone because everything on it overlaps or belongs together.	Этот слайд показывается на телефоне целиком, потому что все элементы на нём перекрываются или образуют единое целое.
+	This slide shows whole on a phone because it has a spotlight.	Этот слайд показывается на телефоне целиком, потому что на нём есть прожектор.
+	This slide shows whole on a phone because nothing but a background shows on it.	Этот слайд показывается на телефоне целиком, потому что на нём виден только фон.
+	This slide shows whole on a phone because what stands on its picture would be too small to touch.	Этот слайд показывается на телефоне целиком, потому что элементы поверх рисунка будут слишком мелкими для нажатия.
 	This slide's master does not exist	Образец этого слайда не существует
 	This slot already uses its automatic colour	Этот слот уже использует автоматический цвет
 	This slot requires a colour	Для этого слота нужен цвет
@@ -5426,6 +5523,7 @@
 	Tick the objects that are answers, then mark the correct one.	Отметьте объекты-ответы, затем укажите правильный.
 	Tile	Плитка
 	Time	Время
+	Time between them	Пауза между ними
 	Time limit	Ограничение времени
 	Timed by	Задаётся по
 	Timeline	Шкала времени
@@ -5470,6 +5568,7 @@
 	Top left	Вверху слева
 	Top left corner	Верхний левый угол
 	Top right	Вверху справа
+	Top to bottom, as you read	Сверху вниз, как при чтении
 	Torn paper	Рваная бумага
 	Total row	Строка итогов
 	Total {size}	Всего: {size}
@@ -5550,18 +5649,24 @@
 	Trust this content	Доверять этому содержимому
 	Try Again	Попробовать снова
 	Try Again layer	Слой «Попробовать снова»
+	Try a button	Попробуйте кнопку
 	Try again	Попробовать снова
 	Turn	Разворот
 	Turn off	Выключить
+	Turn off autoplay	Выключить автовоспроизведение
 	Turn on	Включить
 	Turn on Docked Panels first	Сначала включите открепляемые панели
+	Turn on Phone layout	Включить макет для телефона
 	Turn on Phone layout in the Player window first	Сначала включите макет для телефона в окне плеера
+	Turn on Phone layout to move blocks	Включите макет для телефона, чтобы перемещать блоки
 	Turn on Show the player bar first	Сначала включите «Показывать панель плеера»
 	Turn on Slide menu first	Сначала включите «Меню слайдов»
 	Turn the player bar on to use this	Включите панель плеера, чтобы использовать это
 	Turn this slide into a graded question. Your objects stay where they are.	Превратите этот слайд в оцениваемый вопрос. Ваши объекты останутся на месте.
 	Turn this slide's own objects into a graded question.	Превратить объекты этого слайда в оцениваемый вопрос.
 	Turquoise	Бирюзовый
+	Tutorial complete: {title}	Урок завершён: {title}
+	Tutorials	Уроки
 	Two cards	Две карточки
 	Two columns	Два столбца
 	Two decimals (3.50)	Два знака после запятой (3.50)
@@ -5573,8 +5678,10 @@
 	Type a message first	Сначала введите сообщение
 	Type a name first	Сначала введите имя
 	Type a name for the group	Введите название группы
+	Type a number of seconds for the time between objects	Введите паузу между объектами в секундах
 	Type a number of seconds in each field	Введите количество секунд в каждое поле
 	Type a replacement	Введите замену
+	Type a title for your slide, then click an empty part of the slide when you are done.	Введите заголовок слайда и нажмите на пустое место слайда, когда закончите.
 	Type at least one accepted answer.	Введите хотя бы один допустимый ответ.
 	Type at most 50 accepted answers.	Введите не более 50 допустимых ответов.
 	Type cover	Типографская обложка
@@ -5589,6 +5696,8 @@
 	UPPERCASE	ВСЕ ПРОПИСНЫЕ
 	URL	URL
 	Uncover	Открытие
+	Under {panel}, click the circle beside another choice to mark it as the right answer.	На панели «{panel}» нажмите кружок рядом с другим вариантом, чтобы отметить его как верный ответ.
+	Under {section}, click {fix} to fix the warning.	В разделе «{section}» нажмите «{fix}», чтобы исправить предупреждение.
 	Underline	Подчёркнутый
 	Undo	Отменить
 	Undo History…	История действий…
@@ -5672,6 +5781,7 @@
 	Use recording	Использовать запись
 	Use rounded strokes for the selected icon.	Использовать скруглённые линии для выбранного значка.
 	Use sharp corners for the selected icon.	Использовать острые углы для выбранного значка.
+	Use slide text as title	Взять текст слайда как заголовок
 	Use text box…	Из текстового поля…
 	Use text box… (add one first)	Из текстового поля… (сначала добавьте его)
 	Use the dark editor appearance.	Включить тёмную тему редактора.
@@ -5789,6 +5899,7 @@
 	Wait for the suggestions to finish	Дождитесь создания предложений
 	Wait for the transcription to finish	Дождитесь завершения расшифровки
 	Wait for translation to finish	Дождитесь завершения перевода
+	Walk through guided lessons in a practice course.	Пройдите пошаговые уроки в учебном курсе.
 	Warm paper	Тёплая бумага
 	Warning	Предупреждение
 	Warnings about this pack	Предупреждения об этом наборе
@@ -5810,6 +5921,7 @@
 	Webcam recording needs the desktop app	Запись с веб-камеры доступна только в настольном приложении
 	Webcam video added	Видео с веб-камеры добавлено
 	Weight	Толщина
+	Welcome	Добро пожаловать
 	Welcome Screen	Стартовый экран
 	Welcome screen	Стартовый экран
 	What CourseCraft sends to the LMS when the learner finishes. Match what your LMS expects.	Что CourseCraft отправляет в LMS по завершении курса. Выберите формат, который ожидает ваша LMS.
@@ -5931,6 +6043,7 @@
 	You clicked {name}.	Вы нажали на {name}.
 	You double-clicked {name}	Вы дважды нажали на {name}
 	You double-clicked {name}.	Вы дважды нажали на {name}.
+	You finished "{lesson}". This practice course stays open so you can keep exploring.	Вы прошли «{lesson}». Этот учебный курс останется открытым, чтобы вы могли дальше экспериментировать.
 	You have no theme packs yet. Open a pack file, or save the course's theme as a pack.	У вас пока нет наборов тем. Откройте файл набора или сохраните тему курса как набор.
 	You hovered over {name}	Вы навели курсор на {name}
 	You hovered over {name}.	Вы навели курсор на {name}.
@@ -5945,6 +6058,8 @@
 	You swiped to Next.	Вы смахнули вперёд.
 	You swiped to Previous.	Вы смахнули назад.
 	Your changes will be lost if you don't save them.	Если не сохранить, изменения будут потеряны.
+	Your first quiz	Ваш первый тест
+	Your first slide	Ваш первый слайд
 	Your name	Ваше имя
 	Your own buttons	Свои кнопки
 	Your own menu	Своё меню
@@ -6220,6 +6335,7 @@
 	{matches} on {slides}	{matches} ({slides})
 	{mb} MB	{mb} МБ
 	{media} reaches {time}	{media} достигает {time}
+	{minutes} min	{minutes} мин
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (группа кнопок)
@@ -6287,6 +6403,7 @@
 	{n} question more than asked for was left out.	Пропущен {n} вопрос сверх запрошенного числа.
 	{n} questions	{n} вопросов
 	{n} questions more than asked for were left out.	Пропущено вопросов сверх запрошенного числа: {n}.
+	{n} questions selected	Выбрано вопросов: {n}
 	{n} s	{n} с
 	{n} scene	{n} сцена
 	{n} scenes	{n} сцен
@@ -6347,6 +6464,7 @@
 	{place} › Captions at {time}	{place} › Субтитры в {time}
 	{place} › {label}	{place} › {label}
 	{place} › {layer} › {label}	{place} › {layer} › {label}
+	{place}: {label}	{place}: {label}
 	{place}\n{sentence}	{place}\n{sentence}
 	{points} points	Баллов: {points}
 	{prefix} {command}	{prefix} {command}
@@ -6375,6 +6493,8 @@
 	{text} on {background}	{text} на фоне {background}
 	{timeline} reaches {cue}	{timeline} достигает {cue}
 	{timeline} reaches {time}	{timeline} достигает {time}
+	{title}, {minutes}	{title}, {minutes}
+	{title}, {minutes}, done	{title}, {minutes}, готово
 	{title}: {reason} — needs a manual test	{title}: {reason} — требуется ручная проверка
 	{translated} translated, {attention} need attention.	Переведено: {translated}, требует внимания: {attention}.
 	{type}. Uses: {n}	{type}. Использований: {n}
@@ -6445,6 +6565,7 @@
 @id	component.insert	Вставить компонент
 @id	component.rename	Переименовать компонент
 @id	component.reset	Как в компоненте
+@id	course.accept_finding	Принять замечание по доступности
 @id	course.add_finish_button	Добавить кнопку «Завершить»
 @id	course.add_font	Добавить шрифт
 @id	course.audit	Проверка доступности
@@ -6452,6 +6573,7 @@
 @id	course.export_player	Экспорт настроек плеера
 @id	course.export_xliff	Экспорт перевода
 @id	course.find	Найти и заменить
+@id	course.fix_accessibility	Исправить проблемы доступности
 @id	course.fix_contrast	Исправить плохо читаемые цвета
 @id	course.import_outline	Слайды из структуры
 @id	course.import_player	Импорт настроек плеера
@@ -6557,6 +6679,7 @@
 @id	object.move_to_layer	Переместить на слой
 @id	object.paste	Вставить
 @id	object.patch_state	Редактировать состояние
+@id	object.phone_move	Переместить блок на телефонах
 @id	object.regroup	Перегруппировать
 @id	object.remove_emphasis	Удалить выделение
 @id	object.remove_motion_path	Удалить путь перемещения
@@ -6608,6 +6731,7 @@
 @id	panel.GridGuides	Сетка и направляющие
 @id	panel.Layers	Слои слайда
 @id	panel.Notes	Заметки
+@id	panel.Phone	Вид на телефоне
 @id	panel.Properties	Свойства
 @id	panel.Question	Вопрос
 @id	panel.Slides	Слайды
@@ -6652,6 +6776,7 @@
 @id	question.set_feedback_mode	Задать режим обратной связи
 @id	question.set_hotspot_image	Задать изображение активной области
 @id	question.set_kind	Задать тип вопроса
+@id	question.set_many	Настроить несколько вопросов
 @id	question.set_markers	Задать маркеры активной области
 @id	question.set_options	Задать параметры вопроса
 @id	question.set_prompt_frame	Разместить текст вопроса
@@ -6740,6 +6865,7 @@
 @id	theme.set_color_slot	Задать цветовой слот темы
 @id	theme.set_palette	Задать палитру темы
 @id	theme.set_palette_color	Изменить цвет палитры
+@id	timing.stagger	Один за другим
 @id	transcript.to_webvtt	Субтитры озвучки
 @id	trigger.add	Новый триггер
 @id	trigger.delete	Удалить триггер
@@ -7139,4 +7265,4 @@ timeline target	this layer	шкала времени этого слоя
 timeline target	timeline	шкала времени
 verb	Format	Форматировать
 verb	Open…	Открыть…
-# end-of-catalog 7128
+# end-of-catalog 7254

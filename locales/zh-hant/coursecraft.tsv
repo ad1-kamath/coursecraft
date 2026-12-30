@@ -126,6 +126,7 @@
 	A bar or ring bound to a variable.	綁定變數的進度條或進度環。
 	A bold technical look: near black, one vivid accent, thick bars and square corners.	大膽科技風格：近黑色背景、鮮明強調色、醒目粗條與直角設計。
 	A built-in look for the whole table. It replaces the cells' own fills and borders.	為整個表格套用內建外觀，這會取代各儲存格原有的填滿與框線。
+	A button that opens a layer	開啟圖層的按鈕
 	A calm corporate look: deep blue green, a slim side rail and quiet panels.	沉穩企業風格：深藍綠色調、纖細側邊欄與俐落面板。
 	A calm look for long courses. 	適合長篇課程的沉穩風格。
 	A calm look for short courses.	適合簡短課程的沉穩風格。
@@ -232,6 +233,8 @@
 	Accent 6	強調色 6
 	Accent colour	強調色
 	Accents	強調色
+	Accept accessibility finding	接受無障礙檢查結果
+	Accepted ({n})	已接受（{n}）
 	Accepted answer	可接受的答案
 	Accepted answers	可接受的答案
 	Accepted answers, one per line:	可接受的答案（每行一個）：
@@ -262,7 +265,9 @@
 	Add Submit button	新增「送出」按鈕
 	Add Try Again layer	新增「再試一次」圖層
 	Add a button	新增按鈕
+	Add a button below, then show a layer when it is clicked.	在下方新增一個按鈕，設定點選時顯示圖層。
 	Add a button to the last slide that completes the course	在最後一張投影片新增用於完成課程的按鈕
+	Add a button, make a layer with a message, connect them with a trigger, and preview it.	新增一個按鈕、建立帶有訊息的圖層，用觸發動作將它們連起來，然後預覽效果。
 	Add a clickable link to open a web address or jump to a slide.	加入可點擊的連結以開啟網址或跳轉至投影片。
 	Add a cue at the playhead that doesn't pause (for triggers)	在播放頭位置新增不暫停的提示點（供觸發動作使用）
 	Add a cue at the playhead that pauses the video there	在播放頭位置新增提示點，讓影片播放到此處時暫停
@@ -277,6 +282,8 @@
 	Add a link	新增連結
 	Add a menu entry	新增選單項目
 	Add a motion path on the Animations tab.	請在「動畫」索引標籤新增移動路徑。
+	Add a multiple choice question after this slide.	在這張投影片後面新增一題單選題。
+	Add a multiple choice question, mark the answer, check feedback, and add a results slide.	新增一題單選題、標記答案、查看回饋，再新增結果投影片。
 	Add a new, empty slide master.	新增一個空白的投影片母片。
 	Add a picture or a video to the question slide	為題目投影片新增圖片或影片
 	Add a picture or an audio clip to this feedback layer	為這個回饋圖層新增圖片或音訊片段
@@ -298,10 +305,12 @@
 	Add a slide first	請先新增投影片
 	Add a slide first.	請先新增投影片。
 	Add a text box or button to the slide first. An answer can then take its text and look from it (it must have no click trigger)	請先在投影片上新增文字方塊或按鈕，答案才能採用它的文字與外觀（不能設有點擊觸發動作）
+	Add a title, insert a shape or picture, animate it, and preview it.	新增標題、插入圖案或圖片、套用動畫，然後預覽效果。
 	Add a trigger that runs when this button is clicked.	新增按下此按鈕時執行的觸發動作。
 	Add a trigger to the selected object or the slide.	為選取的物件或投影片新增觸發動作。
 	Add a variable first	請先新增變數
 	Add accepted answer	新增可接受答案
+	Add alt text…	新增替代文字…
 	Add an action	新增動作
 	Add an audio clip that plays when the question slide shows	新增在題目投影片顯示時播放的音訊片段
 	Add an emphasis to the selected objects, at the playhead.	在播放頭位置為選取的物件新增強調動畫。
@@ -311,6 +320,7 @@
 	Add at least one slide to the outline	請至少在大綱中加入一張投影片
 	Add at least two terms to sort	請至少新增兩個詞彙再排序
 	Add captions from a WebVTT or SRT file.	從 WebVTT 或 SRT 檔案匯入字幕。
+	Add captions…	新增字幕…
 	Add category	新增類別
 	Add colour	新增色彩
 	Add comment	新增註解
@@ -319,6 +329,7 @@
 	Add cue point	新增提示點
 	Add cue point on focused timeline	在目前時間軸新增提示點
 	Add current colours as a variant	將目前色彩新增為配色變化
+	Add description	新增描述
 	Add drag item	新增拖曳項目
 	Add emphasis	新增強調動畫
 	Add feedback layers	新增回饋圖層
@@ -464,14 +475,17 @@
 	Already at minimum zoom	已縮小到最小倍率
 	Already at the back	已經在最下層
 	Already at the bottom	已經在最下方
+	Already at the bottom of the column	已在單欄的最底部
 	Already at the first level	已經是第一層
 	Already at the front	已經在最上層
 	Already at the top	已經在最上方
+	Already at the top of the column	已在單欄的最頂部
 	Already automatic	目前已是自動設定
 	Already first	已經是第一個
 	Already first colour	已經是第一個色彩
 	Already first custom state	已經是第一個自訂狀態
 	Already first option	已經是第一個選項
+	Already hidden on phones	已在手機上隱藏
 	Already in front	已經在最上層
 	Already last	已經是最後一個
 	Already last colour	已經是最後一個色彩
@@ -536,6 +550,7 @@
 	Applies to the selected object.	套用至選取的物件。
 	Applies to the transcription models below and the Kokoro voice. Takes effect the next time a model is loaded.	套用至下方的語音轉錄模型與 Kokoro 語音，將於下次載入模型時生效。
 	Applies to {count} selected objects. A field left empty keeps each object's own value.	套用至選取的 {count} 個物件。留空的欄位會保留各物件原本的數值。
+	Applies to {n} of {m}	適用於 {n} / {m} 題
 	Apply	套用
 	Apply Layout	套用版面配置
 	Apply To All	全部套用
@@ -656,6 +671,7 @@
 	Back	返回
 	Back action button	上一步動作按鈕
 	Back to course	返回課程
+	Back to front	由下層到上層
 	Back to the slide canvas	返回投影片畫布
 	Back to the slide canvas.	返回投影片畫布。
 	Backdrop blur	背景模糊
@@ -991,6 +1007,7 @@
 	Choose whether the video plays automatically or when clicked.	選擇影片要自動播放或於點擊時播放。
 	Choose whether the video starts by itself.	選擇影片是否自動開始播放。
 	Choose which results slide scores this question.	選擇由哪一張結果投影片來計算這個題目的分數。
+	Choose {web} or {lms} (SCORM) in the side list. When you click {publish}, CourseCraft asks where to save the zip file or downloads it in your browser.	在側邊清單選擇「{web}」或「{lms}」(SCORM)。點選「{publish}」後，CourseCraft 會詢問 ZIP 檔案的儲存位置，或直接在瀏覽器中下載。
 	Choose…	選擇…
 	Chord	弦形
 	Circle	圓形
@@ -1005,6 +1022,7 @@
 	Clear background	清除背景
 	Clear filter	清除篩選
 	Clear filters	清除篩選
+	Clear phone place	清除手機位置
 	Clear text formatting	清除文字格式
 	Click Play to preview captions alongside the media.	按一下「播放」即可搭配媒體預覽字幕。
 	Click a cell to edit its text and fill	按一下儲存格即可編輯文字與填滿
@@ -1016,6 +1034,9 @@
 	Click on the slide to add a single-line label, or drag to draw a fixed-width text box.	在投影片上點擊可新增單行文字標籤，拖曳則可繪製固定寬度的文字方塊。
 	Click on “{name}”	點擊「{name}」
 	Click one or more target regions on an image or slide.	在圖片或投影片上點選一個或多個目標區域。
+	Click the arrow beside {preview} at the top of the window and choose {whole_course} to try your question and see your score.	點選視窗頂端「{preview}」旁的箭頭，選擇「{whole_course}」，試做題目並查看分數。
+	Click the button to see a note.	點選按鈕查看附註。
+	Click the check button at the bottom of the window to open {dialog}.	點選視窗底部的檢查按鈕，開啟「{dialog}」。
 	Click the picture to place the hotspot, or type its position in pixels.	按一下圖片以設定熱點，或直接輸入像素座標。
 	Click to add content	按一下以新增內容
 	Click to add media	按一下以新增媒體
@@ -1030,6 +1051,11 @@
 	Click to select the referenced slide and object	按一下以選取參照的投影片與物件
 	Click to show it, double-click to edit it	按一下顯示，按兩下編輯
 	Click to view error history	按一下以檢視錯誤記錄
+	Click {base} in {panel}, select your button, open {tab}, click {action}, choose {show_layer}, and click {add}.	在「{panel}」中點選「{base}」，選取您的按鈕，開啟「{tab}」分頁，點選「{action}」，選擇「{show_layer}」，再點選「{add}」。
+	Click {close} in {dialog} to go back to your slide.	在「{dialog}」中點選「{close}」，返回您的投影片。
+	Click {preview} at the top of the window to see how your slide looks and moves.	點選視窗頂端的「{preview}」，看看投影片的外觀與動畫效果。
+	Click {preview} at the top of the window, then click your button to open the layer.	點選視窗頂端的「{preview}」，再點選您的按鈕開啟圖層。
+	Click {publish} at the top of the window to open {dialog}.	點選視窗頂端的「{publish}」，開啟「{dialog}」。
 	Clicked Next: Next is locked until all videos on this slide are watched.	已點擊「下一頁」：需看完此投影片上的所有影片，「下一頁」才會解鎖。
 	Clicked Next: Next is locked.	已點擊「下一頁」：但「下一頁」目前處於鎖定狀態。
 	Clicked Previous: Previous is locked.	按了「上一頁」：「上一頁」已鎖定。
@@ -1059,6 +1085,7 @@
 	Close the trigger editor to duplicate triggers	請關閉觸發動作編輯器以製作觸發動作複本
 	Close the trigger editor to reorder triggers	請關閉觸發動作編輯器以重新排列觸發動作
 	Close this slide's tab	關閉這張投影片的分頁
+	Close tutorial	關閉教學
 	Close window	關閉視窗
 	Closed	封閉
 	Closed Captions	字幕
@@ -1625,6 +1652,7 @@
 	Drag on the slide to place a button.	在投影片上拖曳以放置按鈕。
 	Drag over	拖曳經過
 	Drag the crop handles on the canvas; Enter applies.	在畫布上拖曳裁切控點；按 Enter 鍵套用。
+	Drag the shape or picture to a new spot on the slide.	將圖案或圖片拖曳到投影片上的新位置。
 	Drag to draw the {tool}	拖曳以繪製{tool}
 	Draggable	可拖曳
 	Draggable object	可拖曳物件
@@ -1670,6 +1698,7 @@
 	Duplicates skipped: {n}	已略過重複項目：{n}
 	Duration	持續時間
 	Each accepted answer can be at most 500 characters.	每個可接受的答案最多 500 個字元。
+	Each lesson opens a new practice course and walks you through the steps.	每個單元都會開啟新的練習課程，帶您一步步操作。
 	Each one scores its own questions and has its own passing score.	每份測驗只計算自己的題目分數，並有各自的及格分數。
 	Each save keeps the file it replaced. 0 turns versions off.	每次儲存時都會保留被取代的舊檔。設為 0 可關閉版本保留。
 	Each save keeps the file it replaced. Open as copy never changes your project.	每次儲存時都會保留被取代的舊檔。「另存副本開啟」永遠不會變更目前的專案。
@@ -1819,6 +1848,7 @@
 	Every text setting: font, paragraph, text box, in Properties › Object › Text. Opens by itself when you edit text.	所有文字設定（字型、段落、文字方塊）都在「屬性 › 物件 › 文字」，編輯文字時會自動開啟。
 	Every trigger of the course in one list: find, open, turn off or delete many at once.	在單一清單中檢視課程的所有觸發動作：尋找、開啟、停用或一次刪除多個。
 	Everything	全部內容
+	Everything is ready to check and publish.	一切都準備好了，可以檢查並發布。
 	Everything on the slides can be kept. Colours, fonts, positions and the player are up to the LMS.	投影片上的所有內容都能保留。色彩、字型、位置和播放器由 LMS 決定。
 	Exactly	固定
 	Exceeds course slide count ({total}); completes when all slides are viewed.	超過課程總投影片數（{total}）；檢視完所有投影片即算完成。
@@ -1952,6 +1982,7 @@
 	Find and replace…	尋找與取代…
 	Find text in the course and replace it.	在課程中尋找並取代文字。
 	Find the narration whose slide notes changed and make it again with the same voice.	尋找投影片備忘稿已變更的旁白，並用相同的語音重新產生。
+	Finish	完成
 	Finish editing the trigger first	請先完成觸發動作的編輯
 	Finish the inline suggestion first	請先完成目前的單筆建議
 	Finishing video…	正在完成影片…
@@ -1970,10 +2001,13 @@
 	Fits width to text. Turn on wrap or drag a side handle for fixed width.	寬度會自動符合文字。開啟自動換行或拖曳側邊控點即可改為固定寬度。
 	Five dated points open details.	五個時間點可點擊展開詳情。
 	Fix Spelling and Grammar	修正拼字與文法
+	Fix accessibility issues	修復無障礙問題
+	Fix all ({n})	全部修復（{n}）
 	Fix colours…	修正色彩…
 	Fix hard-to-read colours	修正難以閱讀的色彩
 	Fix hard-to-read colours…	修正難以閱讀的色彩…
 	Fix invalid numbers before applying	套用前請修正無效的數字
+	Fix tab order	修復 Tab 順序
 	Fix the first one	修復第一個問題
 	Fix the problems above first	請先修復上方的問題
 	Fix the problems listed above first	請先修復上方列出的問題
@@ -1985,6 +2019,8 @@
 	Fixed scale	固定比例
 	Fixed scale: a second is as long on every slide. Ctrl + wheel zooms in and out. Off, the whole slide always fits (Alt+0).	固定比例：每張投影片上 1 秒的長度都相同。Ctrl + 滾輪可放大與縮小。關閉後會一律顯示整張投影片（Alt+0）。
 	Fixed side menu	固定側邊選單
+	Fixed {n} things. {m} still need you.	已修復 {n} 項，還有 {m} 項需要您處理。
+	Fixes repeated tab order numbers, invalid phone places, decorative controls that already have a name, and empty slide titles in one step.	一次修復重複的 Tab 順序編號、無效的手機位置、已有名稱的裝飾控制項以及空白的投影片標題。
 	Flag	旗幟
 	Flashes off and on	閃爍亮暗
 	Flat	平頭
@@ -2106,6 +2142,7 @@
 	Give the selected objects a fill, an outline and a text colour from the theme.	為所選物件套用佈景主題的填滿、外框與文字色彩。
 	Give the selected shape another geometry; fill, outline, effects and text stay.	變更選取圖案的幾何形狀；填滿、外框、效果與文字維持不變。
 	Give the selected slides a design, keeping their content.	為選取的投影片套用設計，同時保留原有內容。
+	Give those without one an entrance: Fade	為沒有進入動畫的物件加上「淡化」進入動畫
 	Glossary	詞彙表
 	Glossary is already sorted A–Z	詞彙表已依 A–Z 排序
 	Glow	光暈
@@ -2115,6 +2152,8 @@
 	Go to	移至
 	Go to a time on the timeline	移至時間軸上的某個時間
 	Go to comment by {reviewer}	前往 {reviewer} 的註解
+	Go to question	前往題目
+	Go to slide	前往投影片
 	Go to slide "{title}" — {reason}	前往投影片「{title}」—— {reason}
 	Go to the object	移至物件
 	Go to the slide	移至投影片
@@ -2133,6 +2172,7 @@
 	Grid	格點
 	Grid and Guides	格點與參考線
 	Group	群組
+	Group ({count})	群組（{count}）
 	Group ({member_count})	群組（{member_count}）
 	Group animation	群組動畫
 	Group name	群組名稱
@@ -2184,6 +2224,7 @@
 	Hexagon	六邊形
 	Hidden	已隱藏
 	Hidden is built in — choose it in Initial or a trigger	「已隱藏」為內建狀態——請在「初始」或觸發動作中選擇
+	Hidden on phones	手機上已隱藏
 	Hide	隱藏
 	Hide (editor and player)	隱藏（編輯器與播放器）
 	Hide Background Graphics	隱藏背景圖形
@@ -2309,6 +2350,7 @@
 	In the player bar when there is room.	有空間時顯示在播放器控制列中。
 	In this course	此課程使用中
 	In use	使用中
+	In {panel}, click the {correct} or {incorrect} layer to see the feedback learners get.	在「{panel}」中點選「{correct}」或「{incorrect}」圖層，查看學員會看到的回饋。
 	Include current slide or selected text	包含目前投影片或選取的文字
 	Include microphone audio	包含麥克風音訊
 	Include question {n}	包含第 {n} 題
@@ -2643,6 +2685,7 @@
 	Less	較少
 	Less than	小於
 	Less than or equal to	小於或等於
+	Lesson complete	單元完成
 	Letters	英文字母
 	Level {n}	第 {n} 層
 	Library	素材庫
@@ -2662,6 +2705,7 @@
 	Lightens and back	變亮後還原
 	Lightning bolt	閃電
 	Likert scale	李克特量表
+	Limit the time	限制時間
 	Limit the time for this question	限制此題的時間
 	Limit the time to answer	限制作答時間
 	Line	直線
@@ -2709,6 +2753,7 @@
 	Locked	已鎖定
 	Locked objects cannot be moved or resized. Unlock the object to change it.	鎖定的物件無法移動或調整長度，請先解除鎖定再修改。
 	Locked objects cannot be synced. Unlock the object to change it.	已鎖定的物件無法同步。請先解除鎖定再修改。
+	Locked objects stay where they are.	鎖定的物件會留在原位。
 	Locked until timeline ends	在時間軸結束前鎖定
 	Logo	標誌
 	Longest side	最長邊
@@ -2740,6 +2785,7 @@
 	Make button from group	將群組設為按鈕
 	Make everything the same as the component again: the objects deleted from this copy come back, and so do the component's triggers	讓所有內容恢復成與元件相同：從此複本刪除的物件以及元件的觸發動作都會回來
 	Make it again from the objects on the Insert tab.	請用「插入」索引標籤上的物件重新製作。
+	Make it larger	放大一點
 	Make narration again	重新產生旁白
 	Make text and bullets appear when the narration says them.	讓文字與項目符號隨旁白念到時依序出現。
 	Make the bank again with Question Banks on the Slides tab.	請用「投影片」索引標籤上的「題庫」重新建立題庫。
@@ -2749,6 +2795,7 @@
 	Make the question again with Question on the Slides tab.	請用「投影片」索引標籤上的「題目」重新建立題目。
 	Make the selected buttons a group where choosing one deselects the others.	將選取的按鈕設為群組，選取其中一個時會自動取消其他按鈕。
 	Make the slide longer if a bar passes its end	若時間軸長條超出結尾，自動延長投影片
+	Make the text 16 px	將文字設為 16 px
 	Make the trigger again in the Triggers panel.	請在「觸發動作」面板重新建立觸發動作。
 	Make this copy ordinary objects that no longer follow the component	將此複本變成不再跟隨元件的一般物件
 	Making audio… part {done} of {total}	正在產生音訊…第 {done} / {total} 段
@@ -2909,6 +2956,7 @@
 	Move back to start	返回起點
 	Move backward	下移一層
 	Move before the jump	移至跳轉之前
+	Move block on phones	在手機上移動區塊
 	Move category down	下移類別
 	Move category up	上移類別
 	Move colour down	下移色彩
@@ -3108,6 +3156,7 @@
 	No layers on this slide	這張投影片沒有圖層
 	No linked objects	沒有已連結的物件
 	No locked objects on this slide	這張投影片上沒有鎖定物件
+	No longer decorative	取消裝飾標記
 	No masters yet.	目前還沒有母片。
 	No matches	沒有相符項目
 	No matching commands	沒有相符的指令
@@ -3121,6 +3170,7 @@
 	No microphone found	找不到麥克風
 	No microphone found; recording video only.	找不到麥克風，僅錄製影片畫面。
 	No object on this timeline has an end	此時間軸上沒有任何物件設定了結束時間
+	No objects can move.	沒有可移動的物件。
 	No other slides in this course	這個課程沒有其他投影片
 	No overrides to reset	沒有可重設的覆寫
 	No palette colours yet	目前沒有配色色彩
@@ -3205,6 +3255,7 @@
 	Not supported: 	不支援：
 	Not supported: {detail}	不支援：{detail}
 	Notched right arrow	凹尾向右箭頭
+	Note	附註
 	Notes	備忘稿
 	Notes added to View › Comments: {n}	已加到「檢視 › 註解」的備忘稿：{n}
 	Nothing copied yet	尚未複製任何內容
@@ -3288,6 +3339,8 @@
 	On touch screens, swipe left for Next and right for Previous.	在觸控螢幕上，向左滑動至下一頁，向右滑動回上一頁。
 	Once completed, the course stays completed; a failed quiz still records its score.	課程一旦完成就會維持完成狀態；未通過的測驗仍會記錄分數。
 	Once open, the course plays on without a connection. It cannot be opened from the LMS without one.	開啟一次後，課程可離線繼續播放。沒有網路時無法從 LMS 開啟。
+	One after another	依序開始
+	One after another…	依序開始…
 	One clean slide ready to author	一張乾淨的投影片，立即開始製作
 	One colour	單色
 	One column	單欄
@@ -3312,6 +3365,7 @@
 	Open	待處理
 	Open AI provider and model settings.	開啟 AI 提供者與模型設定。
 	Open AI settings	開啟 AI 設定
+	Open Check course, fix a warning, open Publish, and choose Web or LMS (SCORM).	開啟「檢查課程」修復警告，開啟「發布」，然後選擇「網頁」或「LMS」(SCORM)。
 	Open Feedback Layouts first	請先開啟回饋版面配置
 	Open Folder…	開啟資料夾…
 	Open Preferences › Transcription	開啟「偏好設定 › 語音轉錄」
@@ -3357,7 +3411,14 @@
 	Open the start screen and recent projects.	開啟起始畫面與最近的專案。
 	Open the translation guide on GitHub	在 GitHub 上開啟翻譯指南
 	Open the version from {when} as a new copy	將 {when} 的版本另開為新副本
+	Open the {panel} panel and type your question under {field}.	開啟「{panel}」面板，在「{field}」底下輸入題目。
 	Open the {panel} panel.	開啟「{panel}」面板。
+	Open the {tab} tab and choose {shape} or {picture} to add something visual to the slide.	開啟「{tab}」分頁，選擇「{shape}」或「{picture}」，為投影片加入視覺內容。
+	Open the {tab} tab and click {button} to add a layer on top of the slide.	開啟「{tab}」分頁，點選「{button}」，在投影片上方新增一個圖層。
+	Open the {tab} tab and click {button} to add a slide that shows the learner's score.	開啟「{tab}」分頁，點選「{button}」，新增一張顯示學員分數的投影片。
+	Open the {tab} tab, click the arrow beside {button}, and choose {kind}.	開啟「{tab}」分頁，點選「{button}」旁的箭頭，然後選擇「{kind}」。
+	Open the {tab} tab, click {button}, then click near the top of the slide.	開啟「{tab}」分頁，點選「{button}」，然後在投影片上方附近點一下。
+	Open the {tab} tab, click {button}, then drag on the slide to place it.	開啟「{tab}」分頁，點選「{button}」，然後在投影片上拖曳放置。
 	Open theme pack…	開啟佈景主題包…
 	Open trigger	開啟觸發動作
 	Open {group} in Properties.	在「屬性」中開啟「{group}」。
@@ -3387,7 +3448,9 @@
 	Orange	橙色
 	Orchard	Orchard
 	Order	順序
+	Order I selected them	依選取順序
 	Order and group	順序與群組
+	Order and start times	順序與開始時間
 	Order, align and distribute the selected objects.	調整選取物件的順序、對齊與分佈。
 	Orient to Path	依路徑調整方向
 	Orient to path	依路徑調整方向
@@ -3545,6 +3608,11 @@
 	Phone (Landscape)	手機（橫向）
 	Phone (Portrait)	手機（直向）
 	Phone layout	手機版面配置
+	Phone layout is off, so this slide shows whole on a phone.	「手機版面配置」已關閉，因此這張投影片在手機上會完整縮小顯示。
+	Phone view	手機檢視
+	Phone view shows slides, not components. Select a slide to see it on a phone.	手機檢視只會顯示投影片，不會顯示元件。請選取一張投影片以在手機上檢視。
+	Phone view shows slides, not feedback layouts. Leave Feedback Master to see a slide on a phone.	手機檢視只會顯示投影片，不會顯示回饋版面配置。請離開回饋母片以在手機上檢視投影片。
+	Phone view shows slides, not slide masters. Leave Master View to see a slide on a phone.	手機檢視只會顯示投影片，不會顯示投影片母片。請離開母片檢視以在手機上檢視投影片。
 	Photo stack	照片堆疊
 	Photos	相片
 	Pick a background from the theme colours.	從佈景主題色彩中選擇背景。
@@ -3678,6 +3746,7 @@
 	PowerPoint Presentation (*.pptx)	PowerPoint 簡報 (*.pptx)
 	PowerPoint…	PowerPoint…
 	Practice (not scored)	練習（不計分）
+	Practice: {lesson}	練習：{lesson}
 	Predefined process	預先定義程序
 	Preferences	偏好設定
 	Preferences…	偏好設定…
@@ -3729,6 +3798,7 @@
 	Publish settings	發布設定
 	Publish the course for the web or an LMS.	將課程發布至網頁或 LMS。
 	Publish this folder to the CourseCraft LTI server, then launch it from your platform.	將此資料夾發布至 CourseCraft LTI 伺服器，再從您的平台啟動。
+	Publish your course	發布您的課程
 	Published to {file_name}	已發布至 {file_name}
 	Publishing is not available in this build	此版本無法使用發布功能
 	Publishing stopped unexpectedly. Try again.	發布意外中斷，請再試一次。
@@ -3757,6 +3827,7 @@
 	Question banks	題庫
 	Question circle	圓形問號
 	Question prompt	題目文字
+	Question settings…	題目設定…
 	Question slides from a spreadsheet.	從試算表匯入題目投影片。
 	Question text	題目文字
 	Question type	題型
@@ -3772,6 +3843,7 @@
 	Quick Access Toolbar is full	快速存取工具列已滿
 	Quick Knowledge Check	快速隨堂測驗
 	Quick Styles	快速樣式
+	Quick check	小測驗
 	Quiet studio for long compliance courses	適合長篇法規訓練課程的沉靜風格
 	Quit	結束
 	Quit is desktop-only — close the browser tab to quit	「結束」僅適用於桌面版——請直接關閉瀏覽器分頁
@@ -3801,6 +3873,7 @@
 	Re-encoding media…	正在重新編碼媒體…
 	Re-record	重錄
 	Re-transcribe…	重新轉錄…
+	Read more	閱讀更多
 	Read-only variables the player keeps up to date	由播放器自動維持最新狀態的唯讀變數
 	Reading direction	閱讀方向
 	Reading part {part} of {total}	正在讀取第 {part} / {total} 部分
@@ -4325,6 +4398,7 @@
 	Select a slide to edit tab order.	請先選取投影片以編輯 Tab 順序。
 	Select a slide to insert text	請先選取投影片再插入文字
 	Select a slide to paste into	請先選取要貼上的投影片
+	Select a slide to see it on a phone.	請選取一張投影片以在手機上檢視。
 	Select a slide to write its notes.	請選取投影片以撰寫備忘稿。
 	Select a symbol first	請先選取符號
 	Select a table cell first	請先選取表格儲存格
@@ -4381,6 +4455,7 @@
 	Select one object	請選取單一物件
 	Select one object or group first	請先選取一個物件或群組
 	Select one object or group to copy its animations	請選取單一物件或群組以複製其動畫
+	Select one object to move it	請只選取一個物件來移動
 	Select one or more pictures	請選取一張或多張圖片
 	Select one picture	請選取單一圖片
 	Select one picture, video or audio	請選取單一圖片、影片或音訊
@@ -4403,6 +4478,8 @@
 	Select triggers first	請先選取觸發動作
 	Select two or more cells first	請先選取兩個以上的儲存格
 	Select two or more slides to preview them	請選取兩張以上的投影片以進行預覽
+	Select your new layer in {panel}, add a {text_box} or {shape}, and write a short message on it.	在「{panel}」中選取新圖層，新增「{text_box}」或「{shape}」，並寫上一句簡短的訊息。
+	Select your shape or picture, open the {tab} tab, and pick an effect under {group}.	選取您的圖案或圖片，開啟「{tab}」分頁，在「{group}」底下挑選一個效果。
 	Selected	已選取
 	Selected cell: click an edge to add or remove it	選取的儲存格：按一下邊緣即可加上或移除框線
 	Selected results slide no longer exists.	選取的結果投影片已不存在。
@@ -4462,6 +4539,7 @@
 	Set how many tries learners get on this question.	設定學員在此題可作答的次數。
 	Set input	設定輸入
 	Set link	設定連結
+	Set many questions	批次設定題目
 	Set marker	設定標記
 	Set media options	設定媒體選項
 	Set menu options	設定選單選項
@@ -4613,6 +4691,7 @@
 	Show layer {layer} and hide the other layers	顯示圖層 {layer} 並隱藏其他圖層
 	Show layer {layer} and keep the other layers	顯示圖層 {layer} 並保留其他圖層
 	Show objects off the slide	顯示投影片外物件
+	Show on phones	在手機上顯示
 	Show only the wrong answers	只顯示錯誤答案
 	Show only those needing attention	僅顯示需要注意的項目
 	Show or hide draggable alignment guides.	顯示或隱藏可拖曳的對齊參考線。
@@ -4651,6 +4730,7 @@
 	Shrink & turn	縮小並轉動
 	Shrink Font	縮小字型
 	Shrink text on overflow	文字溢出時自動縮小
+	Shuffle	隨機排列
 	Shuffle Answers	隨機排列答案
 	Shuffle choices	隨機排列選項
 	Shuffled each attempt	每次作答皆隨機排列
@@ -4668,6 +4748,7 @@
 	Size and Position…	大小與位置…
 	Size and position match Normal	大小與位置與「正常」相同
 	Skip	略過
+	Skip step	略過此步
 	Skipped 1 file (reached the {max} state limit).	已略過 1 個檔案（已達 {max} 個狀態上限）。
 	Skipped {n} image that changed or no longer exists.	已略過 {n} 張已變更或不存在的圖片。
 	Skipped {n} images that changed or no longer exist.	已略過 {n} 張已變更或已不存在的圖片。
@@ -4857,6 +4938,8 @@
 	Start over	重新開始
 	Start screen	開始畫面
 	Start selected objects here	在此開始選取的物件
+	Start the selected objects one after another, with a gap between them.	讓選取的物件依序開始，彼此之間留出間隔。
+	Start the selected objects one after another.	讓選取的物件依序開始。
 	Start this bullet here	在此開始此項目符號
 	Start time for {name}	{name} 的開始時間
 	Start timer	啟動計時器
@@ -4887,6 +4970,8 @@
 	Step {num} never ran: an earlier step left the slide, opened a lightbox or ended the course.	步驟 {num} 從未執行：先前的步驟離開了投影片、開啟了燈箱或結束了課程。
 	Step {num} ran: {action}.	步驟 {num} 已執行：{action}。
 	Step {num} was skipped: {detail}.	步驟 {num} 已略過：{detail}。
+	Step {step} of {total}	第 {step} 步，共 {total} 步
+	Step {step} of {total}: {text}	第 {step} 步，共 {total} 步：{text}
 	Stepped	階梯狀
 	Steps	步驟
 	Steps to reproduce	重現步驟
@@ -4990,6 +5075,7 @@
 	Taken off the quiz score for a wrong answer. The score never goes below zero.	答錯時從測驗分數扣除。分數不會低於零。
 	Takes effect the next time CourseCraft starts. Try OpenGL if the window flickers.	將於下次啟動 CourseCraft 時生效。若視窗閃爍，請嘗試改用 OpenGL。
 	Takes the place of Previous and Next until the question is answered.	在題目作答前取代「上一頁」與「下一頁」按鈕。
+	Takes this off the list. It comes back if you change what it is about.	將這項從清單中移除。如果變更了相關內容，它會再次出現。
 	Tall reflection	長幅反射
 	Taped corners	膠帶貼角
 	Target	目標
@@ -5127,6 +5213,7 @@
 	The course's languages and translation files.	課程的語言和翻譯檔。
 	The current scene's position in the course (1 is the first scene).	目前場景在課程中的順序（1 為第一個場景）。
 	The current scene's title.	目前場景的標題。
+	The current slide as a phone shows it, beside the slide.	在投影片旁顯示目前投影片在手機上的外觀。
 	The current slide's identifier.	目前投影片的識別碼。
 	The current slide's number in the menu (0 when it is hidden from the menu).	目前投影片在選單中的編號（若從選單隱藏則為 0）。
 	The current slide's position in its scene.	目前投影片在所屬場景中的順序。
@@ -5337,6 +5424,7 @@
 	This is already the first scene	這已經是第一個場景
 	This is already the last scene	這已經是最後一個場景
 	This is everything that would be shared besides your text.	除了您的文字以外，這些就是將會分享的全部資訊。
+	This is fine	這樣沒問題
 	This is the end of the preview	預覽已結束
 	This label is too long	此標籤過長
 	This language has no texts to translate	此語言沒有需要翻譯的文字
@@ -5346,9 +5434,11 @@
 	This look has a problem that stops it being saved as a pack.	此設計發生問題，無法另存為主題包。
 	This model follows the course's language ({language}).	此模型會跟隨課程語言（{language}）。
 	This model understands English only.	此模型僅支援英文。
+	This note blocks clicks until it is fixed.	問題修復前，這個附註會擋住點擊。
 	This object already has the maximum of {max} states. Skipped 1 file.	此物件已達 {max} 個狀態上限，已略過 1 個檔案。
 	This object already has the maximum of {max} states. Skipped {skipped} files.	此物件已達 {max} 個狀態上限，已略過 {skipped} 個檔案。
 	This object already has the maximum of {n} states.	此物件已達 {n} 個狀態上限。
+	This object is not in the phone column	這個物件不在手機單欄中
 	This object isn't in a group	這個物件不在群組內
 	This opens GitHub in your browser. Nothing is sent until you submit it there. You need a free GitHub account; if you don't have one, use Copy.	這會在瀏覽器中開啟 GitHub；在您送出前不會傳送任何資料。您需要免費的 GitHub 帳戶，如果沒有帳戶，請改用「複製」。
 	This pack has no slide designs.	這個主題包沒有投影片設計。
@@ -5381,6 +5471,7 @@
 	This slide already has a question	這張投影片已經有題目了
 	This slide already uses the theme background	這張投影片已使用佈景主題背景
 	This slide draws questions from a bank. Edit the draw in Properties.	這張投影片會從題庫抽題，請在「屬性」面板中編輯抽題設定。
+	This slide draws questions from a question bank. Select a slide in the bank to see it on a phone.	這張投影片從題庫抽取題目。請選取題庫裡的投影片以在手機上檢視。
 	This slide has no master	這張投影片沒有母片
 	This slide has no notes. Text written in its notes shows here, to read while recording.	這張投影片沒有備忘稿。寫在備忘稿裡的文字會顯示在這裡，方便錄音時照著唸。
 	This slide has no picture to use.	這張投影片沒有可用的圖片。
@@ -5391,6 +5482,12 @@
 	This slide is already the start slide of its scene	這張投影片已經是此場景的起始投影片
 	This slide only	僅此投影片
 	This slide requires videos to be watched before Next, but has no video objects; Next will be unlocked immediately.	此投影片要求先看完影片才能按「下一頁」，但投影片中沒有影片物件；「下一頁」將立即解鎖。
+	This slide shows whole on a phone	這張投影片在手機上完整顯示
+	This slide shows whole on a phone because an object can be dragged anywhere on it.	這張投影片上有可拖曳到任意位置的物件，因此在手機上完整顯示。
+	This slide shows whole on a phone because everything on it overlaps or belongs together.	這張投影片上的所有內容彼此重疊或屬於同一個整體，因此在手機上完整顯示。
+	This slide shows whole on a phone because it has a spotlight.	這張投影片包含聚光燈效果，因此在手機上完整顯示。
+	This slide shows whole on a phone because nothing but a background shows on it.	這張投影片只顯示背景，沒有其他內容，因此在手機上完整顯示。
+	This slide shows whole on a phone because what stands on its picture would be too small to touch.	圖片上的內容會太小而難以點按，因此這張投影片在手機上完整顯示。
 	This slide's master does not exist	這張投影片的母片已不存在
 	This slot already uses its automatic colour	此色槽目前已使用自動色彩
 	This slot requires a colour	此色槽需要指定色彩
@@ -5426,6 +5523,7 @@
 	Tick the objects that are answers, then mark the correct one.	勾選作為答案的物件，然後標記正確答案。
 	Tile	並排顯示
 	Time	時間
+	Time between them	間隔時間
 	Time limit	時間限制
 	Timed by	計時依據
 	Timeline	時間軸
@@ -5470,6 +5568,7 @@
 	Top left	左上
 	Top left corner	左上角
 	Top right	右上
+	Top to bottom, as you read	由上到下，依閱讀順序
 	Torn paper	手撕紙邊
 	Total row	合計列
 	Total {size}	總計 {size}
@@ -5550,18 +5649,24 @@
 	Trust this content	信任此內容
 	Try Again	再試一次
 	Try Again layer	再試一次圖層
+	Try a button	試試按鈕
 	Try again	再試一次
 	Turn	轉動
 	Turn off	關閉
+	Turn off autoplay	關閉自動播放
 	Turn on	開啟
 	Turn on Docked Panels first	請先開啟「停駐面板」
+	Turn on Phone layout	開啟手機版面配置
 	Turn on Phone layout in the Player window first	請先在「播放器」視窗中開啟「手機版面配置」
+	Turn on Phone layout to move blocks	請先開啟「手機版面配置」再移動區塊
 	Turn on Show the player bar first	請先開啟「顯示播放器控制列」
 	Turn on Slide menu first	請先開啟「投影片選單」
 	Turn the player bar on to use this	請開啟播放器控制列以使用此功能
 	Turn this slide into a graded question. Your objects stay where they are.	將這張投影片轉為計分題目，原有物件位置不變。
 	Turn this slide's own objects into a graded question.	將這張投影片現有的物件轉換為計分題目。
 	Turquoise	藍綠色
+	Tutorial complete: {title}	教學完成：{title}
+	Tutorials	教學
 	Two cards	雙卡片
 	Two columns	雙欄
 	Two decimals (3.50)	兩位小數 (3.50)
@@ -5573,8 +5678,10 @@
 	Type a message first	請先輸入訊息
 	Type a name first	請先輸入名稱
 	Type a name for the group	請輸入群組名稱
+	Type a number of seconds for the time between objects	輸入物件之間的間隔秒數
 	Type a number of seconds in each field	請在每個欄位中輸入秒數
 	Type a replacement	輸入取代字詞
+	Type a title for your slide, then click an empty part of the slide when you are done.	輸入投影片標題，完成後點選投影片的空白處。
 	Type at least one accepted answer.	請至少輸入一個可接受的答案。
 	Type at most 50 accepted answers.	最多輸入 50 個可接受的答案。
 	Type cover	文字封面
@@ -5589,6 +5696,8 @@
 	UPPERCASE	全部大寫
 	URL	URL
 	Uncover	揭開
+	Under {panel}, click the circle beside another choice to mark it as the right answer.	在「{panel}」面板中，點選另一個選項旁的圓圈，將它標記為正確答案。
+	Under {section}, click {fix} to fix the warning.	在「{section}」底下點選「{fix}」，修復這項警告。
 	Underline	底線
 	Undo	復原
 	Undo History…	復原記錄…
@@ -5672,6 +5781,7 @@
 	Use recording	使用這段錄音
 	Use rounded strokes for the selected icon.	為選取的圖示使用圓角筆畫。
 	Use sharp corners for the selected icon.	為選取的圖示使用尖角外觀。
+	Use slide text as title	使用投影片文字作為標題
 	Use text box…	使用文字方塊…
 	Use text box… (add one first)	使用文字方塊…（請先新增一個）
 	Use the dark editor appearance.	使用深色編輯器外觀。
@@ -5789,6 +5899,7 @@
 	Wait for the suggestions to finish	請等待建議產生完成
 	Wait for the transcription to finish	請等待語音轉錄完成
 	Wait for translation to finish	請等待翻譯完成
+	Walk through guided lessons in a practice course.	在練習課程中跟著引導一步步操作。
 	Warm paper	暖色紙張
 	Warning	警告
 	Warnings about this pack	關於此主題包的警告
@@ -5810,6 +5921,7 @@
 	Webcam recording needs the desktop app	網路攝影機錄影需要桌面版應用程式
 	Webcam video added	已新增網路攝影機影片
 	Weight	粗細
+	Welcome	歡迎
 	Welcome Screen	歡迎畫面
 	Welcome screen	歡迎畫面
 	What CourseCraft sends to the LMS when the learner finishes. Match what your LMS expects.	設定學員完成課程時，CourseCraft 要傳送給 LMS 的狀態。請配合您的 LMS 需求選擇。
@@ -5931,6 +6043,7 @@
 	You clicked {name}.	您點擊了 {name}。
 	You double-clicked {name}	您連按了兩下 {name}
 	You double-clicked {name}.	您連按了兩下 {name}。
+	You finished "{lesson}". This practice course stays open so you can keep exploring.	您已完成「{lesson}」。這個練習課程會保持開啟，方便您繼續探索。
 	You have no theme packs yet. Open a pack file, or save the course's theme as a pack.	您還沒有佈景主題包。可以開啟主題包檔案，或將目前課程的佈景主題另存為主題包。
 	You hovered over {name}	您將滑鼠移到 {name} 上
 	You hovered over {name}.	您將滑鼠移到 {name} 上。
@@ -5945,6 +6058,8 @@
 	You swiped to Next.	您滑動至「下一頁」。
 	You swiped to Previous.	您滑動至「上一頁」。
 	Your changes will be lost if you don't save them.	若不儲存，您的變更將會遺失。
+	Your first quiz	您的第一個測驗
+	Your first slide	您的第一張投影片
 	Your name	您的姓名
 	Your own buttons	您自己的按鈕
 	Your own menu	您自己的選單
@@ -6220,6 +6335,7 @@
 	{matches} on {slides}	共 {matches}，分布於 {slides}
 	{mb} MB	{mb} MB
 	{media} reaches {time}	{media} 播放到 {time}
+	{minutes} min	{minutes} 分鐘
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name}（按鈕群組）
@@ -6287,6 +6403,7 @@
 	{n} question more than asked for was left out.	已略去超出要求數量的 {n} 道題目。
 	{n} questions	{n} 個題目
 	{n} questions more than asked for were left out.	已略去超出要求數量的 {n} 道題目。
+	{n} questions selected	已選取 {n} 題
 	{n} s	{n} 秒
 	{n} scene	{n} 個場景
 	{n} scenes	{n} 個場景
@@ -6347,6 +6464,7 @@
 	{place} › Captions at {time}	{place} › {time} 的字幕
 	{place} › {label}	{place} › {label}
 	{place} › {layer} › {label}	{place} › {layer} › {label}
+	{place}: {label}	{place}：{label}
 	{place}\n{sentence}	{place}\n{sentence}
 	{points} points	{points} 分
 	{prefix} {command}	{prefix} {command}
@@ -6375,6 +6493,8 @@
 	{text} on {background}	{background} 上的{text}
 	{timeline} reaches {cue}	{timeline}到達{cue}
 	{timeline} reaches {time}	{timeline}到達 {time}
+	{title}, {minutes}	{title}，{minutes}
+	{title}, {minutes}, done	{title}，{minutes}，已完成
 	{title}: {reason} — needs a manual test	{title}：{reason} —— 需要手動測試
 	{translated} translated, {attention} need attention.	已翻譯 {translated} 筆，另有 {attention} 筆需要注意。
 	{type}. Uses: {n}	{type}。使用次數：{n}
@@ -6445,6 +6565,7 @@
 @id	component.insert	插入元件
 @id	component.rename	重新命名元件
 @id	component.reset	與元件相同
+@id	course.accept_finding	接受無障礙檢查結果
 @id	course.add_finish_button	新增「完成」按鈕
 @id	course.add_font	新增字型
 @id	course.audit	無障礙檢查
@@ -6452,6 +6573,7 @@
 @id	course.export_player	匯出播放器設定
 @id	course.export_xliff	匯出翻譯檔
 @id	course.find	尋找與取代
+@id	course.fix_accessibility	修復無障礙問題
 @id	course.fix_contrast	修正難以閱讀的色彩
 @id	course.import_outline	從大綱建立投影片
 @id	course.import_player	匯入播放器設定
@@ -6557,6 +6679,7 @@
 @id	object.move_to_layer	移到圖層
 @id	object.paste	貼上
 @id	object.patch_state	編輯狀態
+@id	object.phone_move	在手機上移動區塊
 @id	object.regroup	重新群組
 @id	object.remove_emphasis	移除強調動畫
 @id	object.remove_motion_path	移除移動路徑
@@ -6608,6 +6731,7 @@
 @id	panel.GridGuides	格點與參考線
 @id	panel.Layers	投影片圖層
 @id	panel.Notes	備忘稿
+@id	panel.Phone	手機檢視
 @id	panel.Properties	屬性
 @id	panel.Question	題目
 @id	panel.Slides	投影片
@@ -6652,6 +6776,7 @@
 @id	question.set_feedback_mode	設定回饋模式
 @id	question.set_hotspot_image	設定熱點圖片
 @id	question.set_kind	設定題目類型
+@id	question.set_many	批次設定題目
 @id	question.set_markers	設定熱點標記
 @id	question.set_options	設定題目選項
 @id	question.set_prompt_frame	放置題目文字
@@ -6740,6 +6865,7 @@
 @id	theme.set_color_slot	設定佈景主題色槽
 @id	theme.set_palette	設定佈景主題配色
 @id	theme.set_palette_color	變更配色色彩
+@id	timing.stagger	依序開始
 @id	transcript.to_webvtt	旁白字幕
 @id	trigger.add	新增觸發動作
 @id	trigger.delete	刪除觸發動作
@@ -7139,4 +7265,4 @@ timeline target	this layer	此圖層時間軸
 timeline target	timeline	時間軸
 verb	Format	格式
 verb	Open…	開啟…
-# end-of-catalog 7128
+# end-of-catalog 7254

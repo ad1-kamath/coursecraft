@@ -126,6 +126,7 @@
 	A bar or ring bound to a variable.	வேரியபிளுடன் இணைந்த பட்டை அல்லது வளையம்.
 	A bold technical look: near black, one vivid accent, thick bars and square corners.	துணிச்சலான தொழில்நுட்பத் தோற்றம்: அடர் கருப்புப் பின்னணி, ஒரு பளிச்சென்ற அக்சென்ட் நிறம், தடித்த பட்டைகள், கூர்மையான மூலைகள்.
 	A built-in look for the whole table. It replaces the cells' own fills and borders.	முழு அட்டவணைக்கும் உள்ளமைந்த தோற்றம். செல்களின் சொந்த நிரப்புகளையும் பார்டர்களையும் இது மாற்றும்.
+	A button that opens a layer	லேயரைத் திறக்கும் பட்டன்
 	A calm corporate look: deep blue green, a slim side rail and quiet panels.	அமைதியான அலுவலகத் தோற்றம்: ஆழ்ந்த நீல-பச்சை நிறம், மெல்லிய பக்கப் பட்டை, எளிமையான பேனல்கள்.
 	A calm look for long courses. 	நீண்ட கோர்ஸ்களுக்கான அமைதியான தோற்றம். 
 	A calm look for short courses.	குறுகிய கோர்ஸ்களுக்கு அமைதியான தோற்றம்.
@@ -232,6 +233,8 @@
 	Accent 6	அக்சென்ட் 6
 	Accent colour	அக்சென்ட் நிறம்
 	Accents	அக்சென்ட்கள்
+	Accept accessibility finding	அணுகல்தன்மைக் குறிப்பை ஏற்றுக்கொள்
+	Accepted ({n})	ஏற்றுக்கொள்ளப்பட்டவை ({n})
 	Accepted answer	ஏற்கும் பதில்
 	Accepted answers	ஏற்கும் பதில்கள்
 	Accepted answers, one per line:	ஏற்கும் பதில்கள், ஒரு வரிக்கு ஒன்று:
@@ -262,7 +265,9 @@
 	Add Submit button	“சமர்ப்பி” பட்டன் சேர்
 	Add Try Again layer	“மீண்டும் முயலவும்” லேயர் சேர்
 	Add a button	பட்டன் சேர்
+	Add a button below, then show a layer when it is clicked.	கீழே ஒரு பட்டனைச் சேர்த்து, அதைக் கிளிக் செய்யும்போது ஒரு லேயரைக் காட்டவும்.
 	Add a button to the last slide that completes the course	கோர்ஸை முடிக்கும் பட்டனைக் கடைசி ஸ்லைடில் சேர்
+	Add a button, make a layer with a message, connect them with a trigger, and preview it.	ஒரு பட்டனைச் சேர்த்து, செய்தியுடன் ஒரு லேயரை உருவாக்கி, இரண்டையும் ட்ரிகர் மூலம் இணைத்து பிரிவியூ பார்க்கவும்.
 	Add a clickable link to open a web address or jump to a slide.	வெப் முகவரியைத் திறக்க அல்லது ஒரு ஸ்லைடுக்குத் தாவ ஒரு லிங்க் சேர்க்கவும்.
 	Add a cue at the playhead that doesn't pause (for triggers)	பிளேஹெட் இருக்கும் இடத்தில் இடைநிறுத்தாத க்யூ சேர் (ட்ரிகர்களுக்கு)
 	Add a cue at the playhead that pauses the video there	பிளேஹெட் இருக்கும் இடத்தில் வீடியோவை இடைநிறுத்தும் க்யூ சேர்
@@ -277,6 +282,8 @@
 	Add a link	இணைப்பு சேர்
 	Add a menu entry	மெனு உள்ளீடு சேர்
 	Add a motion path on the Animations tab.	அனிமேஷன்கள் டேபில் ஒரு நகர்வுப் பாதையைச் சேர்க்கவும்.
+	Add a multiple choice question after this slide.	இந்த ஸ்லைடுக்குப் பிறகு ஒரு பல தேர்வுக் கேள்வியைச் சேர்க்கவும்.
+	Add a multiple choice question, mark the answer, check feedback, and add a results slide.	பல தேர்வுக் கேள்வியைச் சேர்த்து, சரியான பதிலைக் குறிப்பிட்டு, ஃபீட்பேக்கைச் சரிபார்த்து, ரிசல்ட் ஸ்லைடைச் சேர்க்கவும்.
 	Add a new, empty slide master.	புதிய காலி ஸ்லைடு மாஸ்டரைச் சேர்க்கவும்.
 	Add a picture or a video to the question slide	கேள்வி ஸ்லைடில் ஒரு படம் அல்லது வீடியோவைச் சேர்
 	Add a picture or an audio clip to this feedback layer	இந்த ஃபீட்பேக் லேயரில் ஒரு படம் அல்லது ஆடியோ கிளிப்பைச் சேர்
@@ -298,10 +305,12 @@
 	Add a slide first	முதலில் ஒரு ஸ்லைடைச் சேர்க்கவும்
 	Add a slide first.	முதலில் ஒரு ஸ்லைடைச் சேர்க்கவும்.
 	Add a text box or button to the slide first. An answer can then take its text and look from it (it must have no click trigger)	முதலில் ஸ்லைடில் ஒரு டெக்ஸ்ட் பாக்ஸ் அல்லது பட்டனைச் சேர்க்கவும். பிறகு ஒரு பதில் அதிலிருந்து டெக்ஸ்ட்டையும் தோற்றத்தையும் எடுக்கலாம் (அதற்குக் கிளிக் ட்ரிகர் இருக்கக்கூடாது)
+	Add a title, insert a shape or picture, animate it, and preview it.	ஒரு தலைப்பைச் சேர்த்து, வடிவம் அல்லது படத்தைச் செருகி, அனிமேஷன் கொடுத்து பிரிவியூ பார்க்கவும்.
 	Add a trigger that runs when this button is clicked.	இந்தப் பட்டனைக் கிளிக் செய்தால் இயங்கும் ட்ரிகரைச் சேர்க்கவும்.
 	Add a trigger to the selected object or the slide.	தேர்ந்தெடுத்த ஆப்ஜெக்ட் அல்லது ஸ்லைடுக்கு ட்ரிகர் சேர்க்கவும்.
 	Add a variable first	முதலில் ஒரு வேரியபிளைச் சேர்க்கவும்
 	Add accepted answer	ஏற்கும் பதில் சேர்
+	Add alt text…	ஆல்ட் டெக்ஸ்ட் சேர்…
 	Add an action	செயல் சேர்
 	Add an audio clip that plays when the question slide shows	கேள்வி ஸ்லைடு தெரியும்போது ஒலிக்கும் ஆடியோ கிளிப்பைச் சேர்
 	Add an emphasis to the selected objects, at the playhead.	பிளேஹெட்டில், தேர்ந்தெடுத்த ஆப்ஜெக்ட்களுக்கு எம்ஃபசிஸ் சேர்க்கவும்.
@@ -311,6 +320,7 @@
 	Add at least one slide to the outline	அவுட்லைனில் குறைந்தது ஒரு ஸ்லைடைச் சேர்க்கவும்
 	Add at least two terms to sort	வரிசைப்படுத்த குறைந்தது இரண்டு சொற்களைச் சேர்க்கவும்
 	Add captions from a WebVTT or SRT file.	WebVTT அல்லது SRT ஃபைலிலிருந்து கேப்ஷன்களைச் சேர்க்கவும்.
+	Add captions…	கேப்ஷன்கள் சேர்…
 	Add category	வகை சேர்
 	Add colour	நிறம் சேர்
 	Add comment	கருத்தைச் சேர்
@@ -319,6 +329,7 @@
 	Add cue point	க்யூ புள்ளி சேர்
 	Add cue point on focused timeline	ஃபோகஸில் உள்ள டைம்லைனில் க்யூ புள்ளி சேர்
 	Add current colours as a variant	இப்போதைய நிறங்களை ஒரு வகையாகச் சேர்
+	Add description	விளக்கம் சேர்
 	Add drag item	இழுக்கும் உருப்படி சேர்
 	Add emphasis	எம்ஃபசிஸ் சேர்
 	Add feedback layers	ஃபீட்பேக் லேயர்கள் சேர்
@@ -464,14 +475,17 @@
 	Already at minimum zoom	ஏற்கனவே குறைந்தபட்ச ஜூமில் உள்ளது
 	Already at the back	ஏற்கனவே எல்லாவற்றுக்கும் பின்னால் உள்ளது
 	Already at the bottom	ஏற்கனவே கீழே உள்ளது
+	Already at the bottom of the column	ஏற்கனவே நெடுவரிசையின் கடைசியில் உள்ளது
 	Already at the first level	ஏற்கனவே முதல் நிலையில் உள்ளது
 	Already at the front	ஏற்கனவே எல்லாவற்றுக்கும் முன்னால் உள்ளது
 	Already at the top	ஏற்கனவே மேலே உள்ளது
+	Already at the top of the column	ஏற்கனவே நெடுவரிசையின் முதலில் உள்ளது
 	Already automatic	ஏற்கனவே தானியங்கி
 	Already first	ஏற்கனவே முதல்
 	Already first colour	ஏற்கனவே முதல் நிறம்
 	Already first custom state	ஏற்கனவே முதல் தனிப்பயன் ஸ்டேட்
 	Already first option	ஏற்கனவே முதல் விருப்பம்
+	Already hidden on phones	ஃபோன்களில் ஏற்கனவே மறைந்துள்ளது
 	Already in front	ஏற்கனவே முன்னால் உள்ளது
 	Already last	ஏற்கனவே கடைசி
 	Already last colour	ஏற்கனவே கடைசி நிறம்
@@ -536,6 +550,7 @@
 	Applies to the selected object.	தேர்ந்தெடுத்த ஆப்ஜெக்ட்டுக்குப் பொருந்தும்.
 	Applies to the transcription models below and the Kokoro voice. Takes effect the next time a model is loaded.	கீழே உள்ள டிரான்ஸ்கிரிப்ஷன் மாடல்களுக்கும் Kokoro குரலுக்கும் பொருந்தும். அடுத்த முறை ஒரு மாடல் ஏற்றப்படும்போது நடைமுறைக்கு வரும்.
 	Applies to {count} selected objects. A field left empty keeps each object's own value.	தேர்ந்தெடுத்த {count} ஆப்ஜெக்ட்களுக்குப் பொருந்தும். காலியாக விட்ட புலத்தில் ஒவ்வொரு ஆப்ஜெக்ட்டின் சொந்த மதிப்பு இருக்கும்.
+	Applies to {n} of {m}	{m} இல் {n} கேள்விகளுக்குப் பொருந்தும்
 	Apply	பயன்படுத்து
 	Apply Layout	லேஅவுட்டைப் பயன்படுத்து
 	Apply To All	அனைத்திற்கும் பயன்படுத்து
@@ -656,6 +671,7 @@
 	Back	பின்செல்
 	Back action button	பின் செயல் பட்டன்
 	Back to course	கோர்ஸுக்குத் திரும்பு
+	Back to front	பின்னாலிருந்து முன்னால்
 	Back to the slide canvas	ஸ்லைடு கேன்வாஸுக்குத் திரும்பு
 	Back to the slide canvas.	ஸ்லைடு கேன்வாஸுக்குத் திரும்பவும்.
 	Backdrop blur	பின்புல மங்கல்
@@ -991,6 +1007,7 @@
 	Choose whether the video plays automatically or when clicked.	வீடியோ தானாக ப்ளே ஆக வேண்டுமா, கிளிக் செய்தால் ஆக வேண்டுமா என்று தேர்வுசெய்யவும்.
 	Choose whether the video starts by itself.	வீடியோ தானாகத் தொடங்க வேண்டுமா என்பதைத் தேர்ந்தெடுக்கவும்.
 	Choose which results slide scores this question.	இந்தக் கேள்விக்கு எந்த ரிசல்ட் ஸ்லைடு ஸ்கோர் தரும் என்று தேர்வுசெய்யவும்.
+	Choose {web} or {lms} (SCORM) in the side list. When you click {publish}, CourseCraft asks where to save the zip file or downloads it in your browser.	பக்கத்துப் பட்டியலில் “{web}” அல்லது “{lms}” (SCORM) என்பதைத் தேர்ந்தெடுக்கவும். “{publish}” என்பதைக் கிளிக் செய்யும்போது, zip ஃபைலை எங்கே சேமிப்பது என்று CourseCraft கேட்கும் அல்லது உங்கள் பிரவுசரில் பதிவிறக்கும்.
 	Choose…	தேர்ந்தெடு…
 	Chord	வட்டத்துண்டு
 	Circle	வட்டம்
@@ -1005,6 +1022,7 @@
 	Clear background	பின்னணியை அழி
 	Clear filter	ஃபில்டரை அழி
 	Clear filters	ஃபில்டர்களை அழி
+	Clear phone place	ஃபோன் இடத்தை நீக்கு
 	Clear text formatting	டெக்ஸ்ட் ஃபார்மேட்டிங்கை அழி
 	Click Play to preview captions alongside the media.	மீடியாவுடன் கேப்ஷன்களைப் பார்க்க “ப்ளே” என்பதைக் கிளிக் செய்யவும்.
 	Click a cell to edit its text and fill	டெக்ஸ்ட்டையும் நிரப்பையும் திருத்த ஒரு செல்லைக் கிளிக் செய்யவும்
@@ -1016,6 +1034,9 @@
 	Click on the slide to add a single-line label, or drag to draw a fixed-width text box.	ஒரு வரி லேபிள் சேர்க்க ஸ்லைடில் கிளிக் செய்யவும், அல்லது நிலையான அகல டெக்ஸ்ட் பாக்ஸ் வரைய இழுக்கவும்.
 	Click on “{name}”	“{name}”-ஐக் கிளிக் செய்யும்போது
 	Click one or more target regions on an image or slide.	படம் அல்லது ஸ்லைடில் ஒன்று அல்லது அதற்கு மேற்பட்ட இலக்குப் பகுதிகளைக் கிளிக் செய்யவும்.
+	Click the arrow beside {preview} at the top of the window and choose {whole_course} to try your question and see your score.	உங்கள் கேள்வியை முயற்சித்து ஸ்கோரைப் பார்க்க, விண்டோவின் மேலே “{preview}” அருகிலுள்ள அம்புக்குறியைக் கிளிக் செய்து “{whole_course}” என்பதைத் தேர்ந்தெடுக்கவும்.
+	Click the button to see a note.	குறிப்பைப் பார்க்க பட்டனைக் கிளிக் செய்யவும்.
+	Click the check button at the bottom of the window to open {dialog}.	“{dialog}” விண்டோவைத் திறக்க, விண்டோவின் கீழே உள்ள சரிபார்ப்பு பட்டனைக் கிளிக் செய்யவும்.
 	Click the picture to place the hotspot, or type its position in pixels.	ஹாட்ஸ்பாட்டை வைக்கப் படத்தைக் கிளிக் செய்யவும், அல்லது அதன் இடத்தைப் பிக்சல்களில் டைப் செய்யவும்.
 	Click to add content	உள்ளடக்கம் சேர்க்க கிளிக் செய்யவும்
 	Click to add media	மீடியா சேர்க்க கிளிக் செய்யவும்
@@ -1030,6 +1051,11 @@
 	Click to select the referenced slide and object	குறிப்பிட்ட ஸ்லைடையும் ஆப்ஜெக்ட்டையும் தேர்ந்தெடுக்கக் கிளிக் செய்யவும்
 	Click to show it, double-click to edit it	காட்ட கிளிக் செய்யவும், திருத்த இருமுறை கிளிக் செய்யவும்
 	Click to view error history	பிழை வரலாற்றைப் பார்க்கக் கிளிக் செய்யவும்
+	Click {base} in {panel}, select your button, open {tab}, click {action}, choose {show_layer}, and click {add}.	{panel} பேனலில் “{base}” என்பதைக் கிளிக் செய்து, உங்கள் பட்டனைத் தேர்ந்தெடுத்து, {tab} டேபைத் திறந்து, “{action}” என்பதைக் கிளிக் செய்து, “{show_layer}” என்பதைத் தேர்ந்தெடுத்து, “{add}” என்பதைக் கிளிக் செய்யவும்.
+	Click {close} in {dialog} to go back to your slide.	உங்கள் ஸ்லைடுக்குத் திரும்ப, “{dialog}” விண்டோவில் “{close}” என்பதைக் கிளிக் செய்யவும்.
+	Click {preview} at the top of the window to see how your slide looks and moves.	உங்கள் ஸ்லைடு எப்படித் தெரிகிறது, எப்படி இயங்குகிறது என்று பார்க்க, விண்டோவின் மேலே உள்ள “{preview}” என்பதைக் கிளிக் செய்யவும்.
+	Click {preview} at the top of the window, then click your button to open the layer.	விண்டோவின் மேலே உள்ள “{preview}” என்பதைக் கிளிக் செய்து, லேயரைத் திறக்க உங்கள் பட்டனைக் கிளிக் செய்யவும்.
+	Click {publish} at the top of the window to open {dialog}.	“{dialog}” விண்டோவைத் திறக்க, விண்டோவின் மேலே உள்ள “{publish}” என்பதைக் கிளிக் செய்யவும்.
 	Clicked Next: Next is locked until all videos on this slide are watched.	“அடுத்து” கிளிக்: இந்த ஸ்லைடில் உள்ள எல்லா வீடியோக்களையும் பார்க்கும் வரை “அடுத்து” பூட்டப்பட்டிருக்கும்.
 	Clicked Next: Next is locked.	“அடுத்து” கிளிக்: “அடுத்து” பூட்டப்பட்டுள்ளது.
 	Clicked Previous: Previous is locked.	“முந்தைய” கிளிக் செய்யப்பட்டது: “முந்தைய” பூட்டப்பட்டுள்ளது.
@@ -1059,6 +1085,7 @@
 	Close the trigger editor to duplicate triggers	ட்ரிகர்களை நகலாக்க ட்ரிகர் எடிட்டரை மூடவும்
 	Close the trigger editor to reorder triggers	ட்ரிகர்களின் வரிசையை மாற்ற ட்ரிகர் எடிட்டரை மூடவும்
 	Close this slide's tab	இந்த ஸ்லைடின் டேப்பை மூடு
+	Close tutorial	டுடோரியலை மூடு
 	Close window	விண்டோவை மூடு
 	Closed	மூடியது
 	Closed Captions	கேப்ஷன்கள் (CC)
@@ -1625,6 +1652,7 @@
 	Drag on the slide to place a button.	பட்டன் வைக்க ஸ்லைடில் இழுக்கவும்.
 	Drag over	இழுத்து மேலே
 	Drag the crop handles on the canvas; Enter applies.	கேன்வாஸில் க்ராப் ஹேண்டில்களை இழுக்கவும்; Enter பயன்படுத்தும்.
+	Drag the shape or picture to a new spot on the slide.	வடிவம் அல்லது படத்தை ஸ்லைடின் புதிய இடத்திற்கு இழுத்துச் செல்லவும்.
 	Drag to draw the {tool}	{tool} வரைய இழுக்கவும்
 	Draggable	இழுக்கக்கூடியது
 	Draggable object	இழுக்கக்கூடிய ஆப்ஜெக்ட்
@@ -1670,6 +1698,7 @@
 	Duplicates skipped: {n}	தவிர்த்த நகல்கள்: {n}
 	Duration	கால அளவு
 	Each accepted answer can be at most 500 characters.	ஒவ்வொரு ஏற்கும் பதிலும் அதிகபட்சம் 500 எழுத்துகள் வரை இருக்கலாம்.
+	Each lesson opens a new practice course and walks you through the steps.	ஒவ்வொரு பாடமும் ஒரு புதிய பயிற்சி கோர்ஸைத் திறந்து, ஒவ்வொரு படியாக உங்களுக்கு வழிகாட்டும்.
 	Each one scores its own questions and has its own passing score.	ஒவ்வொன்றும் தன் கேள்விகளுக்கு ஸ்கோர் தரும், தனக்கான தேர்ச்சி ஸ்கோரைக் கொண்டிருக்கும்.
 	Each save keeps the file it replaced. 0 turns versions off.	ஒவ்வொரு சேமிப்பும் மாற்றிய ஃபைலை வைத்திருக்கும். 0 என்றால் பதிப்புகள் ஆஃப்.
 	Each save keeps the file it replaced. Open as copy never changes your project.	ஒவ்வொரு சேமிப்பும் மாற்றிய ஃபைலை வைத்திருக்கும். “நகலாகத் திற” உங்கள் ப்ராஜெக்ட்டை ஒருபோதும் மாற்றாது.
@@ -1819,6 +1848,7 @@
 	Every text setting: font, paragraph, text box, in Properties › Object › Text. Opens by itself when you edit text.	எல்லா டெக்ஸ்ட் அமைப்புகளும்: ஃபான்ட், பத்தி, டெக்ஸ்ட் பாக்ஸ் — “பண்புகள் › ஆப்ஜெக்ட் › டெக்ஸ்ட்”-இல். டெக்ஸ்ட்டைத் திருத்தும்போது தானாகத் திறக்கும்.
 	Every trigger of the course in one list: find, open, turn off or delete many at once.	கோர்ஸின் எல்லா ட்ரிகர்களும் ஒரே பட்டியலில்: பலவற்றை ஒரே முறையில் கண்டறியலாம், திறக்கலாம், முடக்கலாம் அல்லது நீக்கலாம்.
 	Everything	எல்லாம்
+	Everything is ready to check and publish.	சரிபார்க்கவும் பப்ளிஷ் செய்யவும் எல்லாம் தயாராக உள்ளது.
 	Everything on the slides can be kept. Colours, fonts, positions and the player are up to the LMS.	ஸ்லைடுகளில் உள்ள அனைத்தையும் வைத்துக்கொள்ளலாம். நிறங்கள், ஃபான்ட்டுகள், நிலைகள், பிளேயர் ஆகியவை LMS-ஐப் பொறுத்தது.
 	Exactly	துல்லியமாக
 	Exceeds course slide count ({total}); completes when all slides are viewed.	கோர்ஸின் ஸ்லைடு எண்ணிக்கையை ({total}) மீறுகிறது; எல்லா ஸ்லைடுகளையும் பார்த்ததும் நிறைவாகும்.
@@ -1952,6 +1982,7 @@
 	Find and replace…	கண்டறிந்து மாற்று…
 	Find text in the course and replace it.	கோர்ஸில் டெக்ஸ்ட்டைக் கண்டறிந்து மாற்றவும்.
 	Find the narration whose slide notes changed and make it again with the same voice.	ஸ்லைடு குறிப்புகள் மாறிய நரேஷனைக் கண்டறிந்து அதே குரலில் மீண்டும் உருவாக்கவும்.
+	Finish	முடி
 	Finish editing the trigger first	முதலில் ட்ரிகரைத் திருத்தி முடிக்கவும்
 	Finish the inline suggestion first	முதலில் உள்ளே காட்டும் பரிந்துரையை முடிக்கவும்
 	Finishing video…	வீடியோ முடிக்கப்படுகிறது…
@@ -1970,10 +2001,13 @@
 	Fits width to text. Turn on wrap or drag a side handle for fixed width.	அகலம் டெக்ஸ்ட்டுக்குப் பொருந்தும். நிலையான அகலத்துக்கு மடிப்பை ஆன் செய்யவும் அல்லது பக்க ஹேண்டிலை இழுக்கவும்.
 	Five dated points open details.	தேதியிட்ட ஐந்து புள்ளிகள் விவரங்களைத் திறக்கும்.
 	Fix Spelling and Grammar	எழுத்துப்பிழை, இலக்கணம் சரிசெய்
+	Fix accessibility issues	அணுகல்தன்மைச் சிக்கல்களைச் சரிசெய்
+	Fix all ({n})	அனைத்தையும் சரிசெய் ({n})
 	Fix colours…	நிறங்களைச் சரிசெய்…
 	Fix hard-to-read colours	படிக்கக் கடினமான நிறங்களைச் சரிசெய்
 	Fix hard-to-read colours…	படிக்கக் கடினமான நிறங்களைச் சரிசெய்…
 	Fix invalid numbers before applying	பயன்படுத்தும் முன் தவறான எண்களைச் சரிசெய்யவும்
+	Fix tab order	டேப் வரிசையைச் சரிசெய்
 	Fix the first one	முதலாவதைச் சரிசெய்
 	Fix the problems above first	முதலில் மேலே உள்ள பிரச்சனைகளைச் சரிசெய்யவும்
 	Fix the problems listed above first	முதலில் மேலே பட்டியலிட்ட பிரச்சனைகளைச் சரிசெய்யவும்
@@ -1985,6 +2019,8 @@
 	Fixed scale	நிலையான ஸ்கேல்
 	Fixed scale: a second is as long on every slide. Ctrl + wheel zooms in and out. Off, the whole slide always fits (Alt+0).	நிலையான ஸ்கேல்: ஒவ்வொரு ஸ்லைடிலும் ஒரு வினாடி ஒரே நீளத்தில் இருக்கும். Ctrl + வீல் மூலம் ஜூம் இன்/அவுட் செய்யவும். அணைத்திருந்தால், முழு ஸ்லைடும் எப்போதும் பொருந்தியிருக்கும் (Alt+0).
 	Fixed side menu	நிலையான பக்க மெனு
+	Fixed {n} things. {m} still need you.	{n} விஷயங்கள் சரிசெய்யப்பட்டன. {m} விஷயங்களுக்கு இன்னும் உங்கள் கவனம் தேவை.
+	Fixes repeated tab order numbers, invalid phone places, decorative controls that already have a name, and empty slide titles in one step.	திரும்பத் திரும்ப வரும் டேப் வரிசை எண்கள், தவறான ஃபோன் இடங்கள், ஏற்கனவே பெயர் உள்ள அலங்கார கன்ட்ரோல்கள், காலியான ஸ்லைடு தலைப்புகள் ஆகியவற்றை ஒரே படியில் சரிசெய்யும்.
 	Flag	கொடி
 	Flashes off and on	மின்னி மறைந்து வருதல்
 	Flat	தட்டை
@@ -2106,6 +2142,7 @@
 	Give the selected objects a fill, an outline and a text colour from the theme.	தேர்ந்தெடுத்த ஆப்ஜெக்ட்களுக்கு தீமிலிருந்து நிரப்பு, அவுட்லைன் மற்றும் டெக்ஸ்ட் நிறம் கொடுக்கவும்.
 	Give the selected shape another geometry; fill, outline, effects and text stay.	தேர்ந்தெடுத்த வடிவத்துக்கு வேறு உருவம் கொடுக்கவும்; நிரப்பு, அவுட்லைன், எஃபெக்ட்கள், டெக்ஸ்ட் அப்படியே இருக்கும்.
 	Give the selected slides a design, keeping their content.	தேர்ந்தெடுத்த ஸ்லைடுகளுக்கு, உள்ளடக்கத்தை வைத்துக்கொண்டு ஒரு டிசைன் கொடுக்கவும்.
+	Give those without one an entrance: Fade	உள்ளே வரும் அனிமேஷன் இல்லாதவற்றுக்கு இதைக் கொடு: ஃபேட்
 	Glossary	கிளாசரி
 	Glossary is already sorted A–Z	கிளாசரி ஏற்கனவே A–Z வரிசையில் உள்ளது
 	Glow	பிரகாசம்
@@ -2115,6 +2152,8 @@
 	Go to	இங்கே செல்
 	Go to a time on the timeline	டைம்லைனில் ஒரு நேரத்துக்குச் செல்
 	Go to comment by {reviewer}	{reviewer} எழுதிய கருத்துக்குச் செல்
+	Go to question	கேள்விக்குச் செல்
+	Go to slide	ஸ்லைடுக்குச் செல்
 	Go to slide "{title}" — {reason}	“{title}” ஸ்லைடுக்குச் செல் — {reason}
 	Go to the object	ஆப்ஜெக்ட்டுக்குச் செல்
 	Go to the slide	ஸ்லைடுக்குச் செல்
@@ -2133,6 +2172,7 @@
 	Grid	கிரிட்
 	Grid and Guides	கிரிட், அளவுகோட்டு வரிகள்
 	Group	குரூப் செய்
+	Group ({count})	குரூப் ({count})
 	Group ({member_count})	குரூப் ({member_count})
 	Group animation	குரூப் அனிமேஷன்
 	Group name	குரூப் பெயர்
@@ -2184,6 +2224,7 @@
 	Hexagon	அறுகோணம்
 	Hidden	மறைக்கப்பட்டது
 	Hidden is built in — choose it in Initial or a trigger	“மறைந்தது” உள்ளமைந்தது — “தொடக்கம்” அல்லது ட்ரிகரில் தேர்வுசெய்யவும்
+	Hidden on phones	ஃபோன்களில் மறைக்கப்பட்டது
 	Hide	மறை
 	Hide (editor and player)	மறை (எடிட்டரிலும் பிளேயரிலும்)
 	Hide Background Graphics	பின்னணிப் படங்களை மறை
@@ -2309,6 +2350,7 @@
 	In the player bar when there is room.	இடம் இருக்கும்போது பிளேயர் பட்டையில் தெரியும்.
 	In this course	இந்த கோர்ஸில்
 	In use	பயன்பாட்டில்
+	In {panel}, click the {correct} or {incorrect} layer to see the feedback learners get.	கற்பவர்களுக்குக் கிடைக்கும் ஃபீட்பேக்கைப் பார்க்க, {panel} பேனலில் உள்ள “{correct}” அல்லது “{incorrect}” லேயரைக் கிளிக் செய்யவும்.
 	Include current slide or selected text	இப்போதைய ஸ்லைடு அல்லது தேர்ந்தெடுத்த டெக்ஸ்ட்டைச் சேர்
 	Include microphone audio	மைக்ரோஃபோன் ஒலியையும் சேர்
 	Include question {n}	கேள்வி {n}-ஐச் சேர்
@@ -2643,6 +2685,7 @@
 	Less	குறைவு
 	Less than	இதைவிடக் குறைவு
 	Less than or equal to	குறைவு அல்லது சமம்
+	Lesson complete	பாடம் முடிந்தது
 	Letters	எழுத்துகள்
 	Level {n}	நிலை {n}
 	Library	லைப்ரரி
@@ -2662,6 +2705,7 @@
 	Lightens and back	வெளிறி மீண்டும் வருதல்
 	Lightning bolt	மின்னல்
 	Likert scale	Likert அளவுகோல்
+	Limit the time	நேர வரம்பு வை
 	Limit the time for this question	இந்தக் கேள்விக்கான நேரத்தை வரம்பிடு
 	Limit the time to answer	பதிலளிக்கும் நேரத்தை வரம்பிடு
 	Line	கோடு
@@ -2709,6 +2753,7 @@
 	Locked	பூட்டப்பட்டது
 	Locked objects cannot be moved or resized. Unlock the object to change it.	பூட்டிய ஆப்ஜெக்ட்களை நகர்த்தவோ அளவு மாற்றவோ முடியாது. மாற்ற, ஆப்ஜெக்ட்டின் பூட்டைத் திறக்கவும்.
 	Locked objects cannot be synced. Unlock the object to change it.	பூட்டிய ஆப்ஜெக்ட்களை ஒத்திசைக்க முடியாது. மாற்ற, ஆப்ஜெக்ட்டின் பூட்டைத் திறக்கவும்.
+	Locked objects stay where they are.	பூட்டப்பட்ட ஆப்ஜெக்ட்கள் அவற்றின் இடத்திலேயே இருக்கும்.
 	Locked until timeline ends	டைம்லைன் முடியும் வரை பூட்டப்பட்டது
 	Logo	லோகோ
 	Longest side	நீளமான பக்கம்
@@ -2740,6 +2785,7 @@
 	Make button from group	குரூப்பைப் பட்டனாக்கு
 	Make everything the same as the component again: the objects deleted from this copy come back, and so do the component's triggers	அனைத்தையும் மீண்டும் காம்போனென்ட்டைப் போலவே ஆக்கு: இந்த நகலிலிருந்து நீக்கிய ஆப்ஜெக்ட்டுகளும் காம்போனென்ட்டின் ட்ரிகர்களும் திரும்ப வரும்
 	Make it again from the objects on the Insert tab.	செருகு டேபில் உள்ள ஆப்ஜெக்ட்டுகளிலிருந்து மீண்டும் உருவாக்கவும்.
+	Make it larger	பெரிதாக்கு
 	Make narration again	நரேஷனை மீண்டும் உருவாக்கு
 	Make text and bullets appear when the narration says them.	நரேஷனில் வார்த்தைகள் சொல்லப்படும்போது டெக்ஸ்ட்டும் புல்லட்களும் தோன்றச் செய்யவும்.
 	Make the bank again with Question Banks on the Slides tab.	ஸ்லைடுகள் டேபில் “கேள்வி வங்கிகள்” மூலம் வங்கியை மீண்டும் உருவாக்கவும்.
@@ -2749,6 +2795,7 @@
 	Make the question again with Question on the Slides tab.	ஸ்லைடுகள் டேபில் “கேள்வி” மூலம் கேள்வியை மீண்டும் உருவாக்கவும்.
 	Make the selected buttons a group where choosing one deselects the others.	தேர்ந்தெடுத்த பட்டன்களை, ஒன்றைத் தேர்ந்தெடுத்தால் மற்றவை நீங்கும் குரூப்பாக்கவும்.
 	Make the slide longer if a bar passes its end	ஒரு பட்டை ஸ்லைடின் முடிவைத் தாண்டினால் ஸ்லைடை நீளமாக்கு
+	Make the text 16 px	டெக்ஸ்ட்டை 16 px ஆக்கு
 	Make the trigger again in the Triggers panel.	ட்ரிகர்கள் பேனலில் ட்ரிகரை மீண்டும் உருவாக்கவும்.
 	Make this copy ordinary objects that no longer follow the component	இந்த நகலை, இனி காம்போனென்ட்டைப் பின்பற்றாத சாதாரண ஆப்ஜெக்ட்டுகளாக்கு
 	Making audio… part {done} of {total}	ஆடியோ உருவாகிறது… {total}-இல் பகுதி {done}
@@ -2909,6 +2956,7 @@
 	Move back to start	தொடக்கத்துக்குத் திரும்ப நகர்த்து
 	Move backward	பின்னே நகர்த்து
 	Move before the jump	தாவலுக்கு முன் நகர்த்து
+	Move block on phones	ஃபோன்களில் பகுதியை நகர்த்து
 	Move category down	வகையைக் கீழே நகர்த்து
 	Move category up	வகையை மேலே நகர்த்து
 	Move colour down	நிறத்தைக் கீழே நகர்த்து
@@ -3108,6 +3156,7 @@
 	No layers on this slide	இந்த ஸ்லைடில் லேயர்கள் இல்லை
 	No linked objects	இணைத்த ஆப்ஜெக்ட்கள் இல்லை
 	No locked objects on this slide	இந்த ஸ்லைடில் பூட்டிய ஆப்ஜெக்ட்கள் இல்லை
+	No longer decorative	இனி அலங்காரத்துக்கு அல்ல
 	No masters yet.	இன்னும் மாஸ்டர்கள் இல்லை.
 	No matches	பொருத்தங்கள் இல்லை
 	No matching commands	பொருந்தும் கட்டளைகள் இல்லை
@@ -3121,6 +3170,7 @@
 	No microphone found	மைக்ரோஃபோன் கிடைக்கவில்லை
 	No microphone found; recording video only.	மைக்ரோஃபோன் இல்லை; வீடியோ மட்டும் பதிவாகிறது.
 	No object on this timeline has an end	இந்த டைம்லைனில் எந்த ஆப்ஜெக்ட்டுக்கும் முடிவு இல்லை
+	No objects can move.	எந்த ஆப்ஜெக்ட்டும் நகர முடியாது.
 	No other slides in this course	இந்த கோர்ஸில் வேறு ஸ்லைடுகள் இல்லை
 	No overrides to reset	மீட்டமைக்க மேலெழுதல்கள் இல்லை
 	No palette colours yet	தொகுப்பு நிறங்கள் இன்னும் இல்லை
@@ -3205,6 +3255,7 @@
 	Not supported: 	ஆதரவு இல்லை: 
 	Not supported: {detail}	ஆதரவு இல்லை: {detail}
 	Notched right arrow	வெட்டுமுனை வலது அம்பு
+	Note	குறிப்பு
 	Notes	குறிப்புகள்
 	Notes added to View › Comments: {n}	பார்வை › கருத்துகளில் சேர்த்த குறிப்புகள்: {n}
 	Nothing copied yet	இன்னும் எதுவும் நகலெடுக்கவில்லை
@@ -3288,6 +3339,8 @@
 	On touch screens, swipe left for Next and right for Previous.	தொடுதிரைகளில், அடுத்துக்கு இடப்புறமும் முந்தையதற்கு வலப்புறமும் ஸ்வைப் செய்யவும்.
 	Once completed, the course stays completed; a failed quiz still records its score.	ஒருமுறை முடிந்தால் கோர்ஸ் முடிந்ததாகவே இருக்கும்; தோற்ற க்விஸின் ஸ்கோரும் பதிவாகும்.
 	Once open, the course plays on without a connection. It cannot be opened from the LMS without one.	ஒருமுறை திறந்ததும், இணைப்பு இல்லாமலும் கோர்ஸ் தொடர்ந்து இயங்கும். இணைப்பு இல்லாமல் அதை LMS-இலிருந்து திறக்க முடியாது.
+	One after another	ஒன்றன் பின் ஒன்றாக
+	One after another…	ஒன்றன் பின் ஒன்றாக…
 	One clean slide ready to author	உருவாக்கத் தயாரான ஒரு காலி ஸ்லைடு
 	One colour	ஒரே நிறம்
 	One column	ஒரே நெடுவரிசை
@@ -3312,6 +3365,7 @@
 	Open	திறந்தது
 	Open AI provider and model settings.	AI வழங்குநர், மாடல் அமைப்புகளைத் திறக்கவும்.
 	Open AI settings	AI அமைப்புகளைத் திற
+	Open Check course, fix a warning, open Publish, and choose Web or LMS (SCORM).	“கோர்ஸைச் சரிபார்” என்பதைத் திறந்து, ஒரு எச்சரிக்கையைச் சரிசெய்து, “பப்ளிஷ்” என்பதைத் திறந்து, “வெப்” அல்லது LMS (SCORM) என்பதைத் தேர்ந்தெடுக்கவும்.
 	Open Feedback Layouts first	முதலில் ஃபீட்பேக் லேஅவுட்களைத் திறக்கவும்
 	Open Folder…	ஃபோல்டரைத் திற…
 	Open Preferences › Transcription	“விருப்பத்தேர்வுகள் › டிரான்ஸ்கிரிப்ஷன்” திற
@@ -3357,7 +3411,14 @@
 	Open the start screen and recent projects.	தொடக்கத் திரையையும் சமீபத்திய ப்ராஜெக்ட்களையும் திறக்கவும்.
 	Open the translation guide on GitHub	GitHub-இல் மொழிபெயர்ப்பு வழிகாட்டியைத் திறக்கவும்
 	Open the version from {when} as a new copy	{when} நேரத்துப் பதிப்பைப் புதிய நகலாகத் திற
+	Open the {panel} panel and type your question under {field}.	{panel} பேனலைத் திறந்து, “{field}” கீழே உங்கள் கேள்வியை டைப் செய்யவும்.
 	Open the {panel} panel.	{panel} பேனலைத் திறக்கவும்.
+	Open the {tab} tab and choose {shape} or {picture} to add something visual to the slide.	{tab} டேபைத் திறந்து, ஸ்லைடில் பார்க்கக்கூடிய ஒன்றைச் சேர்க்க “{shape}” அல்லது “{picture}” என்பதைத் தேர்ந்தெடுக்கவும்.
+	Open the {tab} tab and click {button} to add a layer on top of the slide.	{tab} டேபைத் திறந்து, ஸ்லைடின் மேல் ஒரு லேயரைச் சேர்க்க “{button}” பட்டனைக் கிளிக் செய்யவும்.
+	Open the {tab} tab and click {button} to add a slide that shows the learner's score.	{tab} டேபைத் திறந்து, கற்பவரின் ஸ்கோரைக் காட்டும் ஸ்லைடைச் சேர்க்க “{button}” பட்டனைக் கிளிக் செய்யவும்.
+	Open the {tab} tab, click the arrow beside {button}, and choose {kind}.	{tab} டேபைத் திறந்து, “{button}” அருகிலுள்ள அம்புக்குறியைக் கிளிக் செய்து, “{kind}” என்பதைத் தேர்ந்தெடுக்கவும்.
+	Open the {tab} tab, click {button}, then click near the top of the slide.	{tab} டேபைத் திறந்து, “{button}” பட்டனைக் கிளிக் செய்து, ஸ்லைடின் மேல் பகுதியில் கிளிக் செய்யவும்.
+	Open the {tab} tab, click {button}, then drag on the slide to place it.	{tab} டேபைத் திறந்து, “{button}” பட்டனைக் கிளிக் செய்து, அதை வைக்க ஸ்லைடில் இழுத்து வரையவும்.
 	Open theme pack…	தீம் பேக்கைத் திற…
 	Open trigger	ட்ரிகரைத் திற
 	Open {group} in Properties.	{group}-ஐப் பண்புகளில் திற.
@@ -3387,7 +3448,9 @@
 	Orange	ஆரஞ்சு
 	Orchard	Orchard
 	Order	வரிசைமுறை
+	Order I selected them	நான் தேர்ந்தெடுத்த வரிசை
 	Order and group	வரிசையும் குரூப்பும்
+	Order and start times	வரிசையும் தொடக்க நேரங்களும்
 	Order, align and distribute the selected objects.	தேர்ந்தெடுத்த ஆப்ஜெக்ட்களை வரிசைப்படுத்தி, சீரமைத்து, பகிரவும்.
 	Orient to Path	பாதைக்கு ஏற்பத் திருப்பு
 	Orient to path	பாதைக்கு ஏற்பத் திருப்பு
@@ -3545,6 +3608,11 @@
 	Phone (Landscape)	ஃபோன் (அகலவாக்கு)
 	Phone (Portrait)	ஃபோன் (நீள்வாக்கு)
 	Phone layout	ஃபோன் தளவமைப்பு
+	Phone layout is off, so this slide shows whole on a phone.	ஃபோன் தளவமைப்பு முடக்கப்பட்டுள்ளதால், இந்த ஸ்லைடு ஃபோனில் முழுமையாகக் காட்டப்படும்.
+	Phone view	ஃபோன் பார்வை
+	Phone view shows slides, not components. Select a slide to see it on a phone.	ஃபோன் பார்வை காம்போனென்ட்டுகளை அல்ல, ஸ்லைடுகளையே காட்டும். ஃபோனில் பார்க்க ஒரு ஸ்லைடைத் தேர்ந்தெடுக்கவும்.
+	Phone view shows slides, not feedback layouts. Leave Feedback Master to see a slide on a phone.	ஃபோன் பார்வை ஃபீட்பேக் லேஅவுட்களை அல்ல, ஸ்லைடுகளையே காட்டும். ஃபோனில் ஸ்லைடைப் பார்க்க ஃபீட்பேக் மாஸ்டரிலிருந்து வெளியேறவும்.
+	Phone view shows slides, not slide masters. Leave Master View to see a slide on a phone.	ஃபோன் பார்வை ஸ்லைடு மாஸ்டர்களை அல்ல, ஸ்லைடுகளையே காட்டும். ஃபோனில் ஸ்லைடைப் பார்க்க மாஸ்டர் பார்வையிலிருந்து வெளியேறவும்.
 	Photo stack	போட்டோ அடுக்கு
 	Photos	போட்டோக்கள்
 	Pick a background from the theme colours.	தீம் நிறங்களிலிருந்து பின்னணியைத் தேர்ந்தெடுக்கவும்.
@@ -3678,6 +3746,7 @@
 	PowerPoint Presentation (*.pptx)	PowerPoint விளக்கக்காட்சி (*.pptx)
 	PowerPoint…	PowerPoint…
 	Practice (not scored)	பயிற்சி (ஸ்கோர் இல்லை)
+	Practice: {lesson}	பயிற்சி: {lesson}
 	Predefined process	முன்வரையறுத்த செயல்முறை
 	Preferences	விருப்பத்தேர்வுகள்
 	Preferences…	விருப்பத்தேர்வுகள்…
@@ -3729,6 +3798,7 @@
 	Publish settings	பப்ளிஷ் அமைப்புகள்
 	Publish the course for the web or an LMS.	கோர்ஸை வெப் அல்லது LMS-க்குப் பப்ளிஷ் செய்யவும்.
 	Publish this folder to the CourseCraft LTI server, then launch it from your platform.	இந்த ஃபோல்டரை CourseCraft LTI சர்வருக்குப் பப்ளிஷ் செய்து, உங்கள் தளத்திலிருந்து தொடங்கவும்.
+	Publish your course	உங்கள் கோர்ஸைப் பப்ளிஷ் செய்
 	Published to {file_name}	{file_name}-இல் பப்ளிஷ் செய்யப்பட்டது
 	Publishing is not available in this build	இந்தப் பதிப்பில் பப்ளிஷ் கிடைக்காது
 	Publishing stopped unexpectedly. Try again.	பப்ளிஷ் செய்வது எதிர்பாராமல் நின்றுவிட்டது. மீண்டும் முயலவும்.
@@ -3757,6 +3827,7 @@
 	Question banks	கேள்வி வங்கிகள்
 	Question circle	கேள்வி வட்டம்
 	Question prompt	கேள்வியின் டெக்ஸ்ட்
+	Question settings…	கேள்வி அமைப்புகள்…
 	Question slides from a spreadsheet.	ஸ்ப்ரெட்ஷீட்டிலிருந்து கேள்வி ஸ்லைடுகள்.
 	Question text	கேள்வி டெக்ஸ்ட்
 	Question type	கேள்வி வகை
@@ -3772,6 +3843,7 @@
 	Quick Access Toolbar is full	விரைவு அணுகல் கருவிப்பட்டை நிரம்பிவிட்டது
 	Quick Knowledge Check	விரைவு அறிவுச் சோதனை
 	Quick Styles	விரைவு ஸ்டைல்கள்
+	Quick check	விரைவுச் சரிபார்ப்பு
 	Quiet studio for long compliance courses	நீண்ட இணக்கப் பயிற்சி கோர்ஸ்களுக்கான அமைதியான ஸ்டுடியோ
 	Quit	வெளியேறு
 	Quit is desktop-only — close the browser tab to quit	“வெளியேறு” டெஸ்க்டாப்பில் மட்டுமே — வெளியேற பிரவுசர் டேப்பை மூடவும்
@@ -3801,6 +3873,7 @@
 	Re-encoding media…	மீடியா மீண்டும் என்கோட் ஆகிறது…
 	Re-record	மீண்டும் ரெக்கார்ட்
 	Re-transcribe…	மீண்டும் டிரான்ஸ்கிரைப் செய்…
+	Read more	மேலும் படிக்க
 	Read-only variables the player keeps up to date	பிளேயர் புதுப்பித்து வைக்கும், படிக்க மட்டுமான வேரியபிள்கள்
 	Reading direction	வாசிப்புத் திசை
 	Reading part {part} of {total}	பகுதி {part} / {total} படிக்கப்படுகிறது
@@ -4325,6 +4398,7 @@
 	Select a slide to edit tab order.	டேப் வரிசையைத் திருத்த ஒரு ஸ்லைடைத் தேர்ந்தெடுக்கவும்.
 	Select a slide to insert text	டெக்ஸ்ட் செருக ஒரு ஸ்லைடைத் தேர்ந்தெடுக்கவும்
 	Select a slide to paste into	ஒட்ட ஒரு ஸ்லைடைத் தேர்ந்தெடுக்கவும்
+	Select a slide to see it on a phone.	ஃபோனில் பார்க்க ஒரு ஸ்லைடைத் தேர்ந்தெடுக்கவும்.
 	Select a slide to write its notes.	குறிப்புகள் எழுத ஒரு ஸ்லைடைத் தேர்ந்தெடுக்கவும்.
 	Select a symbol first	முதலில் ஒரு குறியீட்டைத் தேர்ந்தெடுக்கவும்
 	Select a table cell first	முதலில் ஒரு அட்டவணை செல்லைத் தேர்ந்தெடுக்கவும்
@@ -4381,6 +4455,7 @@
 	Select one object	ஒரு ஆப்ஜெக்ட்டைத் தேர்ந்தெடுக்கவும்
 	Select one object or group first	முதலில் ஒரு ஆப்ஜெக்ட் அல்லது குரூப்பைத் தேர்ந்தெடுக்கவும்
 	Select one object or group to copy its animations	அனிமேஷன்களை நகலெடுக்க ஒரு ஆப்ஜெக்ட் அல்லது குரூப்பைத் தேர்ந்தெடுக்கவும்
+	Select one object to move it	நகர்த்த ஒரு ஆப்ஜெக்ட்டைத் தேர்ந்தெடுக்கவும்
 	Select one or more pictures	ஒன்று அல்லது அதற்கு மேற்பட்ட படங்களைத் தேர்ந்தெடுக்கவும்
 	Select one picture	ஒரு படத்தைத் தேர்ந்தெடுக்கவும்
 	Select one picture, video or audio	ஒரு படம், வீடியோ அல்லது ஆடியோவைத் தேர்ந்தெடுக்கவும்
@@ -4403,6 +4478,8 @@
 	Select triggers first	முதலில் ட்ரிகர்களைத் தேர்ந்தெடுக்கவும்
 	Select two or more cells first	முதலில் இரண்டு அல்லது அதற்கு மேற்பட்ட செல்களைத் தேர்ந்தெடுக்கவும்
 	Select two or more slides to preview them	பிரிவியூ பார்க்க இரண்டு அல்லது அதற்கு மேற்பட்ட ஸ்லைடுகளைத் தேர்ந்தெடுக்கவும்
+	Select your new layer in {panel}, add a {text_box} or {shape}, and write a short message on it.	{panel} பேனலில் உங்கள் புதிய லேயரைத் தேர்ந்தெடுத்து, “{text_box}” அல்லது “{shape}” சேர்த்து, அதில் ஒரு சிறிய செய்தியை எழுதவும்.
+	Select your shape or picture, open the {tab} tab, and pick an effect under {group}.	உங்கள் வடிவம் அல்லது படத்தைத் தேர்ந்தெடுத்து, {tab} டேபைத் திறந்து, “{group}” கீழே ஒரு எஃபெக்ட்டைத் தேர்ந்தெடுக்கவும்.
 	Selected	தேர்ந்தெடுத்தது
 	Selected cell: click an edge to add or remove it	தேர்ந்தெடுத்த செல்: ஒரு ஓரத்தைச் சேர்க்க அல்லது நீக்கக் கிளிக் செய்யவும்
 	Selected results slide no longer exists.	தேர்ந்தெடுத்த ரிசல்ட் ஸ்லைடு இப்போது இல்லை.
@@ -4462,6 +4539,7 @@
 	Set how many tries learners get on this question.	இந்தக் கேள்விக்குக் கற்பவர்களுக்கு எத்தனை முயற்சிகள் என அமைக்கவும்.
 	Set input	உள்ளீட்டை அமை
 	Set link	லிங்க்கை அமை
+	Set many questions	பல கேள்விகளை அமை
 	Set marker	மார்க்கரை அமை
 	Set media options	மீடியா விருப்பங்களை அமை
 	Set menu options	மெனு விருப்பங்களை அமை
@@ -4613,6 +4691,7 @@
 	Show layer {layer} and hide the other layers	{layer} லேயரைக் காட்டி மற்ற லேயர்களை மறை
 	Show layer {layer} and keep the other layers	{layer} லேயரைக் காட்டி மற்ற லேயர்களை வைத்திரு
 	Show objects off the slide	ஸ்லைடுக்கு வெளியே உள்ள ஆப்ஜெக்ட்களைக் காட்டு
+	Show on phones	ஃபோன்களில் காட்டு
 	Show only the wrong answers	தவறான பதில்களை மட்டும் காட்டு
 	Show only those needing attention	கவனிக்க வேண்டியவற்றை மட்டும் காட்டு
 	Show or hide draggable alignment guides.	இழுக்கக்கூடிய சீரமைப்பு வரிகளைக் காட்டவும் அல்லது மறைக்கவும்.
@@ -4651,6 +4730,7 @@
 	Shrink & turn	சுருங்கித் திரும்பு
 	Shrink Font	ஃபான்ட்டைச் சிறிதாக்கு
 	Shrink text on overflow	இடம் போதாவிட்டால் டெக்ஸ்ட்டைச் சிறிதாக்கு
+	Shuffle	கலை
 	Shuffle Answers	பதில்களைக் கலை
 	Shuffle choices	தேர்வுகளைக் கலை
 	Shuffled each attempt	ஒவ்வொரு முயற்சியிலும் கலைக்கப்படும்
@@ -4668,6 +4748,7 @@
 	Size and Position…	அளவும் இடமும்…
 	Size and position match Normal	அளவும் இடமும் “இயல்பான” ஸ்டேட்டுடன் பொருந்துகின்றன
 	Skip	தவிர்
+	Skip step	படியைத் தவிர்
 	Skipped 1 file (reached the {max} state limit).	1 ஃபைல் தவிர்க்கப்பட்டது ({max} ஸ்டேட் வரம்பு எட்டப்பட்டது).
 	Skipped {n} image that changed or no longer exists.	மாறிய அல்லது இப்போது இல்லாத {n} படம் தவிர்க்கப்பட்டது.
 	Skipped {n} images that changed or no longer exist.	மாறிய அல்லது இப்போது இல்லாத {n} படங்கள் தவிர்க்கப்பட்டன.
@@ -4857,6 +4938,8 @@
 	Start over	முதலிலிருந்து தொடங்கு
 	Start screen	தொடக்கத் திரை
 	Start selected objects here	தேர்ந்தெடுத்த ஆப்ஜெக்ட்களை இங்கே தொடங்கு
+	Start the selected objects one after another, with a gap between them.	தேர்ந்தெடுத்த ஆப்ஜெக்ட்களை இடையில் இடைவெளியுடன் ஒன்றன் பின் ஒன்றாகத் தொடங்கு.
+	Start the selected objects one after another.	தேர்ந்தெடுத்த ஆப்ஜெக்ட்களை ஒன்றன் பின் ஒன்றாகத் தொடங்கு.
 	Start this bullet here	இந்த புல்லட்டை இங்கே தொடங்கு
 	Start time for {name}	{name}-இன் தொடக்க நேரம்
 	Start timer	டைமரைத் தொடங்கு
@@ -4887,6 +4970,8 @@
 	Step {num} never ran: an earlier step left the slide, opened a lightbox or ended the course.	படி {num} ஒருபோதும் இயங்கவில்லை: முந்தைய படி ஸ்லைடை விட்டு வெளியேறியது, லைட்பாக்ஸைத் திறந்தது அல்லது கோர்ஸை முடித்தது.
 	Step {num} ran: {action}.	படி {num} இயங்கியது: {action}.
 	Step {num} was skipped: {detail}.	படி {num} தவிர்க்கப்பட்டது: {detail}.
+	Step {step} of {total}	படி {step} / {total}
+	Step {step} of {total}: {text}	படி {step} / {total}: {text}
 	Stepped	படிநிலை
 	Steps	படிகள்
 	Steps to reproduce	மீண்டும் நிகழவைக்கும் படிகள்
@@ -4990,6 +5075,7 @@
 	Taken off the quiz score for a wrong answer. The score never goes below zero.	தவறான பதிலுக்கு க்விஸ் ஸ்கோரிலிருந்து கழிக்கப்படும். ஸ்கோர் பூஜ்ஜியத்துக்குக் கீழே செல்லாது.
 	Takes effect the next time CourseCraft starts. Try OpenGL if the window flickers.	CourseCraft அடுத்த முறை தொடங்கும்போது நடைமுறைக்கு வரும். விண்டோ மின்னினால் OpenGL-ஐ முயன்று பாருங்கள்.
 	Takes the place of Previous and Next until the question is answered.	கேள்விக்குப் பதிலளிக்கும் வரை முந்தைய மற்றும் அடுத்து பட்டன்களுக்குப் பதிலாக இருக்கும்.
+	Takes this off the list. It comes back if you change what it is about.	இதைப் பட்டியலில் இருந்து நீக்கும். இது தொடர்பானதை நீங்கள் மாற்றினால் மீண்டும் வரும்.
 	Tall reflection	உயரமான பிரதிபலிப்பு
 	Taped corners	டேப் ஒட்டிய மூலைகள்
 	Target	இலக்கு
@@ -5127,6 +5213,7 @@
 	The course's languages and translation files.	கோர்ஸின் மொழிகளும் மொழிபெயர்ப்பு ஃபைல்களும்.
 	The current scene's position in the course (1 is the first scene).	கோர்ஸில் தற்போதைய சீனின் இடம் (முதல் சீன் 1).
 	The current scene's title.	தற்போதைய சீனின் தலைப்பு.
+	The current slide as a phone shows it, beside the slide.	தற்போதைய ஸ்லைடு ஃபோனில் எப்படித் தெரியும் என்பது, ஸ்லைடின் அருகில்.
 	The current slide's identifier.	தற்போதைய ஸ்லைடின் ID.
 	The current slide's number in the menu (0 when it is hidden from the menu).	மெனுவில் தற்போதைய ஸ்லைடின் எண் (மெனுவில் மறைத்திருந்தால் 0).
 	The current slide's position in its scene.	அதன் சீனில் தற்போதைய ஸ்லைடின் இடம்.
@@ -5337,6 +5424,7 @@
 	This is already the first scene	இது ஏற்கனவே முதல் சீன்
 	This is already the last scene	இது ஏற்கனவே கடைசி சீன்
 	This is everything that would be shared besides your text.	உங்கள் டெக்ஸ்ட் தவிர பகிரப்படுவது இவை மட்டுமே.
+	This is fine	இது சரியாக உள்ளது
 	This is the end of the preview	பிரிவியூ இத்துடன் முடிந்தது
 	This label is too long	இந்த லேபிள் மிக நீளமானது
 	This language has no texts to translate	இந்த மொழியில் மொழிபெயர்க்க டெக்ஸ்ட் எதுவும் இல்லை
@@ -5346,9 +5434,11 @@
 	This look has a problem that stops it being saved as a pack.	இந்தத் தோற்றத்தில் உள்ள ஒரு பிரச்சனையால் பேக்காகச் சேமிக்க முடியவில்லை.
 	This model follows the course's language ({language}).	இந்த மாடல் கோர்ஸின் மொழியைப் ({language}) பின்பற்றுகிறது.
 	This model understands English only.	இந்த மாடலுக்கு ஆங்கிலம் மட்டுமே புரியும்.
+	This note blocks clicks until it is fixed.	சரிசெய்யப்படும் வரை இந்தக் குறிப்பு கிளிக்குகளைத் தடுக்கும்.
 	This object already has the maximum of {max} states. Skipped 1 file.	இந்த ஆப்ஜெக்ட்டில் ஏற்கனவே அதிகபட்சமான {max} ஸ்டேட்கள் உள்ளன. 1 ஃபைல் தவிர்க்கப்பட்டது.
 	This object already has the maximum of {max} states. Skipped {skipped} files.	இந்த ஆப்ஜெக்ட்டில் ஏற்கனவே அதிகபட்சமான {max} ஸ்டேட்கள் உள்ளன. {skipped} ஃபைல்கள் தவிர்க்கப்பட்டன.
 	This object already has the maximum of {n} states.	இந்த ஆப்ஜெக்ட்டில் ஏற்கனவே அதிகபட்சமான {n} ஸ்டேட்கள் உள்ளன.
+	This object is not in the phone column	இந்த ஆப்ஜெக்ட் ஃபோன் நெடுவரிசையில் இல்லை
 	This object isn't in a group	இந்த ஆப்ஜெக்ட் எந்தக் குரூப்பிலும் இல்லை
 	This opens GitHub in your browser. Nothing is sent until you submit it there. You need a free GitHub account; if you don't have one, use Copy.	இது உங்கள் பிரவுசரில் GitHub-ஐத் திறக்கும். அங்கே சமர்ப்பிக்கும் வரை எதுவும் அனுப்பப்படாது. இலவச GitHub கணக்கு தேவை; இல்லையென்றால் “நகலெடு” பயன்படுத்தவும்.
 	This pack has no slide designs.	இந்தப் பேக்கில் ஸ்லைடு டிசைன்கள் இல்லை.
@@ -5381,6 +5471,7 @@
 	This slide already has a question	இந்த ஸ்லைடில் ஏற்கனவே ஒரு கேள்வி உள்ளது
 	This slide already uses the theme background	இந்த ஸ்லைடு ஏற்கனவே தீம் பின்னணியைப் பயன்படுத்துகிறது
 	This slide draws questions from a bank. Edit the draw in Properties.	இந்த ஸ்லைடு ஒரு வங்கியிலிருந்து கேள்விகளை எடுக்கிறது. டிராவைப் பண்புகளில் திருத்தவும்.
+	This slide draws questions from a question bank. Select a slide in the bank to see it on a phone.	இந்த ஸ்லைடு கேள்வி வங்கியிலிருந்து கேள்விகளை எடுக்கிறது. ஃபோனில் பார்க்க வங்கியில் உள்ள ஒரு ஸ்லைடைத் தேர்ந்தெடுக்கவும்.
 	This slide has no master	இந்த ஸ்லைடுக்கு மாஸ்டர் இல்லை
 	This slide has no notes. Text written in its notes shows here, to read while recording.	இந்த ஸ்லைடில் குறிப்புகள் இல்லை. ரெக்கார்டு செய்யும்போது படிக்க, குறிப்புகளில் எழுதிய டெக்ஸ்ட் இங்கே தோன்றும்.
 	This slide has no picture to use.	இந்த ஸ்லைடில் பயன்படுத்தப் படம் இல்லை.
@@ -5391,6 +5482,12 @@
 	This slide is already the start slide of its scene	இந்த ஸ்லைடு ஏற்கனவே அதன் சீனின் தொடக்க ஸ்லைடு
 	This slide only	இந்த ஸ்லைடு மட்டும்
 	This slide requires videos to be watched before Next, but has no video objects; Next will be unlocked immediately.	“அடுத்து”க்கு முன் இந்த ஸ்லைடின் வீடியோக்களைப் பார்க்க வேண்டும், ஆனால் இதில் வீடியோ ஆப்ஜெக்ட்கள் எதுவும் இல்லை; “அடுத்து” உடனே திறக்கப்படும்.
+	This slide shows whole on a phone	இந்த ஸ்லைடு ஃபோனில் முழுமையாகக் காட்டப்படும்
+	This slide shows whole on a phone because an object can be dragged anywhere on it.	இதில் எங்கு வேண்டுமானாலும் ஆப்ஜெக்ட்டை இழுத்துச் செல்லலாம் என்பதால், இந்த ஸ்லைடு ஃபோனில் முழுமையாகக் காட்டப்படும்.
+	This slide shows whole on a phone because everything on it overlaps or belongs together.	இதில் உள்ளவை அனைத்தும் ஒன்றின் மேல் ஒன்று உள்ளன அல்லது ஒன்றாக இருக்க வேண்டும் என்பதால், இந்த ஸ்லைடு ஃபோனில் முழுமையாகக் காட்டப்படும்.
+	This slide shows whole on a phone because it has a spotlight.	இதில் ஒரு ஸ்பாட்லைட் உள்ளது என்பதால், இந்த ஸ்லைடு ஃபோனில் முழுமையாகக் காட்டப்படும்.
+	This slide shows whole on a phone because nothing but a background shows on it.	இதில் பின்னணியைத் தவிர வேறு எதுவும் தெரியவில்லை என்பதால், இந்த ஸ்லைடு ஃபோனில் முழுமையாகக் காட்டப்படும்.
+	This slide shows whole on a phone because what stands on its picture would be too small to touch.	அதன் படத்தில் இருப்பது தொடுவதற்கு மிகவும் சிறியதாக இருக்கும் என்பதால், இந்த ஸ்லைடு ஃபோனில் முழுமையாகக் காட்டப்படும்.
 	This slide's master does not exist	இந்த ஸ்லைடின் மாஸ்டர் இல்லை
 	This slot already uses its automatic colour	இந்த இடம் ஏற்கனவே தானியங்கி நிறத்தைப் பயன்படுத்துகிறது
 	This slot requires a colour	இந்த இடத்துக்கு ஒரு நிறம் தேவை
@@ -5426,6 +5523,7 @@
 	Tick the objects that are answers, then mark the correct one.	பதில்களாக உள்ள ஆப்ஜெக்ட்களை டிக் செய்து, சரியானதைக் குறிக்கவும்.
 	Tile	டைல்
 	Time	நேரம்
+	Time between them	அவற்றுக்கிடையே உள்ள நேரம்
 	Time limit	நேர வரம்பு
 	Timed by	நேரம் தீர்மானிப்பது
 	Timeline	டைம்லைன்
@@ -5470,6 +5568,7 @@
 	Top left	மேல் இடது
 	Top left corner	மேல் இடது மூலை
 	Top right	மேல் வலது
+	Top to bottom, as you read	படிக்கும் வரிசையில், மேலிருந்து கீழ்
 	Torn paper	கிழிந்த காகிதம்
 	Total row	மொத்த வரிசை
 	Total {size}	மொத்தம் {size}
@@ -5550,18 +5649,24 @@
 	Trust this content	இந்த உள்ளடக்கத்தை நம்பு
 	Try Again	மீண்டும் முயலவும்
 	Try Again layer	“மீண்டும் முயலவும்” லேயர்
+	Try a button	பட்டனை முயற்சித்துப் பார்
 	Try again	மீண்டும் முயலவும்
 	Turn	திருப்பு
 	Turn off	முடக்கு
+	Turn off autoplay	தானாக ப்ளே முடக்கு
 	Turn on	ஆன் செய்
 	Turn on Docked Panels first	முதலில் “டாக் செய்த பேனல்கள்” ஆன் செய்யவும்
+	Turn on Phone layout	ஃபோன் தளவமைப்பை ஆன் செய்
 	Turn on Phone layout in the Player window first	முதலில் பிளேயர் விண்டோவில் “ஃபோன் தளவமைப்பு” ஆன் செய்யவும்
+	Turn on Phone layout to move blocks	பகுதிகளை நகர்த்த ஃபோன் தளவமைப்பை ஆன் செய்
 	Turn on Show the player bar first	முதலில் “பிளேயர் பட்டையைக் காட்டு” என்பதை ஆன் செய்யவும்
 	Turn on Slide menu first	முதலில் “ஸ்லைடு மெனு” என்பதை ஆன் செய்யவும்
 	Turn the player bar on to use this	இதைப் பயன்படுத்த பிளேயர் பட்டையை ஆன் செய்யவும்
 	Turn this slide into a graded question. Your objects stay where they are.	இந்த ஸ்லைடை கிரேடு உள்ள கேள்வியாக மாற்றவும். உங்கள் ஆப்ஜெக்ட்கள் அதே இடத்தில் இருக்கும்.
 	Turn this slide's own objects into a graded question.	இந்த ஸ்லைடின் சொந்த ஆப்ஜெக்ட்களை கிரேடு உள்ள கேள்வியாக மாற்றவும்.
 	Turquoise	டர்காய்ஸ்
+	Tutorial complete: {title}	டுடோரியல் முடிந்தது: {title}
+	Tutorials	டுடோரியல்கள்
 	Two cards	இரண்டு கார்டுகள்
 	Two columns	இரண்டு நெடுவரிசைகள்
 	Two decimals (3.50)	இரண்டு தசம இடங்கள் (3.50)
@@ -5573,8 +5678,10 @@
 	Type a message first	முதலில் ஒரு மெசேஜ் டைப் செய்யவும்
 	Type a name first	முதலில் ஒரு பெயரைத் தட்டச்சு செய்யவும்
 	Type a name for the group	குரூப்பின் பெயரை டைப் செய்யவும்
+	Type a number of seconds for the time between objects	ஆப்ஜெக்ட்களுக்கு இடையிலான நேரத்தை வினாடிகளில் டைப் செய்யவும்
 	Type a number of seconds in each field	ஒவ்வொரு புலத்திலும் வினாடிகளின் எண்ணிக்கையை டைப் செய்யவும்
 	Type a replacement	மாற்றுச் சொல்லை டைப் செய்யவும்
+	Type a title for your slide, then click an empty part of the slide when you are done.	உங்கள் ஸ்லைடுக்குத் தலைப்பை டைப் செய்து, முடிந்ததும் ஸ்லைடின் காலியான இடத்தில் கிளிக் செய்யவும்.
 	Type at least one accepted answer.	குறைந்தது ஒரு ஏற்கும் பதிலை டைப் செய்யவும்.
 	Type at most 50 accepted answers.	அதிகபட்சம் 50 ஏற்கும் பதில்களை டைப் செய்யவும்.
 	Type cover	எழுத்து கவர்
@@ -5589,6 +5696,8 @@
 	UPPERCASE	பெரிய எழுத்து
 	URL	URL
 	Uncover	திற
+	Under {panel}, click the circle beside another choice to mark it as the right answer.	“{panel}” கீழே, சரியான பதிலாகக் குறிக்க மற்றொரு தேர்வின் அருகிலுள்ள வட்டத்தைக் கிளிக் செய்யவும்.
+	Under {section}, click {fix} to fix the warning.	“{section}” கீழே, எச்சரிக்கையைச் சரிசெய்ய “{fix}” என்பதைக் கிளிக் செய்யவும்.
 	Underline	அடிக்கோடு
 	Undo	செயல்தவிர்
 	Undo History…	செயல்தவிர் வரலாறு…
@@ -5672,6 +5781,7 @@
 	Use recording	ரெக்கார்டிங்கைப் பயன்படுத்து
 	Use rounded strokes for the selected icon.	தேர்ந்தெடுத்த ஐகானுக்கு வட்டமுனைக் கோடுகளைப் பயன்படுத்தவும்.
 	Use sharp corners for the selected icon.	தேர்ந்தெடுத்த ஐகானுக்குக் கூர்மையான மூலைகளைப் பயன்படுத்தவும்.
+	Use slide text as title	ஸ்லைடு டெக்ஸ்ட்டைத் தலைப்பாகப் பயன்படுத்து
 	Use text box…	டெக்ஸ்ட் பாக்ஸைப் பயன்படுத்து…
 	Use text box… (add one first)	டெக்ஸ்ட் பாக்ஸைப் பயன்படுத்து… (முதலில் ஒன்றைச் சேர்க்கவும்)
 	Use the dark editor appearance.	எடிட்டரின் டார்க் தோற்றத்தைப் பயன்படுத்தவும்.
@@ -5789,6 +5899,7 @@
 	Wait for the suggestions to finish	பரிந்துரைகள் முடியும் வரை காத்திருக்கவும்
 	Wait for the transcription to finish	டிரான்ஸ்கிரிப்ஷன் முடியும் வரை காத்திருக்கவும்
 	Wait for translation to finish	மொழிபெயர்ப்பு முடியும் வரை காத்திருக்கவும்
+	Walk through guided lessons in a practice course.	பயிற்சி கோர்ஸில் வழிகாட்டும் பாடங்களைப் படிப்படியாகச் செய்து பார்க்கவும்.
 	Warm paper	இதமான காகிதம்
 	Warning	எச்சரிக்கை
 	Warnings about this pack	இந்தப் பேக் பற்றிய எச்சரிக்கைகள்
@@ -5810,6 +5921,7 @@
 	Webcam recording needs the desktop app	வெப்கேம் ரெக்கார்டிங்குக்கு டெஸ்க்டாப் ஆப் தேவை
 	Webcam video added	வெப்கேம் வீடியோ சேர்க்கப்பட்டது
 	Weight	தடிமன்
+	Welcome	வரவேற்கிறோம்
 	Welcome Screen	வரவேற்புத் திரை
 	Welcome screen	வரவேற்புத் திரை
 	What CourseCraft sends to the LMS when the learner finishes. Match what your LMS expects.	கற்பவர் முடித்ததும் CourseCraft LMS-க்கு என்ன அனுப்பும். உங்கள் LMS எதிர்பார்ப்பதற்குப் பொருத்தவும்.
@@ -5931,6 +6043,7 @@
 	You clicked {name}.	நீங்கள் {name}-ஐக் கிளிக் செய்தீர்கள்.
 	You double-clicked {name}	நீங்கள் {name}-ஐ இருமுறை கிளிக் செய்தீர்கள்
 	You double-clicked {name}.	நீங்கள் {name}-ஐ இருமுறை கிளிக் செய்தீர்கள்.
+	You finished "{lesson}". This practice course stays open so you can keep exploring.	“{lesson}” பாடத்தை முடித்துவிட்டீர்கள். நீங்கள் தொடர்ந்து முயற்சி செய்து பார்க்க இந்தப் பயிற்சி கோர்ஸ் திறந்தே இருக்கும்.
 	You have no theme packs yet. Open a pack file, or save the course's theme as a pack.	உங்களிடம் இன்னும் தீம் பேக்குகள் இல்லை. ஒரு பேக் ஃபைலைத் திறக்கவும், அல்லது கோர்ஸின் தீம்-ஐ பேக்காகச் சேமிக்கவும்.
 	You hovered over {name}	நீங்கள் {name} மேல் மவுஸைக் கொண்டுபோனீர்கள்
 	You hovered over {name}.	நீங்கள் {name} மேல் மவுஸைக் கொண்டுபோனீர்கள்.
@@ -5945,6 +6058,8 @@
 	You swiped to Next.	நீங்கள் “அடுத்து”க்கு ஸ்வைப் செய்தீர்கள்.
 	You swiped to Previous.	நீங்கள் “முந்தைய”க்கு ஸ்வைப் செய்தீர்கள்.
 	Your changes will be lost if you don't save them.	சேமிக்காவிட்டால் உங்கள் மாற்றங்கள் இழக்கப்படும்.
+	Your first quiz	உங்கள் முதல் க்விஸ்
+	Your first slide	உங்கள் முதல் ஸ்லைடு
 	Your name	உங்கள் பெயர்
 	Your own buttons	உங்கள் சொந்த பட்டன்கள்
 	Your own menu	உங்கள் சொந்த மெனு
@@ -6220,6 +6335,7 @@
 	{matches} on {slides}	{matches} ({slides})
 	{mb} MB	{mb} MB
 	{media} reaches {time}	{media} {time}-ஐ அடையும்போது
+	{minutes} min	{minutes} நிமி
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (பட்டன் குரூப்)
@@ -6287,6 +6403,7 @@
 	{n} question more than asked for was left out.	கேட்டதை விட அதிகமான {n} கேள்வி விடப்பட்டது.
 	{n} questions	{n} கேள்விகள்
 	{n} questions more than asked for were left out.	கேட்டதை விட அதிகமான {n} கேள்விகள் விடப்பட்டன.
+	{n} questions selected	{n} கேள்விகள் தேர்ந்தெடுக்கப்பட்டுள்ளன
 	{n} s	{n} வி
 	{n} scene	{n} சீன்
 	{n} scenes	{n} சீன்கள்
@@ -6347,6 +6464,7 @@
 	{place} › Captions at {time}	{place} › {time}-இல் கேப்ஷன்கள்
 	{place} › {label}	{place} › {label}
 	{place} › {layer} › {label}	{place} › {layer} › {label}
+	{place}: {label}	{place}: {label}
 	{place}\n{sentence}	{place}\n{sentence}
 	{points} points	{points} மதிப்பெண்கள்
 	{prefix} {command}	{prefix}: {command}
@@ -6375,6 +6493,8 @@
 	{text} on {background}	{background} மீது {text}
 	{timeline} reaches {cue}	{timeline} {cue} எட்டும்போது
 	{timeline} reaches {time}	{timeline} {time}-ஐ எட்டும்போது
+	{title}, {minutes}	{title}, {minutes}
+	{title}, {minutes}, done	{title}, {minutes}, முடிந்தது
 	{title}: {reason} — needs a manual test	{title}: {reason} — கையால் சோதிக்க வேண்டும்
 	{translated} translated, {attention} need attention.	{translated} மொழிபெயர்க்கப்பட்டன, {attention}-க்குக் கவனம் தேவை.
 	{type}. Uses: {n}	{type}. பயன்பாடுகள்: {n}
@@ -6445,6 +6565,7 @@
 @id	component.insert	காம்போனென்ட் செருகு
 @id	component.rename	காம்போனென்ட்டைப் பெயர்மாற்று
 @id	component.reset	காம்போனென்ட்டைப் போலவே ஆக்கு
+@id	course.accept_finding	அணுகல்தன்மைக் குறிப்பை ஏற்றுக்கொள்
 @id	course.add_finish_button	“முடி” பட்டன் சேர்
 @id	course.add_font	ஃபான்ட் சேர்
 @id	course.audit	அணுகல்தன்மைச் சரிபார்ப்பு
@@ -6452,6 +6573,7 @@
 @id	course.export_player	பிளேயர் அமைப்புகளை எக்ஸ்போர்ட் செய்
 @id	course.export_xliff	மொழிபெயர்ப்பை எக்ஸ்போர்ட் செய்
 @id	course.find	கண்டறிந்து மாற்று
+@id	course.fix_accessibility	அணுகல்தன்மைச் சிக்கல்களைச் சரிசெய்
 @id	course.fix_contrast	படிக்கக் கடினமான நிறங்களைச் சரிசெய்
 @id	course.import_outline	அவுட்லைனிலிருந்து ஸ்லைடுகள்
 @id	course.import_player	பிளேயர் அமைப்புகளை இம்போர்ட் செய்
@@ -6557,6 +6679,7 @@
 @id	object.move_to_layer	லேயருக்கு நகர்த்து
 @id	object.paste	ஒட்டு
 @id	object.patch_state	ஸ்டேட்டைத் திருத்து
+@id	object.phone_move	ஃபோன்களில் பகுதியை நகர்த்து
 @id	object.regroup	மீண்டும் குரூப் செய்
 @id	object.remove_emphasis	எம்ஃபசிஸை நீக்கு
 @id	object.remove_motion_path	நகர்வுப் பாதையை நீக்கு
@@ -6608,6 +6731,7 @@
 @id	panel.GridGuides	கிரிட், அளவுகோட்டு வரிகள்
 @id	panel.Layers	ஸ்லைடு லேயர்கள்
 @id	panel.Notes	குறிப்புகள்
+@id	panel.Phone	ஃபோன் பார்வை
 @id	panel.Properties	பண்புகள்
 @id	panel.Question	கேள்வி
 @id	panel.Slides	ஸ்லைடுகள்
@@ -6652,6 +6776,7 @@
 @id	question.set_feedback_mode	ஃபீட்பேக் முறையை அமை
 @id	question.set_hotspot_image	ஹாட்ஸ்பாட் படத்தை அமை
 @id	question.set_kind	கேள்வி வகையை அமை
+@id	question.set_many	பல கேள்விகளை அமை
 @id	question.set_markers	ஹாட்ஸ்பாட் மார்க்கர்களை அமை
 @id	question.set_options	கேள்வி விருப்பங்களை அமை
 @id	question.set_prompt_frame	கேள்வி வாசகத்தை வை
@@ -6740,6 +6865,7 @@
 @id	theme.set_color_slot	தீம் நிற இடத்தை அமை
 @id	theme.set_palette	தீம் நிறத் தொகுப்பை அமை
 @id	theme.set_palette_color	தொகுப்பு நிறத்தை மாற்று
+@id	timing.stagger	ஒன்றன் பின் ஒன்றாக
 @id	transcript.to_webvtt	நரேஷன் கேப்ஷன்கள்
 @id	trigger.add	புதிய ட்ரிகர்
 @id	trigger.delete	ட்ரிகரை நீக்கு
@@ -7139,4 +7265,4 @@ timeline target	this layer	இந்த லேயரின் டைம்லை
 timeline target	timeline	டைம்லைன்
 verb	Format	ஃபார்மேட் செய்
 verb	Open…	திற…
-# end-of-catalog 7128
+# end-of-catalog 7254

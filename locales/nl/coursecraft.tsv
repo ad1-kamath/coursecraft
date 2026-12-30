@@ -126,6 +126,7 @@
 	A bar or ring bound to a variable.	Een balk of ring gekoppeld aan een variabele.
 	A bold technical look: near black, one vivid accent, thick bars and square corners.	Een krachtige technische stijl: bijna zwart, één fel accent, dikke balken en rechte hoeken.
 	A built-in look for the whole table. It replaces the cells' own fills and borders.	Een ingebouwde stijl voor de hele tabel. Dit vervangt de eigen vullingen en randen van de cellen.
+	A button that opens a layer	Een knop die een laag opent
 	A calm corporate look: deep blue green, a slim side rail and quiet panels.	Een rustige zakelijke stijl: diep blauwgroen, een smalle zijbalk en kalme panelen.
 	A calm look for long courses. 	Een rustige stijl voor lange cursussen. 
 	A calm look for short courses.	Een rustige stijl voor korte cursussen.
@@ -232,6 +233,8 @@
 	Accent 6	Accent 6
 	Accent colour	Accentkleur
 	Accents	Accenten
+	Accept accessibility finding	Toegankelijkheidspunt accepteren
+	Accepted ({n})	Geaccepteerd ({n})
 	Accepted answer	Geaccepteerd antwoord
 	Accepted answers	Geaccepteerde antwoorden
 	Accepted answers, one per line:	Geaccepteerde antwoorden, één per regel:
@@ -262,7 +265,9 @@
 	Add Submit button	Knop Indienen toevoegen
 	Add Try Again layer	Laag Opnieuw proberen toevoegen
 	Add a button	Knop toevoegen
+	Add a button below, then show a layer when it is clicked.	Voeg hieronder een knop toe en toon een laag wanneer erop wordt geklikt.
 	Add a button to the last slide that completes the course	Voegt op de laatste dia een knop toe die de cursus voltooit
+	Add a button, make a layer with a message, connect them with a trigger, and preview it.	Voeg een knop toe, maak een laag met een bericht, verbind ze met een trigger en bekijk het in het voorbeeld.
 	Add a clickable link to open a web address or jump to a slide.	Een klikbare koppeling toevoegen om een webadres te openen of naar een dia te springen.
 	Add a cue at the playhead that doesn't pause (for triggers)	Voeg een cue toe bij de afspeelkop die niet pauzeert (voor triggers)
 	Add a cue at the playhead that pauses the video there	Voeg een cue toe bij de afspeelkop die de video daar pauzeert
@@ -277,6 +282,8 @@
 	Add a link	Koppeling toevoegen
 	Add a menu entry	Menu-item toevoegen
 	Add a motion path on the Animations tab.	Voeg op het tabblad Animaties een bewegingspad toe.
+	Add a multiple choice question after this slide.	Voeg na deze dia een meerkeuzevraag toe.
+	Add a multiple choice question, mark the answer, check feedback, and add a results slide.	Voeg een meerkeuzevraag toe, markeer het juiste antwoord, bekijk de feedback en voeg een resultaatdia toe.
 	Add a new, empty slide master.	Een nieuw, leeg diamodel toevoegen.
 	Add a picture or a video to the question slide	Een afbeelding of video aan de vraagdia toevoegen
 	Add a picture or an audio clip to this feedback layer	Een afbeelding of audioclip aan deze feedbacklaag toevoegen
@@ -298,10 +305,12 @@
 	Add a slide first	Voeg eerst een dia toe
 	Add a slide first.	Voeg eerst een dia toe.
 	Add a text box or button to the slide first. An answer can then take its text and look from it (it must have no click trigger)	Voeg eerst een tekstvak of knop aan de dia toe. Een antwoord kan daar tekst en uiterlijk van overnemen (het mag geen kliktrigger hebben)
+	Add a title, insert a shape or picture, animate it, and preview it.	Voeg een titel toe, voeg een vorm of afbeelding in, animeer die en bekijk het in het voorbeeld.
 	Add a trigger that runs when this button is clicked.	Een trigger toevoegen die wordt uitgevoerd wanneer op deze knop wordt geklikt.
 	Add a trigger to the selected object or the slide.	Een trigger toevoegen aan het geselecteerde object of de dia.
 	Add a variable first	Voeg eerst een variabele toe
 	Add accepted answer	Geaccepteerd antwoord toevoegen
+	Add alt text…	Alt-tekst toevoegen…
 	Add an action	Actie toevoegen
 	Add an audio clip that plays when the question slide shows	Een audioclip toevoegen die wordt afgespeeld wanneer de vraagdia verschijnt
 	Add an emphasis to the selected objects, at the playhead.	Een nadruk toevoegen aan de geselecteerde objecten bij de afspeelkop.
@@ -311,6 +320,7 @@
 	Add at least one slide to the outline	Voeg minstens één dia toe aan de opzet
 	Add at least two terms to sort	Voeg minstens twee begrippen toe om te sorteren
 	Add captions from a WebVTT or SRT file.	Ondertiteling toevoegen uit een WebVTT- of SRT-bestand.
+	Add captions…	Ondertiteling toevoegen…
 	Add category	Categorie toevoegen
 	Add colour	Kleur toevoegen
 	Add comment	Opmerking toevoegen
@@ -319,6 +329,7 @@
 	Add cue point	Cuepunt toevoegen
 	Add cue point on focused timeline	Cuepunt toevoegen op actieve tijdlijn
 	Add current colours as a variant	Huidige kleuren toevoegen als variant
+	Add description	Beschrijving toevoegen
 	Add drag item	Sleepitem toevoegen
 	Add emphasis	Nadruk toevoegen
 	Add feedback layers	Feedbacklagen toevoegen
@@ -464,14 +475,17 @@
 	Already at minimum zoom	Al maximaal uitgezoomd
 	Already at the back	Staat al helemaal achteraan
 	Already at the bottom	Staat al onderaan
+	Already at the bottom of the column	Staat al onderaan de kolom
 	Already at the first level	Al op het eerste niveau
 	Already at the front	Staat al helemaal vooraan
 	Already at the top	Staat al bovenaan
+	Already at the top of the column	Staat al bovenaan de kolom
 	Already automatic	Staat al op automatisch
 	Already first	Al de eerste
 	Already first colour	Al de eerste kleur
 	Already first custom state	Al de eerste aangepaste status
 	Already first option	Al de eerste optie
+	Already hidden on phones	Al verborgen op telefoons
 	Already in front	Staat al vooraan
 	Already last	Al de laatste
 	Already last colour	Al de laatste kleur
@@ -536,6 +550,7 @@
 	Applies to the selected object.	Geldt voor het geselecteerde object.
 	Applies to the transcription models below and the Kokoro voice. Takes effect the next time a model is loaded.	Geldt voor de transcriptiemodellen hieronder en voor de Kokoro-stem. Wordt actief zodra een model de volgende keer wordt geladen.
 	Applies to {count} selected objects. A field left empty keeps each object's own value.	Geldt voor {count} geselecteerde objecten. Een leeg veld behoudt de eigen waarde van elk object.
+	Applies to {n} of {m}	Geldt voor {n} van {m}
 	Apply	Toepassen
 	Apply Layout	Indeling toepassen
 	Apply To All	Op alles toepassen
@@ -656,6 +671,7 @@
 	Back	Terug
 	Back action button	Actieknop Vorige
 	Back to course	Terug naar cursus
+	Back to front	Van achter naar voren
 	Back to the slide canvas	Terug naar het diacanvas
 	Back to the slide canvas.	Terug naar het diacanvas.
 	Backdrop blur	Achtergrondvervaging
@@ -991,6 +1007,7 @@
 	Choose whether the video plays automatically or when clicked.	Kiezen of de video automatisch wordt afgespeeld of pas bij een klik.
 	Choose whether the video starts by itself.	Kiezen of de video vanzelf start.
 	Choose which results slide scores this question.	Kiezen welke resultaatdia deze vraag beoordeelt.
+	Choose {web} or {lms} (SCORM) in the side list. When you click {publish}, CourseCraft asks where to save the zip file or downloads it in your browser.	Kies links {web} of {lms} (SCORM). Als je op {publish} klikt, vraagt CourseCraft waar het zipbestand moet worden opgeslagen of wordt het in je browser gedownload.
 	Choose…	Kies…
 	Chord	Cirkelsegment
 	Circle	Cirkel
@@ -1005,6 +1022,7 @@
 	Clear background	Achtergrond wissen
 	Clear filter	Filter wissen
 	Clear filters	Filters wissen
+	Clear phone place	Telefoonpositie wissen
 	Clear text formatting	Tekstopmaak wissen
 	Click Play to preview captions alongside the media.	Klik op Afspelen om de ondertiteling samen met de media te bekijken.
 	Click a cell to edit its text and fill	Klik op een cel om de tekst en vulling te bewerken
@@ -1016,6 +1034,9 @@
 	Click on the slide to add a single-line label, or drag to draw a fixed-width text box.	Klik op de dia om een label op één regel toe te voegen, of sleep om een tekstvak met vaste breedte te tekenen.
 	Click on “{name}”	Klik op “{name}”
 	Click one or more target regions on an image or slide.	Klik op een of meer doelgebieden op een afbeelding of dia.
+	Click the arrow beside {preview} at the top of the window and choose {whole_course} to try your question and see your score.	Klik op het pijltje naast {preview} bovenaan het venster en kies {whole_course} om je vraag te testen en je score te zien.
+	Click the button to see a note.	Klik op de knop om een opmerking te zien.
+	Click the check button at the bottom of the window to open {dialog}.	Klik onderaan het venster op de controleknop om {dialog} te openen.
 	Click the picture to place the hotspot, or type its position in pixels.	Klik op de afbeelding om de hotspot te plaatsen, of typ de positie in pixels.
 	Click to add content	Klik om inhoud toe te voegen
 	Click to add media	Klik om media toe te voegen
@@ -1030,6 +1051,11 @@
 	Click to select the referenced slide and object	Klik om de genoemde dia en het object te selecteren
 	Click to show it, double-click to edit it	Klik om te tonen, dubbelklik om te bewerken
 	Click to view error history	Klik om de foutgeschiedenis te bekijken
+	Click {base} in {panel}, select your button, open {tab}, click {action}, choose {show_layer}, and click {add}.	Klik op {base} in het paneel {panel}, selecteer je knop, open {tab}, klik op {action}, kies {show_layer} en klik op {add}.
+	Click {close} in {dialog} to go back to your slide.	Klik op {close} in {dialog} om terug te gaan naar je dia.
+	Click {preview} at the top of the window to see how your slide looks and moves.	Klik bovenaan het venster op {preview} om te zien hoe je dia eruitziet en beweegt.
+	Click {preview} at the top of the window, then click your button to open the layer.	Klik bovenaan het venster op {preview} en daarna op je knop om de laag te openen.
+	Click {publish} at the top of the window to open {dialog}.	Klik bovenaan het venster op {publish} om {dialog} te openen.
 	Clicked Next: Next is locked until all videos on this slide are watched.	Geklikt op Volgende: Volgende is vergrendeld totdat alle video's op deze dia zijn bekeken.
 	Clicked Next: Next is locked.	Geklikt op Volgende: Volgende is vergrendeld.
 	Clicked Previous: Previous is locked.	Op Vorige geklikt: Vorige is vergrendeld.
@@ -1059,6 +1085,7 @@
 	Close the trigger editor to duplicate triggers	Sluit de triggereditor om triggers te dupliceren
 	Close the trigger editor to reorder triggers	Sluit de triggereditor om triggers te herordenen
 	Close this slide's tab	Tabblad van deze dia sluiten
+	Close tutorial	Tutorial sluiten
 	Close window	Venster sluiten
 	Closed	Gesloten
 	Closed Captions	Ondertiteling
@@ -1625,6 +1652,7 @@
 	Drag on the slide to place a button.	Sleep op de dia om een knop te plaatsen.
 	Drag over	Erover slepen
 	Drag the crop handles on the canvas; Enter applies.	Sleep de bijsnijdgrepen op het canvas; druk op Enter om toe te passen.
+	Drag the shape or picture to a new spot on the slide.	Sleep de vorm of afbeelding naar een andere plek op de dia.
 	Drag to draw the {tool}	Sleep om te tekenen ({tool})
 	Draggable	Versleepbaar
 	Draggable object	Versleepbaar object
@@ -1670,6 +1698,7 @@
 	Duplicates skipped: {n}	Duplicaten overgeslagen: {n}
 	Duration	Duur
 	Each accepted answer can be at most 500 characters.	Elk geaccepteerd antwoord mag maximaal 500 tekens lang zijn.
+	Each lesson opens a new practice course and walks you through the steps.	Elke les opent een nieuwe oefencursus en loopt de stappen met je door.
 	Each one scores its own questions and has its own passing score.	Elk beoordeelt zijn eigen vragen en heeft een eigen slagingsscore.
 	Each save keeps the file it replaced. 0 turns versions off.	Bij elk opslaan wordt het vervangen bestand bewaard. 0 schakelt versies uit.
 	Each save keeps the file it replaced. Open as copy never changes your project.	Bij elk opslaan wordt het vervangen bestand bewaard. Openen als kopie wijzigt je project nooit.
@@ -1819,6 +1848,7 @@
 	Every text setting: font, paragraph, text box, in Properties › Object › Text. Opens by itself when you edit text.	Alle tekstinstellingen: lettertype, alinea en tekstvak, in Eigenschappen › Object › Tekst. Opent vanzelf wanneer je tekst bewerkt.
 	Every trigger of the course in one list: find, open, turn off or delete many at once.	Alle triggers van de cursus in één lijst: veel tegelijk zoeken, openen, uitschakelen of verwijderen.
 	Everything	Alles
+	Everything is ready to check and publish.	Alles is klaar om te controleren en te publiceren.
 	Everything on the slides can be kept. Colours, fonts, positions and the player are up to the LMS.	Alles op de dia's kan behouden blijven. Kleuren, lettertypen, posities en de speler zijn aan het LMS.
 	Exactly	Precies
 	Exceeds course slide count ({total}); completes when all slides are viewed.	Groter dan het aantal dia's in de cursus ({total}); voltooid wanneer alle dia's zijn bekeken.
@@ -1952,6 +1982,7 @@
 	Find and replace…	Zoeken en vervangen…
 	Find text in the course and replace it.	Tekst in de cursus zoeken en vervangen.
 	Find the narration whose slide notes changed and make it again with the same voice.	De voice-overs zoeken waarvan de dianotities zijn gewijzigd en ze met dezelfde stem opnieuw maken.
+	Finish	Afronden
 	Finish editing the trigger first	Rond eerst het bewerken van de trigger af
 	Finish the inline suggestion first	Rond eerst de inline suggestie af
 	Finishing video…	Video afronden…
@@ -1970,10 +2001,13 @@
 	Fits width to text. Turn on wrap or drag a side handle for fixed width.	Past de breedte aan de tekst aan. Schakel tekstterugloop in of sleep een zijgreep voor een vaste breedte.
 	Five dated points open details.	Vijf punten met datum openen details.
 	Fix Spelling and Grammar	Spelling en grammatica verbeteren
+	Fix accessibility issues	Toegankelijkheidsproblemen oplossen
+	Fix all ({n})	Alles oplossen ({n})
 	Fix colours…	Kleuren herstellen…
 	Fix hard-to-read colours	Slecht leesbare kleuren herstellen
 	Fix hard-to-read colours…	Slecht leesbare kleuren herstellen…
 	Fix invalid numbers before applying	Corrigeer ongeldige getallen vóór het toepassen
+	Fix tab order	Tabvolgorde herstellen
 	Fix the first one	De eerste oplossen
 	Fix the problems above first	Los eerst de bovenstaande problemen op
 	Fix the problems listed above first	Los eerst de bovenstaande problemen op
@@ -1985,6 +2019,8 @@
 	Fixed scale	Vaste schaal
 	Fixed scale: a second is as long on every slide. Ctrl + wheel zooms in and out. Off, the whole slide always fits (Alt+0).	Vaste schaal: één seconde is op elke dia even lang. Ctrl + wiel zoomt in en uit. Uitgeschakeld past de hele dia altijd (Alt+0).
 	Fixed side menu	Vast zijmenu
+	Fixed {n} things. {m} still need you.	{n} punten opgelost. {m} moet je nog zelf bekijken.
+	Fixes repeated tab order numbers, invalid phone places, decorative controls that already have a name, and empty slide titles in one step.	Herstelt in één stap dubbele nummers in de tabvolgorde, ongeldige telefoonposities, decoratieve elementen die al een naam hebben en lege diatitels.
 	Flag	Vlag
 	Flashes off and on	Knippert uit en aan
 	Flat	Vlak
@@ -2106,6 +2142,7 @@
 	Give the selected objects a fill, an outline and a text colour from the theme.	De geselecteerde objecten een vulling, rand en tekstkleur uit het thema geven.
 	Give the selected shape another geometry; fill, outline, effects and text stay.	De geselecteerde vorm een andere vorm geven; vulling, rand, effecten en tekst blijven behouden.
 	Give the selected slides a design, keeping their content.	De geselecteerde dia's een ontwerp geven met behoud van de inhoud.
+	Give those without one an entrance: Fade	Objecten zonder binnenkomstanimatie "Vervagen" geven
 	Glossary	Woordenlijst
 	Glossary is already sorted A–Z	De woordenlijst is al gesorteerd op A–Z
 	Glow	Gloed
@@ -2115,6 +2152,8 @@
 	Go to	Ga naar
 	Go to a time on the timeline	Naar een tijdstip op de tijdlijn gaan
 	Go to comment by {reviewer}	Ga naar opmerking van {reviewer}
+	Go to question	Ga naar vraag
+	Go to slide	Ga naar dia
 	Go to slide "{title}" — {reason}	Ga naar dia "{title}" — {reason}
 	Go to the object	Naar het object
 	Go to the slide	Naar de dia
@@ -2133,6 +2172,7 @@
 	Grid	Raster
 	Grid and Guides	Raster en hulplijnen
 	Group	Groeperen
+	Group ({count})	Groep ({count})
 	Group ({member_count})	Groep ({member_count})
 	Group animation	Groepsanimatie
 	Group name	Groepsnaam
@@ -2184,6 +2224,7 @@
 	Hexagon	Zeshoek
 	Hidden	Verborgen
 	Hidden is built in — choose it in Initial or a trigger	Verborgen is ingebouwd — kies dit bij Begin of in een trigger
+	Hidden on phones	Verborgen op telefoons
 	Hide	Verbergen
 	Hide (editor and player)	Verbergen (editor en speler)
 	Hide Background Graphics	Achtergrondafbeeldingen verbergen
@@ -2309,6 +2350,7 @@
 	In the player bar when there is room.	In de spelerbalk als er ruimte is.
 	In this course	In deze cursus
 	In use	In gebruik
+	In {panel}, click the {correct} or {incorrect} layer to see the feedback learners get.	Klik in het paneel {panel} op de laag {correct} of {incorrect} om de feedback te bekijken die cursisten krijgen.
 	Include current slide or selected text	Huidige dia of geselecteerde tekst meesturen
 	Include microphone audio	Microfoonaudio opnemen
 	Include question {n}	Vraag {n} opnemen
@@ -2643,6 +2685,7 @@
 	Less	Minder
 	Less than	Kleiner dan
 	Less than or equal to	Kleiner dan of gelijk aan
+	Lesson complete	Les voltooid
 	Letters	Letters
 	Level {n}	Niveau {n}
 	Library	Bibliotheek
@@ -2662,6 +2705,7 @@
 	Lightens and back	Wordt lichter en weer terug
 	Lightning bolt	Bliksemschicht
 	Likert scale	Likertschaal
+	Limit the time	Tijd beperken
 	Limit the time for this question	De tijd voor deze vraag beperken
 	Limit the time to answer	De antwoordtijd beperken
 	Line	Lijn
@@ -2709,6 +2753,7 @@
 	Locked	Vergrendeld
 	Locked objects cannot be moved or resized. Unlock the object to change it.	Vergrendelde objecten kunnen niet worden verplaatst of geschaald. Ontgrendel het object om het te wijzigen.
 	Locked objects cannot be synced. Unlock the object to change it.	Vergrendelde objecten kunnen niet worden gesynchroniseerd. Ontgrendel het object om het te wijzigen.
+	Locked objects stay where they are.	Vergrendelde objecten blijven staan waar ze staan.
 	Locked until timeline ends	Vergrendeld tot tijdlijn eindigt
 	Logo	Logo
 	Longest side	Langste zijde
@@ -2740,6 +2785,7 @@
 	Make button from group	Knop maken van groep
 	Make everything the same as the component again: the objects deleted from this copy come back, and so do the component's triggers	Alles weer gelijk maken aan de component: de uit deze kopie verwijderde objecten komen terug, net als de triggers van de component
 	Make it again from the objects on the Insert tab.	Maak het opnieuw met de objecten op het tabblad Invoegen.
+	Make it larger	Groter maken
 	Make narration again	Voice-over opnieuw maken
 	Make text and bullets appear when the narration says them.	Tekst en opsommingspunten laten verschijnen wanneer de voice-over ze uitspreekt.
 	Make the bank again with Question Banks on the Slides tab.	Maak de bank opnieuw met Vragenbanken op het tabblad Dia's.
@@ -2749,6 +2795,7 @@
 	Make the question again with Question on the Slides tab.	Maak de vraag opnieuw met Vraag op het tabblad Dia's.
 	Make the selected buttons a group where choosing one deselects the others.	Van de geselecteerde knoppen een groep maken waarbij er altijd maar één tegelijk geselecteerd kan zijn.
 	Make the slide longer if a bar passes its end	Maak de dia langer als een balk voorbij het einde loopt
+	Make the text 16 px	Tekst 16 px maken
 	Make the trigger again in the Triggers panel.	Maak de trigger opnieuw in het paneel Triggers.
 	Make this copy ordinary objects that no longer follow the component	Van deze kopie gewone objecten maken die de component niet meer volgen
 	Making audio… part {done} of {total}	Audio maken… deel {done} van {total}
@@ -2909,6 +2956,7 @@
 	Move back to start	Terug naar start verplaatsen
 	Move backward	Naar achteren verplaatsen
 	Move before the jump	Verplaatsen vóór de sprong
+	Move block on phones	Blok verplaatsen op telefoons
 	Move category down	Categorie omlaag verplaatsen
 	Move category up	Categorie omhoog verplaatsen
 	Move colour down	Kleur omlaag verplaatsen
@@ -3108,6 +3156,7 @@
 	No layers on this slide	Geen lagen op deze dia
 	No linked objects	Geen gekoppelde objecten
 	No locked objects on this slide	Geen vergrendelde objecten op deze dia
+	No longer decorative	Niet meer decoratief
 	No masters yet.	Nog geen diamodellen.
 	No matches	Geen resultaten
 	No matching commands	Geen overeenkomende opdrachten
@@ -3121,6 +3170,7 @@
 	No microphone found	Geen microfoon gevonden
 	No microphone found; recording video only.	Geen microfoon gevonden; alleen video wordt opgenomen.
 	No object on this timeline has an end	Geen enkel object op deze tijdlijn heeft een einde
+	No objects can move.	Er kunnen geen objecten worden verplaatst.
 	No other slides in this course	Geen andere dia's in deze cursus
 	No overrides to reset	Geen afwijkingen om te herstellen
 	No palette colours yet	Nog geen paletkleuren
@@ -3205,6 +3255,7 @@
 	Not supported: 	Niet ondersteund: 
 	Not supported: {detail}	Niet ondersteund: {detail}
 	Notched right arrow	Ingekeepte pijl naar rechts
+	Note	Opmerking
 	Notes	Notities
 	Notes added to View › Comments: {n}	Notities toegevoegd aan Beeld › Opmerkingen: {n}
 	Nothing copied yet	Nog niets gekopieerd
@@ -3288,6 +3339,8 @@
 	On touch screens, swipe left for Next and right for Previous.	Veeg op touchscreens naar links voor Volgende en naar rechts voor Vorige.
 	Once completed, the course stays completed; a failed quiz still records its score.	Zodra de cursus is voltooid, blijft deze voltooid; een niet-gehaalde quiz registreert nog wel de score.
 	Once open, the course plays on without a connection. It cannot be opened from the LMS without one.	Eenmaal geopend speelt de cursus verder zonder verbinding. Zonder verbinding kan hij niet vanuit het LMS worden geopend.
+	One after another	Na elkaar
+	One after another…	Na elkaar…
 	One clean slide ready to author	Eén lege dia, klaar om te beginnen
 	One colour	Eén kleur
 	One column	Eén kolom
@@ -3312,6 +3365,7 @@
 	Open	Open
 	Open AI provider and model settings.	Instellingen voor AI-providers en -modellen openen.
 	Open AI settings	AI-instellingen openen
+	Open Check course, fix a warning, open Publish, and choose Web or LMS (SCORM).	Open Cursus controleren, los een waarschuwing op, open Publiceren en kies Web of LMS (SCORM).
 	Open Feedback Layouts first	Open eerst Feedbackindelingen
 	Open Folder…	Map openen…
 	Open Preferences › Transcription	Voorkeuren › Transcriptie openen
@@ -3357,7 +3411,14 @@
 	Open the start screen and recent projects.	Het startscherm en recente projecten openen.
 	Open the translation guide on GitHub	Vertaalhandleiding openen op GitHub
 	Open the version from {when} as a new copy	De versie van {when} openen als een nieuwe kopie
+	Open the {panel} panel and type your question under {field}.	Open het paneel {panel} en typ je vraag onder {field}.
 	Open the {panel} panel.	Het paneel {panel} openen.
+	Open the {tab} tab and choose {shape} or {picture} to add something visual to the slide.	Open het tabblad {tab} en kies {shape} of {picture} om iets visueels aan de dia toe te voegen.
+	Open the {tab} tab and click {button} to add a layer on top of the slide.	Open het tabblad {tab} en klik op {button} om een laag boven op de dia toe te voegen.
+	Open the {tab} tab and click {button} to add a slide that shows the learner's score.	Open het tabblad {tab} en klik op {button} om een dia toe te voegen die de score van de cursist toont.
+	Open the {tab} tab, click the arrow beside {button}, and choose {kind}.	Open het tabblad {tab}, klik op het pijltje naast {button} en kies {kind}.
+	Open the {tab} tab, click {button}, then click near the top of the slide.	Open het tabblad {tab}, klik op {button} en klik daarna bovenaan de dia.
+	Open the {tab} tab, click {button}, then drag on the slide to place it.	Open het tabblad {tab}, klik op {button} en sleep op de dia om het object te plaatsen.
 	Open theme pack…	Themapakket openen…
 	Open trigger	Trigger openen
 	Open {group} in Properties.	{group} openen in Eigenschappen.
@@ -3387,7 +3448,9 @@
 	Orange	Oranje
 	Orchard	Orchard
 	Order	Volgorde
+	Order I selected them	Volgorde waarin ik ze heb geselecteerd
 	Order and group	Volgorde en groep
+	Order and start times	Volgorde en starttijden
 	Order, align and distribute the selected objects.	De geselecteerde objecten ordenen, uitlijnen en verdelen.
 	Orient to Path	Richten op pad
 	Orient to path	Richten op pad
@@ -3545,6 +3608,11 @@
 	Phone (Landscape)	Telefoon (liggend)
 	Phone (Portrait)	Telefoon (staand)
 	Phone layout	Telefoonindeling
+	Phone layout is off, so this slide shows whole on a phone.	Telefoonindeling staat uit, dus deze dia wordt helemaal getoond op een telefoon.
+	Phone view	Telefoonweergave
+	Phone view shows slides, not components. Select a slide to see it on a phone.	Telefoonweergave toont dia's, geen componenten. Selecteer een dia om die op een telefoon te zien.
+	Phone view shows slides, not feedback layouts. Leave Feedback Master to see a slide on a phone.	Telefoonweergave toont dia's, geen feedbackindelingen. Sluit Feedbackindelingen om een dia op een telefoon te zien.
+	Phone view shows slides, not slide masters. Leave Master View to see a slide on a phone.	Telefoonweergave toont dia's, geen diamodellen. Sluit de diamodelweergave om een dia op een telefoon te zien.
 	Photo stack	Fotostapel
 	Photos	Foto's
 	Pick a background from the theme colours.	Een achtergrond uit de themakleuren kiezen.
@@ -3678,6 +3746,7 @@
 	PowerPoint Presentation (*.pptx)	PowerPoint-presentatie (*.pptx)
 	PowerPoint…	PowerPoint…
 	Practice (not scored)	Oefening (geen score)
+	Practice: {lesson}	Oefening: {lesson}
 	Predefined process	Vooraf gedefinieerd proces
 	Preferences	Voorkeuren
 	Preferences…	Voorkeuren…
@@ -3729,6 +3798,7 @@
 	Publish settings	Publicatie-instellingen
 	Publish the course for the web or an LMS.	De cursus publiceren voor het web of een LMS.
 	Publish this folder to the CourseCraft LTI server, then launch it from your platform.	Publiceer deze map naar de CourseCraft LTI-server en start de cursus vervolgens vanuit je platform.
+	Publish your course	Je cursus publiceren
 	Published to {file_name}	Gepubliceerd naar {file_name}
 	Publishing is not available in this build	Publiceren is niet beschikbaar in deze build
 	Publishing stopped unexpectedly. Try again.	Het publiceren is onverwacht gestopt. Probeer het opnieuw.
@@ -3757,6 +3827,7 @@
 	Question banks	Vragenbanken
 	Question circle	Vraagteken in cirkel
 	Question prompt	Vraagtekst
+	Question settings…	Vraaginstellingen…
 	Question slides from a spreadsheet.	Vraagdia's uit een spreadsheet.
 	Question text	Vraagtekst
 	Question type	Vraagtype
@@ -3772,6 +3843,7 @@
 	Quick Access Toolbar is full	Sneltoegangslijst is vol
 	Quick Knowledge Check	Korte kennistoets
 	Quick Styles	Snelle stijlen
+	Quick check	Snelle check
 	Quiet studio for long compliance courses	Rustige studio voor lange compliancecursussen
 	Quit	Afsluiten
 	Quit is desktop-only — close the browser tab to quit	Afsluiten is alleen beschikbaar in de desktopapp — sluit het browsertabblad om af te sluiten
@@ -3801,6 +3873,7 @@
 	Re-encoding media…	Media opnieuw coderen…
 	Re-record	Opnieuw opnemen
 	Re-transcribe…	Opnieuw transcriberen…
+	Read more	Lees meer
 	Read-only variables the player keeps up to date	Alleen-lezen variabelen die de speler bijhoudt
 	Reading direction	Leesrichting
 	Reading part {part} of {total}	Deel {part} van {total} lezen
@@ -4325,6 +4398,7 @@
 	Select a slide to edit tab order.	Selecteer een dia om de tabvolgorde te bewerken.
 	Select a slide to insert text	Selecteer een dia om tekst in te voegen
 	Select a slide to paste into	Selecteer een dia om in te plakken
+	Select a slide to see it on a phone.	Selecteer een dia om die op een telefoon te zien.
 	Select a slide to write its notes.	Selecteer een dia om notities te schrijven.
 	Select a symbol first	Selecteer eerst een symbool
 	Select a table cell first	Selecteer eerst een tabelcel
@@ -4381,6 +4455,7 @@
 	Select one object	Selecteer één object
 	Select one object or group first	Selecteer eerst één object of groep
 	Select one object or group to copy its animations	Selecteer één object of groep om de animaties te kopiëren
+	Select one object to move it	Selecteer één object om het te verplaatsen
 	Select one or more pictures	Selecteer een of meer afbeeldingen
 	Select one picture	Selecteer één afbeelding
 	Select one picture, video or audio	Selecteer één afbeelding, video of audio
@@ -4403,6 +4478,8 @@
 	Select triggers first	Selecteer eerst triggers
 	Select two or more cells first	Selecteer eerst twee of meer cellen
 	Select two or more slides to preview them	Selecteer twee of meer dia's om er een voorbeeld van te bekijken
+	Select your new layer in {panel}, add a {text_box} or {shape}, and write a short message on it.	Selecteer je nieuwe laag in het paneel {panel}, voeg {text_box} of {shape} toe en schrijf er een kort bericht op.
+	Select your shape or picture, open the {tab} tab, and pick an effect under {group}.	Selecteer je vorm of afbeelding, open het tabblad {tab} en kies een effect onder {group}.
 	Selected	Geselecteerd
 	Selected cell: click an edge to add or remove it	Geselecteerde cel: klik op een rand om deze toe te voegen of te verwijderen
 	Selected results slide no longer exists.	De geselecteerde resultaatdia bestaat niet meer.
@@ -4462,6 +4539,7 @@
 	Set how many tries learners get on this question.	Instellen hoeveel pogingen cursisten krijgen bij deze vraag.
 	Set input	Invoer instellen
 	Set link	Koppeling instellen
+	Set many questions	Meerdere vragen instellen
 	Set marker	Marker instellen
 	Set media options	Media-opties instellen
 	Set menu options	Menuopties instellen
@@ -4613,6 +4691,7 @@
 	Show layer {layer} and hide the other layers	Laag {layer} tonen en de andere lagen verbergen
 	Show layer {layer} and keep the other layers	Laag {layer} tonen en de andere lagen behouden
 	Show objects off the slide	Objecten buiten de dia tonen
+	Show on phones	Tonen op telefoons
 	Show only the wrong answers	Alleen de foute antwoorden tonen
 	Show only those needing attention	Alleen items tonen die aandacht nodig hebben
 	Show or hide draggable alignment guides.	Versleepbare hulplijnen voor uitlijning tonen of verbergen.
@@ -4651,6 +4730,7 @@
 	Shrink & turn	Verkleinen en draaien
 	Shrink Font	Lettertype verkleinen
 	Shrink text on overflow	Tekst verkleinen bij overloop
+	Shuffle	Schudden
 	Shuffle Answers	Antwoorden schudden
 	Shuffle choices	Antwoordopties schudden
 	Shuffled each attempt	Elke poging opnieuw geschud
@@ -4668,6 +4748,7 @@
 	Size and Position…	Grootte en positie…
 	Size and position match Normal	Grootte en positie zijn gelijk aan Normaal
 	Skip	Overslaan
+	Skip step	Stap overslaan
 	Skipped 1 file (reached the {max} state limit).	1 bestand overgeslagen (limiet van {max} statussen bereikt).
 	Skipped {n} image that changed or no longer exists.	{n} afbeelding overgeslagen die is gewijzigd of niet meer bestaat.
 	Skipped {n} images that changed or no longer exist.	{n} afbeeldingen overgeslagen die zijn gewijzigd of niet meer bestaan.
@@ -4857,6 +4938,8 @@
 	Start over	Opnieuw beginnen
 	Start screen	Startscherm
 	Start selected objects here	Geselecteerde objecten hier starten
+	Start the selected objects one after another, with a gap between them.	Start de geselecteerde objecten na elkaar, met een pauze ertussen.
+	Start the selected objects one after another.	Start de geselecteerde objecten na elkaar.
 	Start this bullet here	Dit opsommingspunt hier starten
 	Start time for {name}	Starttijd voor {name}
 	Start timer	Timer starten
@@ -4887,6 +4970,8 @@
 	Step {num} never ran: an earlier step left the slide, opened a lightbox or ended the course.	Stap {num} is nooit uitgevoerd: een eerdere stap verliet de dia, opende een lightbox of beëindigde de cursus.
 	Step {num} ran: {action}.	Stap {num} is uitgevoerd: {action}.
 	Step {num} was skipped: {detail}.	Stap {num} is overgeslagen: {detail}.
+	Step {step} of {total}	Stap {step} van {total}
+	Step {step} of {total}: {text}	Stap {step} van {total}: {text}
 	Stepped	Getrapt
 	Steps	Stappen
 	Steps to reproduce	Stappen om te reproduceren
@@ -4990,6 +5075,7 @@
 	Taken off the quiz score for a wrong answer. The score never goes below zero.	Wordt bij een fout antwoord van de quizscore afgetrokken. De score komt nooit onder nul.
 	Takes effect the next time CourseCraft starts. Try OpenGL if the window flickers.	Wordt actief wanneer CourseCraft de volgende keer start. Probeer OpenGL als het venster flikkert.
 	Takes the place of Previous and Next until the question is answered.	Vervangt Vorige en Volgende totdat de vraag is beantwoord.
+	Takes this off the list. It comes back if you change what it is about.	Haalt dit van de lijst. Het komt terug als je verandert waar het over gaat.
 	Tall reflection	Hoge spiegeling
 	Taped corners	Geplakte hoeken
 	Target	Doel
@@ -5127,6 +5213,7 @@
 	The course's languages and translation files.	De talen van de cursus en de vertaalbestanden.
 	The current scene's position in the course (1 is the first scene).	De positie van de huidige scène in de cursus (1 is de eerste scène).
 	The current scene's title.	De titel van de huidige scène.
+	The current slide as a phone shows it, beside the slide.	De huidige dia zoals die eruitziet op een telefoon, naast de dia.
 	The current slide's identifier.	De ID van de huidige dia.
 	The current slide's number in the menu (0 when it is hidden from the menu).	Het nummer van de huidige dia in het menu (0 wanneer deze verborgen is in het menu).
 	The current slide's position in its scene.	De positie van de huidige dia binnen de scène.
@@ -5337,6 +5424,7 @@
 	This is already the first scene	Dit is al de eerste scène
 	This is already the last scene	Dit is al de laatste scène
 	This is everything that would be shared besides your text.	Dit is alles wat naast je tekst zou worden gedeeld.
+	This is fine	Dit is goed zo
 	This is the end of the preview	Dit is het einde van het voorbeeld
 	This label is too long	Dit label is te lang
 	This language has no texts to translate	Deze taal heeft geen teksten om te vertalen
@@ -5346,9 +5434,11 @@
 	This look has a problem that stops it being saved as a pack.	Deze stijl heeft een probleem waardoor deze niet als pakket kan worden opgeslagen.
 	This model follows the course's language ({language}).	Dit model volgt de cursustaal ({language}).
 	This model understands English only.	Dit model begrijpt alleen Engels.
+	This note blocks clicks until it is fixed.	Deze opmerking blokkeert klikken totdat dit is opgelost.
 	This object already has the maximum of {max} states. Skipped 1 file.	Dit object heeft al het maximum van {max} statussen. 1 bestand overgeslagen.
 	This object already has the maximum of {max} states. Skipped {skipped} files.	Dit object heeft al het maximum van {max} statussen. {skipped} bestanden overgeslagen.
 	This object already has the maximum of {n} states.	Dit object heeft al het maximum van {n} statussen.
+	This object is not in the phone column	Dit object staat niet in de telefoonkolom
 	This object isn't in a group	Dit object zit niet in een groep
 	This opens GitHub in your browser. Nothing is sent until you submit it there. You need a free GitHub account; if you don't have one, use Copy.	Hiermee wordt GitHub geopend in je browser. Er wordt niets verstuurd totdat je het daar indient. Je hebt een gratis GitHub-account nodig; heb je er geen, gebruik dan Kopiëren.
 	This pack has no slide designs.	Dit pakket bevat geen diaontwerpen.
@@ -5381,6 +5471,7 @@
 	This slide already has a question	Deze dia heeft al een vraag
 	This slide already uses the theme background	Deze dia gebruikt al de thema-achtergrond
 	This slide draws questions from a bank. Edit the draw in Properties.	Deze dia trekt vragen uit een vragenbank. Bewerk de selectie in Eigenschappen.
+	This slide draws questions from a question bank. Select a slide in the bank to see it on a phone.	Deze dia haalt vragen uit een vragenbank. Selecteer een dia in de bank om die op een telefoon te zien.
 	This slide has no master	Deze dia heeft geen diamodel
 	This slide has no notes. Text written in its notes shows here, to read while recording.	Deze dia heeft geen notities. Tekst in de notities verschijnt hier om voor te lezen tijdens het opnemen.
 	This slide has no picture to use.	Deze dia heeft geen afbeelding om te gebruiken.
@@ -5391,6 +5482,12 @@
 	This slide is already the start slide of its scene	Deze dia is al de startdia van deze scène
 	This slide only	Alleen deze dia
 	This slide requires videos to be watched before Next, but has no video objects; Next will be unlocked immediately.	Voor deze dia moeten video's worden bekeken vóór Volgende, maar er staan geen video-objecten op; Volgende wordt direct ontgrendeld.
+	This slide shows whole on a phone	Deze dia wordt helemaal getoond op een telefoon
+	This slide shows whole on a phone because an object can be dragged anywhere on it.	Deze dia wordt helemaal getoond op een telefoon, want een object kan overal op de dia worden gesleept.
+	This slide shows whole on a phone because everything on it overlaps or belongs together.	Deze dia wordt helemaal getoond op een telefoon, want alles erop overlapt elkaar of hoort bij elkaar.
+	This slide shows whole on a phone because it has a spotlight.	Deze dia wordt helemaal getoond op een telefoon, want de dia heeft een spotlicht.
+	This slide shows whole on a phone because nothing but a background shows on it.	Deze dia wordt helemaal getoond op een telefoon, want er is alleen een achtergrond zichtbaar.
+	This slide shows whole on a phone because what stands on its picture would be too small to touch.	Deze dia wordt helemaal getoond op een telefoon, want wat op de afbeelding staat zou te klein zijn om op te tikken.
 	This slide's master does not exist	Het diamodel van deze dia bestaat niet
 	This slot already uses its automatic colour	Dit kleurvak gebruikt al de automatische kleur
 	This slot requires a colour	Dit kleurvak vereist een kleur
@@ -5426,6 +5523,7 @@
 	Tick the objects that are answers, then mark the correct one.	Vink de objecten aan die antwoorden zijn en geef het juiste antwoord aan.
 	Tile	Tegelen
 	Time	Tijd
+	Time between them	Tijd ertussen
 	Time limit	Tijdslimiet
 	Timed by	Timing volgens
 	Timeline	Tijdlijn
@@ -5470,6 +5568,7 @@
 	Top left	Linksboven
 	Top left corner	Linkerbovenhoek
 	Top right	Rechtsboven
+	Top to bottom, as you read	Van boven naar beneden, zoals je leest
 	Torn paper	Gescheurd papier
 	Total row	Totaalrij
 	Total {size}	Totaal {size}
@@ -5550,18 +5649,24 @@
 	Trust this content	Deze inhoud vertrouwen
 	Try Again	Opnieuw proberen
 	Try Again layer	Laag Opnieuw proberen
+	Try a button	Probeer een knop
 	Try again	Opnieuw proberen
 	Turn	Draaien
 	Turn off	Uitschakelen
+	Turn off autoplay	Automatisch afspelen uitzetten
 	Turn on	Inschakelen
 	Turn on Docked Panels first	Schakel eerst Verankerde panelen in
+	Turn on Phone layout	Telefoonindeling aanzetten
 	Turn on Phone layout in the Player window first	Zet eerst Telefoonindeling aan in het venster Speler
+	Turn on Phone layout to move blocks	Zet Telefoonindeling aan om blokken te verplaatsen
 	Turn on Show the player bar first	Zet eerst Spelerbalk tonen aan
 	Turn on Slide menu first	Zet eerst Diamenu aan
 	Turn the player bar on to use this	Schakel de spelerbalk in om dit te gebruiken
 	Turn this slide into a graded question. Your objects stay where they are.	Zet deze dia om in een beoordeelde vraag. Je objecten blijven staan waar ze staan.
 	Turn this slide's own objects into a graded question.	De eigen objecten van deze dia omzetten in een beoordeelde vraag.
 	Turquoise	Turquoise
+	Tutorial complete: {title}	Tutorial voltooid: {title}
+	Tutorials	Tutorials
 	Two cards	Twee kaarten
 	Two columns	Twee kolommen
 	Two decimals (3.50)	Twee decimalen (3.50)
@@ -5573,8 +5678,10 @@
 	Type a message first	Typ eerst een bericht
 	Type a name first	Typ eerst een naam
 	Type a name for the group	Typ een naam voor de groep
+	Type a number of seconds for the time between objects	Typ een aantal seconden voor de tijd tussen objecten
 	Type a number of seconds in each field	Typ een aantal seconden in elk veld
 	Type a replacement	Typ een vervanging
+	Type a title for your slide, then click an empty part of the slide when you are done.	Typ een titel voor je dia en klik daarna op een leeg deel van de dia als je klaar bent.
 	Type at least one accepted answer.	Typ minstens één geaccepteerd antwoord.
 	Type at most 50 accepted answers.	Typ maximaal 50 geaccepteerde antwoorden.
 	Type cover	Typografische omslag
@@ -5589,6 +5696,8 @@
 	UPPERCASE	HOOFDLETTERS
 	URL	URL
 	Uncover	Onthullen
+	Under {panel}, click the circle beside another choice to mark it as the right answer.	Klik onder {panel} op het rondje naast een andere optie om die als juist antwoord te markeren.
+	Under {section}, click {fix} to fix the warning.	Klik onder {section} op {fix} om de waarschuwing op te lossen.
 	Underline	Onderstrepen
 	Undo	Ongedaan maken
 	Undo History…	Bewerkingsgeschiedenis…
@@ -5672,6 +5781,7 @@
 	Use recording	Opname gebruiken
 	Use rounded strokes for the selected icon.	Afgeronde lijnen gebruiken voor het geselecteerde pictogram.
 	Use sharp corners for the selected icon.	Scherpe hoeken gebruiken voor het geselecteerde pictogram.
+	Use slide text as title	Diatekst als titel gebruiken
 	Use text box…	Tekstvak gebruiken…
 	Use text box… (add one first)	Tekstvak gebruiken… (voeg er eerst een toe)
 	Use the dark editor appearance.	Het donkere uiterlijk voor de editor gebruiken.
@@ -5789,6 +5899,7 @@
 	Wait for the suggestions to finish	Wacht tot de suggesties klaar zijn
 	Wait for the transcription to finish	Wacht tot de transcriptie klaar is
 	Wait for translation to finish	Wacht tot het vertalen klaar is
+	Walk through guided lessons in a practice course.	Volg begeleide lessen in een oefencursus.
 	Warm paper	Warm papier
 	Warning	Waarschuwing
 	Warnings about this pack	Waarschuwingen over dit pakket
@@ -5810,6 +5921,7 @@
 	Webcam recording needs the desktop app	Webcam opnemen vereist de desktopapp
 	Webcam video added	Webcamvideo toegevoegd
 	Weight	Dikte
+	Welcome	Welkom
 	Welcome Screen	Welkomstscherm
 	Welcome screen	Welkomstscherm
 	What CourseCraft sends to the LMS when the learner finishes. Match what your LMS expects.	Wat CourseCraft naar het LMS stuurt wanneer de cursist klaar is. Stem dit af op wat je LMS verwacht.
@@ -5931,6 +6043,7 @@
 	You clicked {name}.	Je klikte op {name}.
 	You double-clicked {name}	Je dubbelklikte op {name}
 	You double-clicked {name}.	Je dubbelklikte op {name}.
+	You finished "{lesson}". This practice course stays open so you can keep exploring.	Je hebt "{lesson}" afgerond. Deze oefencursus blijft open zodat je verder kunt uitproberen.
 	You have no theme packs yet. Open a pack file, or save the course's theme as a pack.	Je hebt nog geen themapakketten. Open een pakketbestand, of sla het thema van de cursus op als pakket.
 	You hovered over {name}	Je wees {name} aan
 	You hovered over {name}.	Je wees {name} aan.
@@ -5945,6 +6058,8 @@
 	You swiped to Next.	Je veegde naar Volgende.
 	You swiped to Previous.	Je veegde naar Vorige.
 	Your changes will be lost if you don't save them.	Je wijzigingen gaan verloren als je ze niet opslaat.
+	Your first quiz	Je eerste quiz
+	Your first slide	Je eerste dia
 	Your name	Je naam
 	Your own buttons	Je eigen knoppen
 	Your own menu	Je eigen menu
@@ -6220,6 +6335,7 @@
 	{matches} on {slides}	{matches} op {slides}
 	{mb} MB	{mb} MB
 	{media} reaches {time}	{media} bereikt {time}
+	{minutes} min	{minutes} min
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (knoppengroep)
@@ -6287,6 +6403,7 @@
 	{n} question more than asked for was left out.	{n} vraag meer dan gevraagd is weggelaten.
 	{n} questions	{n} vragen
 	{n} questions more than asked for were left out.	{n} vragen meer dan gevraagd zijn weggelaten.
+	{n} questions selected	{n} vragen geselecteerd
 	{n} s	{n} s
 	{n} scene	{n} scène
 	{n} scenes	{n} scènes
@@ -6347,6 +6464,7 @@
 	{place} › Captions at {time}	{place} › Ondertiteling op {time}
 	{place} › {label}	{place} › {label}
 	{place} › {layer} › {label}	{place} › {layer} › {label}
+	{place}: {label}	{place}: {label}
 	{place}\n{sentence}	{place}\n{sentence}
 	{points} points	{points} punten
 	{prefix} {command}	{prefix} {command}
@@ -6375,6 +6493,8 @@
 	{text} on {background}	{text} op {background}
 	{timeline} reaches {cue}	de {timeline} {cue} bereikt
 	{timeline} reaches {time}	de {timeline} {time} bereikt
+	{title}, {minutes}	{title}, {minutes}
+	{title}, {minutes}, done	{title}, {minutes}, klaar
 	{title}: {reason} — needs a manual test	{title}: {reason} — handmatige test nodig
 	{translated} translated, {attention} need attention.	{translated} vertaald, {attention} na te kijken.
 	{type}. Uses: {n}	{type}. Keer gebruikt: {n}
@@ -6445,6 +6565,7 @@
 @id	component.insert	Component invoegen
 @id	component.rename	Component hernoemen
 @id	component.reset	Zoals de component
+@id	course.accept_finding	Toegankelijkheidspunt accepteren
 @id	course.add_finish_button	Knop Voltooien toevoegen
 @id	course.add_font	Lettertype toevoegen
 @id	course.audit	Toegankelijkheidscontrole
@@ -6452,6 +6573,7 @@
 @id	course.export_player	Spelerinstellingen exporteren
 @id	course.export_xliff	Vertaling exporteren
 @id	course.find	Zoeken en vervangen
+@id	course.fix_accessibility	Toegankelijkheidsproblemen oplossen
 @id	course.fix_contrast	Slecht leesbare kleuren herstellen
 @id	course.import_outline	Dia's uit opzet
 @id	course.import_player	Spelerinstellingen importeren
@@ -6557,6 +6679,7 @@
 @id	object.move_to_layer	Naar laag verplaatsen
 @id	object.paste	Plakken
 @id	object.patch_state	Status bewerken
+@id	object.phone_move	Blok verplaatsen op telefoons
 @id	object.regroup	Opnieuw groeperen
 @id	object.remove_emphasis	Nadruk verwijderen
 @id	object.remove_motion_path	Bewegingspad verwijderen
@@ -6608,6 +6731,7 @@
 @id	panel.GridGuides	Raster en hulplijnen
 @id	panel.Layers	Dialagen
 @id	panel.Notes	Notities
+@id	panel.Phone	Telefoonweergave
 @id	panel.Properties	Eigenschappen
 @id	panel.Question	Vraag
 @id	panel.Slides	Dia's
@@ -6652,6 +6776,7 @@
 @id	question.set_feedback_mode	Feedbackmodus instellen
 @id	question.set_hotspot_image	Hotspotafbeelding instellen
 @id	question.set_kind	Vraagtype instellen
+@id	question.set_many	Meerdere vragen instellen
 @id	question.set_markers	Hotspotmarkers instellen
 @id	question.set_options	Vraagopties instellen
 @id	question.set_prompt_frame	Vraagtekst plaatsen
@@ -6740,6 +6865,7 @@
 @id	theme.set_color_slot	Themakleurvak instellen
 @id	theme.set_palette	Themapalet instellen
 @id	theme.set_palette_color	Paletkleur wijzigen
+@id	timing.stagger	Na elkaar
 @id	transcript.to_webvtt	Voice-overondertiteling
 @id	trigger.add	Nieuwe trigger
 @id	trigger.delete	Trigger verwijderen
@@ -7139,4 +7265,4 @@ timeline target	this layer	tijdlijn van deze laag
 timeline target	timeline	tijdlijn
 verb	Format	Opmaak
 verb	Open…	Openen…
-# end-of-catalog 7128
+# end-of-catalog 7254

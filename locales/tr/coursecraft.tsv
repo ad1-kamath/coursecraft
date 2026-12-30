@@ -126,6 +126,7 @@
 	A bar or ring bound to a variable.	Bir değişkene bağlı çubuk veya halka.
 	A bold technical look: near black, one vivid accent, thick bars and square corners.	Güçlü bir teknik görünüm: siyaha yakın ton, tek bir canlı vurgu rengi, kalın çubuklar ve keskin köşeler.
 	A built-in look for the whole table. It replaces the cells' own fills and borders.	Tüm tablo için yerleşik bir görünüm. Hücrelerin kendi dolgularını ve kenarlıklarını değiştirir.
+	A button that opens a layer	Katman açan bir düğme
 	A calm corporate look: deep blue green, a slim side rail and quiet panels.	Sakin bir kurumsal görünüm: koyu mavi-yeşil, ince yan şerit ve sade paneller.
 	A calm look for long courses. 	Uzun kurslar için sakin bir görünüm. 
 	A calm look for short courses.	Kısa kurslar için sakin bir görünüm.
@@ -232,6 +233,8 @@
 	Accent 6	Vurgu 6
 	Accent colour	Vurgu rengi
 	Accents	Vurgular
+	Accept accessibility finding	Erişilebilirlik bulgusunu kabul et
+	Accepted ({n})	Kabul edilen ({n})
 	Accepted answer	Kabul edilen yanıt
 	Accepted answers	Kabul edilen yanıtlar
 	Accepted answers, one per line:	Kabul edilen yanıtlar (her satırda bir tane):
@@ -262,7 +265,9 @@
 	Add Submit button	Gönder düğmesi ekle
 	Add Try Again layer	Tekrar Dene katmanı ekle
 	Add a button	Düğme ekle
+	Add a button below, then show a layer when it is clicked.	Aşağıya bir düğme ekleyin, ardından tıklandığında bir katman gösterin.
 	Add a button to the last slide that completes the course	Son slayta kursu tamamlayan bir düğme ekle
+	Add a button, make a layer with a message, connect them with a trigger, and preview it.	Bir düğme ekleyin, mesaj içeren bir katman oluşturun, ikisini bir tetikleyiciyle bağlayın ve önizleyin.
 	Add a clickable link to open a web address or jump to a slide.	Bir web adresini açmak veya bir slayta atlamak için tıklanabilir bağlantı ekleyin.
 	Add a cue at the playhead that doesn't pause (for triggers)	Oynatma imlecinde duraklatmayan bir işaret noktası ekleyin (tetikleyiciler için)
 	Add a cue at the playhead that pauses the video there	Oynatma imlecinde videoyu o noktada duraklatan bir işaret noktası ekleyin
@@ -277,6 +282,8 @@
 	Add a link	Bağlantı ekle
 	Add a menu entry	Menü girdisi ekle
 	Add a motion path on the Animations tab.	Animasyonlar sekmesinden bir hareket yolu ekleyin.
+	Add a multiple choice question after this slide.	Bu slayttan sonra çoktan seçmeli bir soru ekleyin.
+	Add a multiple choice question, mark the answer, check feedback, and add a results slide.	Çoktan seçmeli bir soru ekleyin, doğru yanıtı işaretleyin, geri bildirimi kontrol edin ve bir sonuç slaytı ekleyin.
 	Add a new, empty slide master.	Yeni, boş bir ana slayt ekleyin.
 	Add a picture or a video to the question slide	Soru slaytına bir resim veya video ekleyin
 	Add a picture or an audio clip to this feedback layer	Bu geri bildirim katmanına bir resim veya ses klibi ekleyin
@@ -298,10 +305,12 @@
 	Add a slide first	Önce bir slayt ekleyin
 	Add a slide first.	Önce bir slayt ekleyin.
 	Add a text box or button to the slide first. An answer can then take its text and look from it (it must have no click trigger)	Önce slayta bir metin kutusu veya düğme ekleyin. Ardından bir yanıt metnini ve görünümünü ondan alabilir (tıklama tetikleyicisi olmamalıdır)
+	Add a title, insert a shape or picture, animate it, and preview it.	Bir başlık ekleyin, bir şekil veya resim yerleştirin, animasyon verin ve önizleyin.
 	Add a trigger that runs when this button is clicked.	Bu düğmeye tıklandığında çalışan bir tetikleyici ekleyin.
 	Add a trigger to the selected object or the slide.	Seçili nesneye veya slayta bir tetikleyici ekleyin.
 	Add a variable first	Önce bir değişken ekleyin
 	Add accepted answer	Kabul edilen yanıt ekle
+	Add alt text…	Alternatif metin ekle…
 	Add an action	Eylem ekle
 	Add an audio clip that plays when the question slide shows	Soru slaytı gösterildiğinde çalacak bir ses klibi ekleyin
 	Add an emphasis to the selected objects, at the playhead.	Oynatma imlecinde seçili nesnelere bir vurgu ekleyin.
@@ -311,6 +320,7 @@
 	Add at least one slide to the outline	Ana hatta en az bir slayt ekleyin
 	Add at least two terms to sort	Sıralamak için en az iki terim ekleyin
 	Add captions from a WebVTT or SRT file.	Bir WebVTT veya SRT dosyasından altyazı ekleyin.
+	Add captions…	Altyazı ekle…
 	Add category	Kategori ekle
 	Add colour	Renk ekle
 	Add comment	Yorum ekle
@@ -319,6 +329,7 @@
 	Add cue point	İşaret noktası ekle
 	Add cue point on focused timeline	Odaklanılan zaman çizelgesine işaret noktası ekle
 	Add current colours as a variant	Mevcut renkleri çeşit olarak ekle
+	Add description	Açıklama ekle
 	Add drag item	Sürüklenen öğe ekle
 	Add emphasis	Vurgu ekle
 	Add feedback layers	Geri bildirim katmanları ekle
@@ -464,14 +475,17 @@
 	Already at minimum zoom	Zaten en düşük yakınlaştırmada
 	Already at the back	Zaten en arkada
 	Already at the bottom	Zaten en altta
+	Already at the bottom of the column	Zaten sütunun en altında
 	Already at the first level	Zaten ilk düzeyde
 	Already at the front	Zaten en önde
 	Already at the top	Zaten en üstte
+	Already at the top of the column	Zaten sütunun en üstünde
 	Already automatic	Zaten otomatik
 	Already first	Zaten ilk sırada
 	Already first colour	Zaten ilk renk
 	Already first custom state	Zaten ilk özel durum
 	Already first option	Zaten ilk seçenek
+	Already hidden on phones	Telefonlarda zaten gizli
 	Already in front	Zaten en önde
 	Already last	Zaten son sırada
 	Already last colour	Zaten son renk
@@ -536,6 +550,7 @@
 	Applies to the selected object.	Seçili nesneye uygulanır.
 	Applies to the transcription models below and the Kokoro voice. Takes effect the next time a model is loaded.	Aşağıdaki metne dönüştürme modelleri ve Kokoro sesi için geçerlidir. Bir model bir dahaki sefere yüklendiğinde geçerli olur.
 	Applies to {count} selected objects. A field left empty keeps each object's own value.	Seçili {count} nesneye uygulanır. Boş bırakılan alan her nesnenin kendi değerini korur.
+	Applies to {n} of {m}	{m} öğeden {n} tanesi için geçerli
 	Apply	Uygula
 	Apply Layout	Düzen Uygula
 	Apply To All	Tümüne Uygula
@@ -656,6 +671,7 @@
 	Back	Geri
 	Back action button	Geri eylem düğmesi
 	Back to course	Kursa dön
+	Back to front	Arkadan öne
 	Back to the slide canvas	Slayt kanvasına dön
 	Back to the slide canvas.	Slayt kanvasına geri dönün.
 	Backdrop blur	Arka plan bulanıklığı
@@ -991,6 +1007,7 @@
 	Choose whether the video plays automatically or when clicked.	Videonun otomatik olarak mı yoksa tıklandığında mı oynatılacağını seçin.
 	Choose whether the video starts by itself.	Videonun kendiliğinden başlayıp başlamayacağını seçin.
 	Choose which results slide scores this question.	Bu soruyu hangi sonuç slaytının puanlayacağını seçin.
+	Choose {web} or {lms} (SCORM) in the side list. When you click {publish}, CourseCraft asks where to save the zip file or downloads it in your browser.	Yan listeden {web} veya {lms} (SCORM) seçin. {publish} düğmesine tıkladığınızda CourseCraft zip dosyasını nereye kaydedeceğini sorar ya da tarayıcınızda indirir.
 	Choose…	Seç…
 	Chord	Kiriş
 	Circle	Daire
@@ -1005,6 +1022,7 @@
 	Clear background	Arka planı temizle
 	Clear filter	Filtreyi temizle
 	Clear filters	Filtreleri temizle
+	Clear phone place	Telefondaki konumu temizle
 	Clear text formatting	Metin biçimlendirmesini temizle
 	Click Play to preview captions alongside the media.	Altyazıları medyayla birlikte önizlemek için Oynat'a tıklayın.
 	Click a cell to edit its text and fill	Metnini ve dolgusunu düzenlemek için bir hücreye tıklayın
@@ -1016,6 +1034,9 @@
 	Click on the slide to add a single-line label, or drag to draw a fixed-width text box.	Tek satırlık etiket eklemek için slayta tıklayın veya sabit genişlikte metin kutusu çizmek için sürükleyin.
 	Click on “{name}”	“{name}” öğesine tıklama
 	Click one or more target regions on an image or slide.	Bir resim veya slaytta bir ya da daha fazla hedef bölgeye tıklayın.
+	Click the arrow beside {preview} at the top of the window and choose {whole_course} to try your question and see your score.	Soruyu deneyip puanınızı görmek için pencerenin üstündeki {preview} düğmesinin yanındaki oka tıklayın ve {whole_course} seçeneğini seçin.
+	Click the button to see a note.	Bir not görmek için düğmeye tıklayın.
+	Click the check button at the bottom of the window to open {dialog}.	{dialog} penceresini açmak için pencerenin altındaki denetim düğmesine tıklayın.
 	Click the picture to place the hotspot, or type its position in pixels.	Tıklama noktasını yerleştirmek için resme tıklayın veya konumunu piksel cinsinden yazın.
 	Click to add content	İçerik eklemek için tıklayın
 	Click to add media	Medya eklemek için tıklayın
@@ -1030,6 +1051,11 @@
 	Click to select the referenced slide and object	Referans verilen slaytı ve nesneyi seçmek için tıklayın
 	Click to show it, double-click to edit it	Göstermek için tıklayın, düzenlemek için çift tıklayın
 	Click to view error history	Hata geçmişini görmek için tıklayın
+	Click {base} in {panel}, select your button, open {tab}, click {action}, choose {show_layer}, and click {add}.	{panel} panelinde {base} öğesine tıklayın, düğmenizi seçin, {tab} sekmesini açın, {action} seçeneğine tıklayın, {show_layer} seçin ve {add} düğmesine tıklayın.
+	Click {close} in {dialog} to go back to your slide.	Slaytınıza dönmek için {dialog} penceresinde {close} düğmesine tıklayın.
+	Click {preview} at the top of the window to see how your slide looks and moves.	Slaytınızın nasıl göründüğünü ve hareket ettiğini görmek için pencerenin üstündeki {preview} düğmesine tıklayın.
+	Click {preview} at the top of the window, then click your button to open the layer.	Pencerenin üstündeki {preview} düğmesine tıklayın, ardından katmanı açmak için düğmenize tıklayın.
+	Click {publish} at the top of the window to open {dialog}.	{dialog} penceresini açmak için pencerenin üstündeki {publish} düğmesine tıklayın.
 	Clicked Next: Next is locked until all videos on this slide are watched.	Sonraki'ye tıklandı: Bu slayttaki tüm videolar izlenene kadar Sonraki kilitli.
 	Clicked Next: Next is locked.	Sonraki'ye tıklandı: Sonraki kilitli.
 	Clicked Previous: Previous is locked.	Önceki'ye tıkladınız: Önceki kilitli.
@@ -1059,6 +1085,7 @@
 	Close the trigger editor to duplicate triggers	Tetikleyicileri çoğaltmak için tetikleyici düzenleyiciyi kapatın
 	Close the trigger editor to reorder triggers	Tetikleyicileri yeniden sıralamak için tetikleyici düzenleyiciyi kapatın
 	Close this slide's tab	Bu slaytın sekmesini kapat
+	Close tutorial	Eğitimi kapat
 	Close window	Pencereyi kapat
 	Closed	Kapalı
 	Closed Captions	Altyazılar
@@ -1625,6 +1652,7 @@
 	Drag on the slide to place a button.	Bir düğme yerleştirmek için slaytta sürükleyin.
 	Drag over	Üzerine sürükleme
 	Drag the crop handles on the canvas; Enter applies.	Kanvastaki kırpma tutamaçlarını sürükleyin; Enter uygular.
+	Drag the shape or picture to a new spot on the slide.	Şekli veya resmi slayt üzerinde yeni bir yere sürükleyin.
 	Drag to draw the {tool}	{tool} çizmek için sürükleyin
 	Draggable	Sürüklenebilir
 	Draggable object	Sürüklenebilir nesne
@@ -1670,6 +1698,7 @@
 	Duplicates skipped: {n}	Atlanan kopyalar: {n}
 	Duration	Süre
 	Each accepted answer can be at most 500 characters.	Kabul edilen her yanıt en fazla 500 karakter olabilir.
+	Each lesson opens a new practice course and walks you through the steps.	Her ders yeni bir alıştırma kursu açar ve sizi adım adım yönlendirir.
 	Each one scores its own questions and has its own passing score.	Her biri kendi sorularını puanlar ve kendi geçme puanı vardır.
 	Each save keeps the file it replaced. 0 turns versions off.	Her kayıt, değiştirdiği dosyayı saklar. 0 yazarsanız sürümler kapanır.
 	Each save keeps the file it replaced. Open as copy never changes your project.	Her kayıt, değiştirdiği dosyayı saklar. Kopya olarak aç projenizi asla değiştirmez.
@@ -1819,6 +1848,7 @@
 	Every text setting: font, paragraph, text box, in Properties › Object › Text. Opens by itself when you edit text.	Özellikler › Nesne › Metin altında tüm metin ayarları: yazı tipi, paragraf, metin kutusu. Metin düzenlerken kendiliğinden açılır.
 	Every trigger of the course in one list: find, open, turn off or delete many at once.	Kursun tüm tetikleyicileri tek listede: birçoğunu birden bulun, açın, kapatın veya silin.
 	Everything	Her şey
+	Everything is ready to check and publish.	Her şey denetlenmeye ve yayınlanmaya hazır.
 	Everything on the slides can be kept. Colours, fonts, positions and the player are up to the LMS.	Slaytlardaki her şey korunabilir. Renkler, yazı tipleri, konumlar ve oynatıcı LMS'e bağlıdır.
 	Exactly	Tam
 	Exceeds course slide count ({total}); completes when all slides are viewed.	Kurs slayt sayısını ({total}) aşıyor; tüm slaytlar görüntülendiğinde tamamlanır.
@@ -1952,6 +1982,7 @@
 	Find and replace…	Bul ve değiştir…
 	Find text in the course and replace it.	Kursta metin bulun ve değiştirin.
 	Find the narration whose slide notes changed and make it again with the same voice.	Slayt notları değişen seslendirmeleri bulup aynı sesle yeniden oluşturun.
+	Finish	Bitir
 	Finish editing the trigger first	Önce tetikleyiciyi düzenlemeyi bitirin
 	Finish the inline suggestion first	Önce satır içi öneriyi tamamlayın
 	Finishing video…	Video tamamlanıyor…
@@ -1970,10 +2001,13 @@
 	Fits width to text. Turn on wrap or drag a side handle for fixed width.	Genişliği metne uydurur. Sabit genişlik için metin kaydırmayı açın veya bir yan tutamacı sürükleyin.
 	Five dated points open details.	Tarihli beş nokta ayrıntıları açar.
 	Fix Spelling and Grammar	Yazım ve Dil Bilgisini Düzelt
+	Fix accessibility issues	Erişilebilirlik sorunlarını düzelt
+	Fix all ({n})	Tümünü düzelt ({n})
 	Fix colours…	Renkleri düzelt…
 	Fix hard-to-read colours	Zor okunan renkleri düzelt
 	Fix hard-to-read colours…	Zor okunan renkleri düzelt…
 	Fix invalid numbers before applying	Uygulamadan önce geçersiz sayıları düzeltin
+	Fix tab order	Sekme sırasını düzelt
 	Fix the first one	İlkini düzelt
 	Fix the problems above first	Önce yukarıdaki sorunları düzeltin
 	Fix the problems listed above first	Önce yukarıda listelenen sorunları düzeltin
@@ -1985,6 +2019,8 @@
 	Fixed scale	Sabit ölçek
 	Fixed scale: a second is as long on every slide. Ctrl + wheel zooms in and out. Off, the whole slide always fits (Alt+0).	Sabit ölçek: Her slaytta bir saniye aynı uzunluktadır. Ctrl + tekerlek yakınlaştırır ve uzaklaştırır. Kapalıyken tüm slayt her zaman sığar (Alt+0).
 	Fixed side menu	Sabit yan menü
+	Fixed {n} things. {m} still need you.	{n} sorun düzeltildi. {m} tanesine hâlâ bakmanız gerekiyor.
+	Fixes repeated tab order numbers, invalid phone places, decorative controls that already have a name, and empty slide titles in one step.	Tek seferde yinelenen sekme sırası numaralarını, geçersiz telefon konumlarını, adı zaten olan dekoratif denetimleri ve boş slayt başlıklarını düzeltir.
 	Flag	Bayrak
 	Flashes off and on	Yanıp söner
 	Flat	Düz
@@ -2106,6 +2142,7 @@
 	Give the selected objects a fill, an outline and a text colour from the theme.	Seçili nesnelere temadan dolgu, dış çizgi ve metin rengi uygulayın.
 	Give the selected shape another geometry; fill, outline, effects and text stay.	Seçili şekle başka bir geometri verin; dolgu, dış çizgi, efektler ve metin kalır.
 	Give the selected slides a design, keeping their content.	İçeriklerini koruyarak seçili slaytlara bir tasarım verin.
+	Give those without one an entrance: Fade	Giriş animasyonu olmayanlara Giriş: Solma ekle
 	Glossary	Sözlük
 	Glossary is already sorted A–Z	Sözlük zaten A–Z sıralı
 	Glow	Parıltı
@@ -2115,6 +2152,8 @@
 	Go to	Git
 	Go to a time on the timeline	Zaman çizelgesinde bir ana git
 	Go to comment by {reviewer}	{reviewer} yorumuna git
+	Go to question	Soruya git
+	Go to slide	Slayta git
 	Go to slide "{title}" — {reason}	"{title}" slaytına git — {reason}
 	Go to the object	Nesneye git
 	Go to the slide	Slayta git
@@ -2133,6 +2172,7 @@
 	Grid	Izgara
 	Grid and Guides	Izgara ve Kılavuzlar
 	Group	Grup
+	Group ({count})	Grup ({count})
 	Group ({member_count})	Grup ({member_count})
 	Group animation	Grup animasyonu
 	Group name	Grup adı
@@ -2184,6 +2224,7 @@
 	Hexagon	Altıgen
 	Hidden	Gizli
 	Hidden is built in — choose it in Initial or a trigger	Gizli yerleşiktir — bunu Başlangıç'ta veya bir tetikleyicide seçin
+	Hidden on phones	Telefonlarda gizli
 	Hide	Gizle
 	Hide (editor and player)	Gizle (düzenleyici ve oynatıcı)
 	Hide Background Graphics	Arka Plan Grafiklerini Gizle
@@ -2309,6 +2350,7 @@
 	In the player bar when there is room.	Yer olduğunda oynatıcı çubuğunda görünür.
 	In this course	Bu kursta
 	In use	Kullanımda
+	In {panel}, click the {correct} or {incorrect} layer to see the feedback learners get.	Öğrencilerin gördüğü geri bildirimi görmek için {panel} panelinde {correct} veya {incorrect} katmanına tıklayın.
 	Include current slide or selected text	Mevcut slaytı veya seçili metni dahil et
 	Include microphone audio	Mikrofon sesini dahil et
 	Include question {n}	{n}. soruyu dahil et
@@ -2643,6 +2685,7 @@
 	Less	Daha az
 	Less than	Küçüktür
 	Less than or equal to	Küçük veya eşittir
+	Lesson complete	Ders tamamlandı
 	Letters	Harfler
 	Level {n}	Düzey {n}
 	Library	Kütüphane
@@ -2662,6 +2705,7 @@
 	Lightens and back	Açıklaşır ve geri döner
 	Lightning bolt	Şimşek
 	Likert scale	Likert ölçeği
+	Limit the time	Süreyi sınırla
 	Limit the time for this question	Bu sorunun süresini sınırla
 	Limit the time to answer	Yanıtlama süresini sınırla
 	Line	Çizgi
@@ -2709,6 +2753,7 @@
 	Locked	Kilitli
 	Locked objects cannot be moved or resized. Unlock the object to change it.	Kilitli nesneler taşınamaz veya yeniden boyutlandırılamaz. Değiştirmek için nesnenin kilidini açın.
 	Locked objects cannot be synced. Unlock the object to change it.	Kilitli nesneler eşitlenemez. Değiştirmek için nesnenin kilidini açın.
+	Locked objects stay where they are.	Kilitli nesneler oldukları yerde kalır.
 	Locked until timeline ends	Zaman çizelgesi bitene kadar kilitli
 	Logo	Logo
 	Longest side	En uzun kenar
@@ -2740,6 +2785,7 @@
 	Make button from group	Gruptan düğme yap
 	Make everything the same as the component again: the objects deleted from this copy come back, and so do the component's triggers	Her şeyi bileşendekiyle yeniden aynı yap: bu kopyadan silinen nesneler ve bileşenin tetikleyicileri geri gelir
 	Make it again from the objects on the Insert tab.	Ekle sekmesindeki nesnelerden yeniden oluşturun.
+	Make it larger	Büyüt
 	Make narration again	Seslendirmeyi yeniden oluştur
 	Make text and bullets appear when the narration says them.	Metin ve maddelerin seslendirmede söylendikleri anda görünmesini sağlayın.
 	Make the bank again with Question Banks on the Slides tab.	Bankayı Slaytlar sekmesindeki Soru Bankaları ile yeniden oluşturun.
@@ -2749,6 +2795,7 @@
 	Make the question again with Question on the Slides tab.	Soruyu Slaytlar sekmesindeki Soru ile yeniden oluşturun.
 	Make the selected buttons a group where choosing one deselects the others.	Seçili düğmeleri, biri seçildiğinde diğerlerinin seçiminin kalktığı bir grup yapın.
 	Make the slide longer if a bar passes its end	Bir çubuk sonunu geçerse slaytı uzatın
+	Make the text 16 px	Metni 16 px yap
 	Make the trigger again in the Triggers panel.	Tetikleyiciyi Tetikleyiciler panelinde yeniden oluşturun.
 	Make this copy ordinary objects that no longer follow the component	Bu kopyayı, bileşeni artık izlemeyen sıradan nesnelere dönüştür
 	Making audio… part {done} of {total}	Ses oluşturuluyor… bölüm {done} / {total}
@@ -2909,6 +2956,7 @@
 	Move back to start	Başlangıca geri taşı
 	Move backward	Geri taşı
 	Move before the jump	Atlamadan önceye taşı
+	Move block on phones	Bloğu telefonlarda taşı
 	Move category down	Kategoriyi aşağı taşı
 	Move category up	Kategoriyi yukarı taşı
 	Move colour down	Rengi aşağı taşı
@@ -3108,6 +3156,7 @@
 	No layers on this slide	Bu slaytta katman yok
 	No linked objects	Bağlı nesne yok
 	No locked objects on this slide	Bu slaytta kilitli nesne yok
+	No longer decorative	Dekoratif işaretini kaldır
 	No masters yet.	Henüz ana slayt yok.
 	No matches	Eşleşme yok
 	No matching commands	Eşleşen komut yok
@@ -3121,6 +3170,7 @@
 	No microphone found	Mikrofon bulunamadı
 	No microphone found; recording video only.	Mikrofon bulunamadı; yalnızca video kaydediliyor.
 	No object on this timeline has an end	Bu zaman çizelgesinde bitişi olan nesne yok
+	No objects can move.	Taşınabilecek nesne yok.
 	No other slides in this course	Bu kursta başka slayt yok
 	No overrides to reset	Sıfırlanacak geçersiz kılma yok
 	No palette colours yet	Henüz palet rengi yok
@@ -3205,6 +3255,7 @@
 	Not supported: 	Desteklenmiyor: 
 	Not supported: {detail}	Desteklenmiyor: {detail}
 	Notched right arrow	Çentikli sağ ok
+	Note	Not
 	Notes	Notlar
 	Notes added to View › Comments: {n}	Görünüm › Yorumlar'a eklenen notlar: {n}
 	Nothing copied yet	Henüz hiçbir şey kopyalanmadı
@@ -3288,6 +3339,8 @@
 	On touch screens, swipe left for Next and right for Previous.	Dokunmatik ekranlarda Sonraki için sola, Önceki için sağa kaydırın.
 	Once completed, the course stays completed; a failed quiz still records its score.	Kurs bir kez tamamlandığında tamamlandı olarak kalır; başarısız bir sınav yine de puanını kaydeder.
 	Once open, the course plays on without a connection. It cannot be opened from the LMS without one.	Açıldıktan sonra kurs bağlantı olmadan da oynar. Bağlantı olmadan LMS'ten açılamaz.
+	One after another	Birbiri ardına
+	One after another…	Birbiri ardına…
 	One clean slide ready to author	Oluşturmaya hazır tek bir temiz slayt
 	One colour	Tek renk
 	One column	Tek sütun
@@ -3312,6 +3365,7 @@
 	Open	Açık
 	Open AI provider and model settings.	AI sağlayıcı ve model ayarlarını açın.
 	Open AI settings	AI ayarlarını aç
+	Open Check course, fix a warning, open Publish, and choose Web or LMS (SCORM).	Kursu denetle penceresini açın, bir uyarıyı düzeltin, Yayınla'yı açın ve Web veya LMS (SCORM) seçin.
 	Open Feedback Layouts first	Önce Geri Bildirim Düzenleri'ni açın
 	Open Folder…	Klasör Aç…
 	Open Preferences › Transcription	Tercihler › Metne dönüştürme bölümünü aç
@@ -3357,7 +3411,14 @@
 	Open the start screen and recent projects.	Başlangıç ekranını ve son projeleri açın.
 	Open the translation guide on GitHub	Çeviri kılavuzunu GitHub'da aç
 	Open the version from {when} as a new copy	{when} tarihli sürümü yeni bir kopya olarak aç
+	Open the {panel} panel and type your question under {field}.	{panel} panelini açın ve {field} altına sorunuzu yazın.
 	Open the {panel} panel.	{panel} panelini açın.
+	Open the {tab} tab and choose {shape} or {picture} to add something visual to the slide.	Slayta görsel bir öğe eklemek için {tab} sekmesini açın ve {shape} veya {picture} seçin.
+	Open the {tab} tab and click {button} to add a layer on top of the slide.	Slaytın üzerine bir katman eklemek için {tab} sekmesini açın ve {button} düğmesine tıklayın.
+	Open the {tab} tab and click {button} to add a slide that shows the learner's score.	Öğrencinin puanını gösteren bir slayt eklemek için {tab} sekmesini açın ve {button} düğmesine tıklayın.
+	Open the {tab} tab, click the arrow beside {button}, and choose {kind}.	{tab} sekmesini açın, {button} düğmesinin yanındaki oka tıklayın ve {kind} seçin.
+	Open the {tab} tab, click {button}, then click near the top of the slide.	{tab} sekmesini açın, {button} düğmesine tıklayın, ardından slaytın üst kısmına yakın bir yere tıklayın.
+	Open the {tab} tab, click {button}, then drag on the slide to place it.	{tab} sekmesini açın, {button} öğesine tıklayın, ardından yerleştirmek için slayt üzerinde sürükleyin.
 	Open theme pack…	Tema paketi aç…
 	Open trigger	Tetikleyiciyi aç
 	Open {group} in Properties.	Özellikler'de {group} bölümünü açın.
@@ -3387,7 +3448,9 @@
 	Orange	Turuncu
 	Orchard	Orchard
 	Order	Sırala
+	Order I selected them	Seçtiğim sıraya göre
 	Order and group	Sıra ve gruplama
+	Order and start times	Sıra ve başlangıç zamanları
 	Order, align and distribute the selected objects.	Seçili nesneleri sıralayın, hizalayın ve dağıtın.
 	Orient to Path	Yola Hizala
 	Orient to path	Yola hizala
@@ -3545,6 +3608,11 @@
 	Phone (Landscape)	Telefon (Yatay)
 	Phone (Portrait)	Telefon (Dikey)
 	Phone layout	Telefon düzeni
+	Phone layout is off, so this slide shows whole on a phone.	Telefon düzeni kapalı olduğu için bu slayt telefonda bütün olarak gösterilir.
+	Phone view	Telefon görünümü
+	Phone view shows slides, not components. Select a slide to see it on a phone.	Telefon görünümü bileşenleri değil slaytları gösterir. Telefonda görmek için bir slayt seçin.
+	Phone view shows slides, not feedback layouts. Leave Feedback Master to see a slide on a phone.	Telefon görünümü geri bildirim düzenlerini değil slaytları gösterir. Bir slaytı telefonda görmek için Geri Bildirim Düzenleri'nden çıkın.
+	Phone view shows slides, not slide masters. Leave Master View to see a slide on a phone.	Telefon görünümü ana slaytları değil slaytları gösterir. Bir slaytı telefonda görmek için Ana Slayt Görünümü'nden çıkın.
 	Photo stack	Fotoğraf yığını
 	Photos	Fotoğraflar
 	Pick a background from the theme colours.	Tema renklerinden bir arka plan seçin.
@@ -3678,6 +3746,7 @@
 	PowerPoint Presentation (*.pptx)	PowerPoint Sunusu (*.pptx)
 	PowerPoint…	PowerPoint…
 	Practice (not scored)	Alıştırma (puanlanmaz)
+	Practice: {lesson}	Alıştırma: {lesson}
 	Predefined process	Önceden tanımlı işlem
 	Preferences	Tercihler
 	Preferences…	Tercihler…
@@ -3729,6 +3798,7 @@
 	Publish settings	Yayınlama ayarları
 	Publish the course for the web or an LMS.	Kursu web veya bir LMS için yayınlayın.
 	Publish this folder to the CourseCraft LTI server, then launch it from your platform.	Bu klasörü CourseCraft LTI sunucusuna yayınlayın, ardından platformunuzdan başlatın.
+	Publish your course	Kursunuzu yayınlayın
 	Published to {file_name}	{file_name} olarak yayınlandı
 	Publishing is not available in this build	Bu derlemede yayınlama kullanılamıyor
 	Publishing stopped unexpectedly. Try again.	Yayınlama beklenmedik şekilde durdu. Tekrar deneyin.
@@ -3757,6 +3827,7 @@
 	Question banks	Soru bankaları
 	Question circle	Soru dairesi
 	Question prompt	Soru metni
+	Question settings…	Soru ayarları…
 	Question slides from a spreadsheet.	Bir elektronik tablodan soru slaytları.
 	Question text	Soru metni
 	Question type	Soru türü
@@ -3772,6 +3843,7 @@
 	Quick Access Toolbar is full	Hızlı Erişim Araç Çubuğu dolu
 	Quick Knowledge Check	Hızlı Bilgi Kontrolü
 	Quick Styles	Hızlı Stiller
+	Quick check	Hızlı kontrol
 	Quiet studio for long compliance courses	Uzun uyumluluk kursları için sade stüdyo
 	Quit	Çıkış
 	Quit is desktop-only — close the browser tab to quit	Çıkış yalnızca masaüstünde kullanılabilir — çıkmak için tarayıcı sekmesini kapatın
@@ -3801,6 +3873,7 @@
 	Re-encoding media…	Medya yeniden kodlanıyor…
 	Re-record	Yeniden kaydet
 	Re-transcribe…	Yeniden metne dönüştür…
+	Read more	Devamını oku
 	Read-only variables the player keeps up to date	Oynatıcının güncel tuttuğu salt okunur değişkenler
 	Reading direction	Okuma yönü
 	Reading part {part} of {total}	Bölüm {part} / {total} okunuyor
@@ -4325,6 +4398,7 @@
 	Select a slide to edit tab order.	Sekme sırasını düzenlemek için bir slayt seçin.
 	Select a slide to insert text	Metin eklemek için bir slayt seçin
 	Select a slide to paste into	Yapıştırmak için bir slayt seçin
+	Select a slide to see it on a phone.	Telefonda görmek için bir slayt seçin.
 	Select a slide to write its notes.	Notlarını yazmak için bir slayt seçin.
 	Select a symbol first	Önce bir sembol seçin
 	Select a table cell first	Önce bir tablo hücresi seçin
@@ -4381,6 +4455,7 @@
 	Select one object	Tek bir nesne seçin
 	Select one object or group first	Önce tek bir nesne veya grup seçin
 	Select one object or group to copy its animations	Animasyonlarını kopyalamak için tek bir nesne veya grup seçin
+	Select one object to move it	Taşımak için bir nesne seçin
 	Select one or more pictures	Bir veya daha fazla resim seçin
 	Select one picture	Tek bir resim seçin
 	Select one picture, video or audio	Tek bir resim, video veya ses seçin
@@ -4403,6 +4478,8 @@
 	Select triggers first	Önce tetikleyicileri seçin
 	Select two or more cells first	Önce iki veya daha fazla hücre seçin
 	Select two or more slides to preview them	Önizlemek için iki veya daha fazla slayt seçin
+	Select your new layer in {panel}, add a {text_box} or {shape}, and write a short message on it.	{panel} panelinde yeni katmanınızı seçin, bir {text_box} veya {shape} ekleyin ve içine kısa bir mesaj yazın.
+	Select your shape or picture, open the {tab} tab, and pick an effect under {group}.	Şeklinizi veya resminizi seçin, {tab} sekmesini açın ve {group} altından bir efekt seçin.
 	Selected	Seçili
 	Selected cell: click an edge to add or remove it	Seçili hücre: eklemek veya kaldırmak için bir kenara tıklayın
 	Selected results slide no longer exists.	Seçili sonuç slaytı artık mevcut değil.
@@ -4462,6 +4539,7 @@
 	Set how many tries learners get on this question.	Öğrencilerin bu soruda kaç deneme hakkı olacağını ayarlayın.
 	Set input	Giriş ayarla
 	Set link	Bağlantı ayarla
+	Set many questions	Birden çok soruyu ayarla
 	Set marker	İşaretçi ayarla
 	Set media options	Medya seçeneklerini ayarla
 	Set menu options	Menü seçeneklerini ayarla
@@ -4613,6 +4691,7 @@
 	Show layer {layer} and hide the other layers	{layer} katmanını göster, diğer katmanları gizle
 	Show layer {layer} and keep the other layers	{layer} katmanını göster, diğer katmanları koru
 	Show objects off the slide	Slayt dışındaki nesneleri göster
+	Show on phones	Telefonlarda göster
 	Show only the wrong answers	Yalnızca yanlış yanıtları göster
 	Show only those needing attention	Yalnızca kontrol gerekenleri göster
 	Show or hide draggable alignment guides.	Sürüklenebilir hizalama kılavuzlarını gösterin veya gizleyin.
@@ -4651,6 +4730,7 @@
 	Shrink & turn	Küçül ve dön
 	Shrink Font	Yazı Tipini Küçült
 	Shrink text on overflow	Taşarsa metni küçült
+	Shuffle	Karıştır
 	Shuffle Answers	Yanıtları Karıştır
 	Shuffle choices	Seçenekleri karıştır
 	Shuffled each attempt	Her denemede karıştırılır
@@ -4668,6 +4748,7 @@
 	Size and Position…	Boyut ve Konum…
 	Size and position match Normal	Boyut ve konum Normal ile eşleşiyor
 	Skip	Atla
+	Skip step	Adımı atla
 	Skipped 1 file (reached the {max} state limit).	1 dosya atlandı ({max} durum sınırına ulaşıldı).
 	Skipped {n} image that changed or no longer exists.	Değişen veya artık bulunmayan {n} resim atlandı.
 	Skipped {n} images that changed or no longer exist.	Değişen veya artık var olmayan {n} resim atlandı.
@@ -4857,6 +4938,8 @@
 	Start over	Baştan başla
 	Start screen	Başlangıç ekranı
 	Start selected objects here	Seçili nesneleri burada başlat
+	Start the selected objects one after another, with a gap between them.	Seçili nesneleri aralarında boşluk bırakarak birbiri ardına başlatır.
+	Start the selected objects one after another.	Seçili nesneleri birbiri ardına başlatır.
 	Start this bullet here	Bu maddeyi burada başlat
 	Start time for {name}	{name} için başlangıç zamanı
 	Start timer	Zamanlayıcıyı başlat
@@ -4887,6 +4970,8 @@
 	Step {num} never ran: an earlier step left the slide, opened a lightbox or ended the course.	{num}. adım hiç çalışmadı: önceki bir adım slayttan çıktı, açılır pencere açtı veya kursu bitirdi.
 	Step {num} ran: {action}.	{num}. adım çalıştı: {action}.
 	Step {num} was skipped: {detail}.	{num}. adım atlandı: {detail}.
+	Step {step} of {total}	Adım {step} / {total}
+	Step {step} of {total}: {text}	Adım {step} / {total}: {text}
 	Stepped	Basamaklı
 	Steps	Adımlar
 	Steps to reproduce	Yeniden oluşturma adımları
@@ -4990,6 +5075,7 @@
 	Taken off the quiz score for a wrong answer. The score never goes below zero.	Yanlış yanıt için sınav puanından düşülür. Puan hiçbir zaman sıfırın altına inmez.
 	Takes effect the next time CourseCraft starts. Try OpenGL if the window flickers.	CourseCraft bir sonraki açılışında geçerli olur. Pencere titriyorsa OpenGL'yi deneyin.
 	Takes the place of Previous and Next until the question is answered.	Soru yanıtlanana kadar Önceki ve Sonraki düğmelerinin yerini alır.
+	Takes this off the list. It comes back if you change what it is about.	Bunu listeden kaldırır. İlgili öğeyi değiştirirseniz yeniden görünür.
 	Tall reflection	Uzun yansıma
 	Taped corners	Bantlı köşeler
 	Target	Hedef
@@ -5127,6 +5213,7 @@
 	The course's languages and translation files.	Kursun dilleri ve çeviri dosyaları.
 	The current scene's position in the course (1 is the first scene).	Mevcut sahnenin kurstaki sırası (1 ilk sahnedir).
 	The current scene's title.	Mevcut sahnenin başlığı.
+	The current slide as a phone shows it, beside the slide.	Geçerli slaytı bir telefonda göründüğü hâliyle slaytın yanında gösterir.
 	The current slide's identifier.	Mevcut slaytın kimliği.
 	The current slide's number in the menu (0 when it is hidden from the menu).	Mevcut slaytın menüdeki numarası (menüden gizliyse 0).
 	The current slide's position in its scene.	Mevcut slaytın kendi sahnesindeki sırası.
@@ -5337,6 +5424,7 @@
 	This is already the first scene	Bu zaten ilk sahne
 	This is already the last scene	Bu zaten son sahne
 	This is everything that would be shared besides your text.	Metniniz dışında paylaşılacakların tamamı budur.
+	This is fine	Sorun yok
 	This is the end of the preview	Önizlemenin sonu
 	This label is too long	Bu etiket çok uzun
 	This language has no texts to translate	Bu dilde çevrilecek metin yok
@@ -5346,9 +5434,11 @@
 	This look has a problem that stops it being saved as a pack.	Bu görünümde paket olarak kaydedilmesini engelleyen bir sorun var.
 	This model follows the course's language ({language}).	Bu model kursun dilini kullanır ({language}).
 	This model understands English only.	Bu model yalnızca İngilizce anlar.
+	This note blocks clicks until it is fixed.	Bu not düzeltilene kadar tıklamaları engeller.
 	This object already has the maximum of {max} states. Skipped 1 file.	Bu nesne zaten maksimum {max} durum sınırına ulaşmış. 1 dosya atlandı.
 	This object already has the maximum of {max} states. Skipped {skipped} files.	Bu nesne zaten maksimum {max} durum sınırına ulaşmış. {skipped} dosya atlandı.
 	This object already has the maximum of {n} states.	Bu nesne zaten maksimum {n} durum sınırına ulaşmış.
+	This object is not in the phone column	Bu nesne telefon sütununda değil
 	This object isn't in a group	Bu nesne bir grupta değil
 	This opens GitHub in your browser. Nothing is sent until you submit it there. You need a free GitHub account; if you don't have one, use Copy.	Bu işlem tarayıcınızda GitHub'ı açar. Orada gönderene kadar hiçbir şey iletilmez. Ücretsiz bir GitHub hesabı gerekir; hesabınız yoksa Kopyala'yı kullanın.
 	This pack has no slide designs.	Bu pakette slayt tasarımı yok.
@@ -5381,6 +5471,7 @@
 	This slide already has a question	Bu slaytta zaten bir soru var
 	This slide already uses the theme background	Bu slayt zaten tema arka planını kullanıyor
 	This slide draws questions from a bank. Edit the draw in Properties.	Bu slayt bir bankadan soru çeker. Soru çekimini Özellikler'den düzenleyin.
+	This slide draws questions from a question bank. Select a slide in the bank to see it on a phone.	Bu slayt bir soru bankasından soru çeker. Telefonda görmek için bankadan bir slayt seçin.
 	This slide has no master	Bu slaytın ana slaytı yok
 	This slide has no notes. Text written in its notes shows here, to read while recording.	Bu slaytta not yok. Kayıt sırasında okumak için notlara yazılan metin burada görünür.
 	This slide has no picture to use.	Bu slaytta kullanılacak resim yok.
@@ -5391,6 +5482,12 @@
 	This slide is already the start slide of its scene	Bu slayt zaten sahnesinin başlangıç slaytı
 	This slide only	Yalnızca bu slayt
 	This slide requires videos to be watched before Next, but has no video objects; Next will be unlocked immediately.	Bu slayt, Sonraki'den önce videoların izlenmesini gerektiriyor ancak slaytta video nesnesi yok; Sonraki'nin kilidi hemen açılacak.
+	This slide shows whole on a phone	Bu slayt telefonda bütün olarak gösterilir
+	This slide shows whole on a phone because an object can be dragged anywhere on it.	Üzerinde bir nesne herhangi bir yere sürüklenebildiği için bu slayt telefonda bütün olarak gösterilir.
+	This slide shows whole on a phone because everything on it overlaps or belongs together.	Üzerindeki her şey üst üste bindiği veya birlikte durması gerektiği için bu slayt telefonda bütün olarak gösterilir.
+	This slide shows whole on a phone because it has a spotlight.	Spot ışığı olduğu için bu slayt telefonda bütün olarak gösterilir.
+	This slide shows whole on a phone because nothing but a background shows on it.	Üzerinde yalnızca arka plan göründüğü için bu slayt telefonda bütün olarak gösterilir.
+	This slide shows whole on a phone because what stands on its picture would be too small to touch.	Resmin üzerindeki öğeler dokunmak için fazla küçük kalacağından bu slayt telefonda bütün olarak gösterilir.
 	This slide's master does not exist	Bu slaytın ana slaytı mevcut değil
 	This slot already uses its automatic colour	Bu yuva zaten otomatik rengini kullanıyor
 	This slot requires a colour	Bu yuva için bir renk gerekir
@@ -5426,6 +5523,7 @@
 	Tick the objects that are answers, then mark the correct one.	Yanıt olan nesneleri işaretleyin, ardından doğru olanı seçin.
 	Tile	Döşe
 	Time	Zaman
+	Time between them	Aralarındaki süre
 	Time limit	Süre sınırı
 	Timed by	Zamanlama ölçütü
 	Timeline	Zaman çizelgesi
@@ -5470,6 +5568,7 @@
 	Top left	Sol üst
 	Top left corner	Sol üst köşe
 	Top right	Sağ üst
+	Top to bottom, as you read	Okuma sırasına göre, yukarıdan aşağıya
 	Torn paper	Yırtık kağıt
 	Total row	Toplam satırı
 	Total {size}	Toplam {size}
@@ -5550,18 +5649,24 @@
 	Trust this content	Bu içeriğe güven
 	Try Again	Tekrar Dene
 	Try Again layer	Tekrar Dene katmanı
+	Try a button	Bir düğme dene
 	Try again	Tekrar dene
 	Turn	Dön
 	Turn off	Kapat
+	Turn off autoplay	Otomatik oynatmayı kapat
 	Turn on	Aç
 	Turn on Docked Panels first	Önce Sabitlenmiş Paneller'i açın
+	Turn on Phone layout	Telefon düzenini aç
 	Turn on Phone layout in the Player window first	Önce Oynatıcı penceresinde Telefon düzenini açın
+	Turn on Phone layout to move blocks	Blokları taşımak için Telefon düzenini açın
 	Turn on Show the player bar first	Önce “Oynatıcı çubuğunu göster” ayarını açın
 	Turn on Slide menu first	Önce “Slayt menüsü” ayarını açın
 	Turn the player bar on to use this	Bunu kullanmak için oynatıcı çubuğunu açın
 	Turn this slide into a graded question. Your objects stay where they are.	Bu slaytı notlandırılan bir soruya dönüştürün. Nesneleriniz yerinde kalır.
 	Turn this slide's own objects into a graded question.	Bu slaytın kendi nesnelerini puanlı bir soruya dönüştürün.
 	Turquoise	Turkuaz
+	Tutorial complete: {title}	Eğitim tamamlandı: {title}
+	Tutorials	Eğitimler
 	Two cards	İki kart
 	Two columns	İki sütun
 	Two decimals (3.50)	İki ondalık basamak (3.50)
@@ -5573,8 +5678,10 @@
 	Type a message first	Önce bir mesaj yazın
 	Type a name first	Önce bir ad yazın
 	Type a name for the group	Grup için bir ad yazın
+	Type a number of seconds for the time between objects	Nesneler arasındaki süreyi saniye olarak yazın
 	Type a number of seconds in each field	Her alana saniye cinsinden bir sayı yazın
 	Type a replacement	Yerine geçecek metni yazın
+	Type a title for your slide, then click an empty part of the slide when you are done.	Slaytınız için bir başlık yazın, bitince slaytın boş bir yerine tıklayın.
 	Type at least one accepted answer.	En az bir kabul edilen yanıt yazın.
 	Type at most 50 accepted answers.	En fazla 50 kabul edilen yanıt yazın.
 	Type cover	Tipografik kapak
@@ -5589,6 +5696,8 @@
 	UPPERCASE	BÜYÜK HARF
 	URL	URL
 	Uncover	Açma
+	Under {panel}, click the circle beside another choice to mark it as the right answer.	Doğru yanıt olarak işaretlemek için {panel} altında başka bir seçeneğin yanındaki daireye tıklayın.
+	Under {section}, click {fix} to fix the warning.	Uyarıyı düzeltmek için {section} altında {fix} düğmesine tıklayın.
 	Underline	Altı Çizili
 	Undo	Geri Al
 	Undo History…	Geri Alma Geçmişi…
@@ -5672,6 +5781,7 @@
 	Use recording	Kaydı kullan
 	Use rounded strokes for the selected icon.	Seçili simge için yuvarlatılmış çizgiler kullanın.
 	Use sharp corners for the selected icon.	Seçili simge için keskin köşeleri kullanın.
+	Use slide text as title	Slayt metnini başlık olarak kullan
 	Use text box…	Metin kutusu kullan…
 	Use text box… (add one first)	Metin kutusu kullan… (önce bir tane ekleyin)
 	Use the dark editor appearance.	Koyu düzenleyici görünümünü kullanın.
@@ -5789,6 +5899,7 @@
 	Wait for the suggestions to finish	Önerilerin oluşturulmasını bekleyin
 	Wait for the transcription to finish	Metne dönüştürmenin bitmesini bekleyin
 	Wait for translation to finish	Çevirinin bitmesini bekleyin
+	Walk through guided lessons in a practice course.	Bir alıştırma kursunda adım adım dersleri takip edin.
 	Warm paper	Sıcak kağıt
 	Warning	Uyarı
 	Warnings about this pack	Bu paket hakkında uyarılar
@@ -5810,6 +5921,7 @@
 	Webcam recording needs the desktop app	Web kamerası kaydı için masaüstü uygulaması gerekir
 	Webcam video added	Web kamerası videosu eklendi
 	Weight	Kalınlık
+	Welcome	Hoş geldiniz
 	Welcome Screen	Karşılama Ekranı
 	Welcome screen	Karşılama ekranı
 	What CourseCraft sends to the LMS when the learner finishes. Match what your LMS expects.	Öğrenci bitirdiğinde CourseCraft'ın LMS'ye gönderdiği bilgi. LMS'nizin beklediğiyle eşleştirin.
@@ -5931,6 +6043,7 @@
 	You clicked {name}.	{name} öğesine tıkladınız.
 	You double-clicked {name}	{name} öğesine çift tıkladınız
 	You double-clicked {name}.	{name} öğesine çift tıkladınız.
+	You finished "{lesson}". This practice course stays open so you can keep exploring.	"{lesson}" dersini tamamladınız. Keşfetmeye devam edebilmeniz için bu alıştırma kursu açık kalır.
 	You have no theme packs yet. Open a pack file, or save the course's theme as a pack.	Henüz tema paketiniz yok. Bir paket dosyası açın veya kursun temasını paket olarak kaydedin.
 	You hovered over {name}	{name} üzerine geldiniz
 	You hovered over {name}.	{name} üzerine geldiniz.
@@ -5945,6 +6058,8 @@
 	You swiped to Next.	Sonraki için kaydırdınız.
 	You swiped to Previous.	Önceki için kaydırdınız.
 	Your changes will be lost if you don't save them.	Kaydetmezseniz değişiklikleriniz kaybolur.
+	Your first quiz	İlk sınavınız
+	Your first slide	İlk slaytınız
 	Your name	Adınız
 	Your own buttons	Kendi düğmeleriniz
 	Your own menu	Kendi menünüz
@@ -6220,6 +6335,7 @@
 	{matches} on {slides}	{slides} içinde {matches}
 	{mb} MB	{mb} MB
 	{media} reaches {time}	{media} {time}'ye ulaştığında
+	{minutes} min	{minutes} dk
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (düğme grubu)
@@ -6287,6 +6403,7 @@
 	{n} question more than asked for was left out.	İstenenden fazla {n} soru dışarıda bırakıldı.
 	{n} questions	{n} soru
 	{n} questions more than asked for were left out.	İstenenden fazla {n} soru dışarıda bırakıldı.
+	{n} questions selected	{n} soru seçildi
 	{n} s	{n} sn
 	{n} scene	{n} sahne
 	{n} scenes	{n} sahne
@@ -6347,6 +6464,7 @@
 	{place} › Captions at {time}	{place} › {time} anındaki altyazılar
 	{place} › {label}	{place} › {label}
 	{place} › {layer} › {label}	{place} › {layer} › {label}
+	{place}: {label}	{place}: {label}
 	{place}\n{sentence}	{place}\n{sentence}
 	{points} points	{points} puan
 	{prefix} {command}	{prefix} {command}
@@ -6375,6 +6493,8 @@
 	{text} on {background}	{background} üzerinde {text}
 	{timeline} reaches {cue}	{timeline} {cue} ulaştığında
 	{timeline} reaches {time}	{timeline} {time} noktasına ulaştığında
+	{title}, {minutes}	{title}, {minutes}
+	{title}, {minutes}, done	{title}, {minutes}, tamamlandı
 	{title}: {reason} — needs a manual test	{title}: {reason} — elle test gerekir
 	{translated} translated, {attention} need attention.	{translated} çevrildi, {attention} kontrol gerektiriyor.
 	{type}. Uses: {n}	{type}. Kullanım: {n}
@@ -6445,6 +6565,7 @@
 @id	component.insert	Bileşen ekle
 @id	component.rename	Bileşeni yeniden adlandır
 @id	component.reset	Bileşendekiyle aynı
+@id	course.accept_finding	Erişilebilirlik bulgusunu kabul et
 @id	course.add_finish_button	Bitir düğmesi ekle
 @id	course.add_font	Yazı tipi ekle
 @id	course.audit	Erişilebilirlik denetimi
@@ -6452,6 +6573,7 @@
 @id	course.export_player	Oynatıcı ayarlarını dışa aktar
 @id	course.export_xliff	Çeviriyi dışa aktar
 @id	course.find	Bul ve değiştir
+@id	course.fix_accessibility	Erişilebilirlik sorunlarını düzelt
 @id	course.fix_contrast	Zor okunan renkleri düzelt
 @id	course.import_outline	Ana hattan slaytlar
 @id	course.import_player	Oynatıcı ayarlarını içe aktar
@@ -6557,6 +6679,7 @@
 @id	object.move_to_layer	Katmana taşı
 @id	object.paste	Yapıştır
 @id	object.patch_state	Durumu düzenle
+@id	object.phone_move	Bloğu telefonlarda taşı
 @id	object.regroup	Yeniden grupla
 @id	object.remove_emphasis	Vurguyu kaldır
 @id	object.remove_motion_path	Hareket yolunu kaldır
@@ -6608,6 +6731,7 @@
 @id	panel.GridGuides	Izgara ve Kılavuzlar
 @id	panel.Layers	Slayt Katmanları
 @id	panel.Notes	Notlar
+@id	panel.Phone	Telefon görünümü
 @id	panel.Properties	Özellikler
 @id	panel.Question	Soru
 @id	panel.Slides	Slaytlar
@@ -6652,6 +6776,7 @@
 @id	question.set_feedback_mode	Geri bildirim modunu ayarla
 @id	question.set_hotspot_image	Etkin alan resmini ayarla
 @id	question.set_kind	Soru türünü ayarla
+@id	question.set_many	Birden çok soruyu ayarla
 @id	question.set_markers	Etkin alan işaretçilerini ayarla
 @id	question.set_options	Soru seçeneklerini ayarla
 @id	question.set_prompt_frame	Bir soru metni yerleştir
@@ -6740,6 +6865,7 @@
 @id	theme.set_color_slot	Tema renk yuvasını ayarla
 @id	theme.set_palette	Tema paletini ayarla
 @id	theme.set_palette_color	Palet rengini değiştir
+@id	timing.stagger	Birbiri ardına
 @id	transcript.to_webvtt	Seslendirme altyazıları
 @id	trigger.add	Yeni tetikleyici
 @id	trigger.delete	Tetikleyiciyi sil
@@ -7139,4 +7265,4 @@ timeline target	this layer	Bu katman
 timeline target	timeline	Zaman çizelgesi
 verb	Format	Biçimlendir
 verb	Open…	Aç…
-# end-of-catalog 7128
+# end-of-catalog 7254

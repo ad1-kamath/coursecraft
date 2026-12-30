@@ -126,6 +126,7 @@
 	A bar or ring bound to a variable.	변수에 연결된 막대 또는 고리입니다.
 	A bold technical look: near black, one vivid accent, thick bars and square corners.	대담한 테크 스타일: 검정에 가까운 배경, 선명한 강조 색 하나, 굵은 막대와 직각 모서리가 특징입니다.
 	A built-in look for the whole table. It replaces the cells' own fills and borders.	표 전체에 적용되는 기본 제공 스타일입니다. 각 셀의 개별 채우기와 테두리를 대체합니다.
+	A button that opens a layer	레이어를 여는 버튼
 	A calm corporate look: deep blue green, a slim side rail and quiet panels.	차분한 비즈니스 스타일: 짙은 청록색, 슬림한 측면 바, 정돈된 패널이 특징입니다.
 	A calm look for long courses. 	긴 과정에 어울리는 차분한 디자인입니다. 
 	A calm look for short courses.	짧은 과정에 어울리는 차분한 디자인입니다.
@@ -232,6 +233,8 @@
 	Accent 6	강조 색 6
 	Accent colour	강조 색
 	Accents	강조 색
+	Accept accessibility finding	접근성 항목 확인 완료
+	Accepted ({n})	확인 완료({n})
 	Accepted answer	인정되는 답안
 	Accepted answers	인정되는 답안
 	Accepted answers, one per line:	정답으로 인정할 답안(한 줄에 하나씩):
@@ -262,7 +265,9 @@
 	Add Submit button	제출 버튼 추가
 	Add Try Again layer	다시 시도 레이어 추가
 	Add a button	버튼 추가
+	Add a button below, then show a layer when it is clicked.	아래에 버튼을 추가하고, 클릭하면 레이어가 열리도록 만드세요.
 	Add a button to the last slide that completes the course	마지막 슬라이드에 과정을 완료하는 버튼을 추가합니다
+	Add a button, make a layer with a message, connect them with a trigger, and preview it.	버튼을 추가하고 메시지가 담긴 레이어를 만든 뒤, 트리거로 연결하고 미리 보세요.
 	Add a clickable link to open a web address or jump to a slide.	웹 주소를 열거나 다른 슬라이드로 이동하는 클릭 가능 링크를 추가합니다.
 	Add a cue at the playhead that doesn't pause (for triggers)	일시 정지하지 않는 큐를 재생 헤드 위치에 추가(트리거용)
 	Add a cue at the playhead that pauses the video there	재생 헤드 위치에서 비디오를 일시 정지하는 큐 추가
@@ -277,6 +282,8 @@
 	Add a link	링크 추가
 	Add a menu entry	메뉴 항목 추가
 	Add a motion path on the Animations tab.	[애니메이션] 탭에서 이동 경로를 추가하세요.
+	Add a multiple choice question after this slide.	이 슬라이드 뒤에 단일 선택 문제를 추가하세요.
+	Add a multiple choice question, mark the answer, check feedback, and add a results slide.	단일 선택 문제를 추가하고, 정답을 표시하고, 피드백을 확인한 뒤 결과 슬라이드를 추가하세요.
 	Add a new, empty slide master.	비어 있는 새 슬라이드 마스터를 추가합니다.
 	Add a picture or a video to the question slide	문제 슬라이드에 그림이나 비디오를 추가합니다
 	Add a picture or an audio clip to this feedback layer	이 피드백 레이어에 그림이나 오디오 클립을 추가합니다
@@ -298,10 +305,12 @@
 	Add a slide first	먼저 슬라이드를 추가하세요
 	Add a slide first.	먼저 슬라이드를 추가하세요.
 	Add a text box or button to the slide first. An answer can then take its text and look from it (it must have no click trigger)	먼저 슬라이드에 텍스트 상자나 버튼을 추가하세요. 그러면 답안이 그 텍스트와 모양을 가져올 수 있습니다(클릭 트리거가 없어야 함)
+	Add a title, insert a shape or picture, animate it, and preview it.	제목을 추가하고 도형이나 그림을 삽입한 뒤, 애니메이션을 적용하고 미리 보세요.
 	Add a trigger that runs when this button is clicked.	이 버튼을 클릭할 때 실행되는 트리거를 추가합니다.
 	Add a trigger to the selected object or the slide.	선택한 개체나 슬라이드에 트리거를 추가합니다.
 	Add a variable first	먼저 변수를 추가하세요
 	Add accepted answer	정답 추가
+	Add alt text…	대체 텍스트 추가…
 	Add an action	동작 추가
 	Add an audio clip that plays when the question slide shows	문제 슬라이드가 표시될 때 재생되는 오디오 클립을 추가합니다
 	Add an emphasis to the selected objects, at the playhead.	재생 헤드 위치에서 선택한 개체에 강조 효과를 추가합니다.
@@ -311,6 +320,7 @@
 	Add at least one slide to the outline	개요에 슬라이드를 하나 이상 추가하세요
 	Add at least two terms to sort	정렬하려면 용어를 두 개 이상 추가하세요
 	Add captions from a WebVTT or SRT file.	WebVTT 또는 SRT 파일에서 자막을 추가합니다.
+	Add captions…	자막 추가…
 	Add category	항목 추가
 	Add colour	색상 추가
 	Add comment	댓글 추가
@@ -319,6 +329,7 @@
 	Add cue point	큐 포인트 추가
 	Add cue point on focused timeline	포커스된 타임라인에 큐 포인트 추가
 	Add current colours as a variant	현재 색상을 변형으로 추가
+	Add description	설명 추가
 	Add drag item	드래그 항목 추가
 	Add emphasis	강조 추가
 	Add feedback layers	피드백 레이어 추가
@@ -464,14 +475,17 @@
 	Already at minimum zoom	이미 최소 축소 상태입니다
 	Already at the back	이미 맨 뒤에 있습니다
 	Already at the bottom	이미 맨 아래에 있습니다
+	Already at the bottom of the column	이미 열의 맨 아래에 있습니다
 	Already at the first level	이미 첫 번째 수준입니다
 	Already at the front	이미 맨 앞에 있습니다
 	Already at the top	이미 맨 위에 있습니다
+	Already at the top of the column	이미 열의 맨 위에 있습니다
 	Already automatic	이미 자동 설정됨
 	Already first	이미 첫 번째입니다
 	Already first colour	이미 첫 번째 색상입니다
 	Already first custom state	이미 첫 번째 사용자 지정 상태입니다
 	Already first option	이미 첫 번째 옵션입니다
+	Already hidden on phones	이미 휴대전화에서 숨겨져 있습니다
 	Already in front	이미 맨 앞에 있음
 	Already last	이미 마지막입니다
 	Already last colour	이미 마지막 색상입니다
@@ -536,6 +550,7 @@
 	Applies to the selected object.	선택한 개체에 적용됩니다.
 	Applies to the transcription models below and the Kokoro voice. Takes effect the next time a model is loaded.	아래 텍스트 변환 모델과 Kokoro 음성에 적용됩니다. 다음에 모델을 불러올 때 반영됩니다.
 	Applies to {count} selected objects. A field left empty keeps each object's own value.	선택한 개체 {count}개에 적용됩니다. 비워 둔 필드는 각 개체의 기존 값을 유지합니다.
+	Applies to {n} of {m}	{m}개 중 {n}개에 적용
 	Apply	적용
 	Apply Layout	레이아웃 적용
 	Apply To All	모두에 적용
@@ -656,6 +671,7 @@
 	Back	뒤로
 	Back action button	뒤로 실행 버튼
 	Back to course	과정으로 돌아가기
+	Back to front	뒤에서 앞으로
 	Back to the slide canvas	슬라이드 캔버스로 돌아가기
 	Back to the slide canvas.	슬라이드 캔버스로 돌아갑니다.
 	Backdrop blur	배경 흐림
@@ -991,6 +1007,7 @@
 	Choose whether the video plays automatically or when clicked.	비디오가 자동으로 재생될지 클릭할 때 재생될지 선택합니다.
 	Choose whether the video starts by itself.	비디오를 자동으로 재생할지 선택합니다.
 	Choose which results slide scores this question.	이 문제를 채점할 결과 슬라이드를 선택합니다.
+	Choose {web} or {lms} (SCORM) in the side list. When you click {publish}, CourseCraft asks where to save the zip file or downloads it in your browser.	왼쪽 목록에서 {web} 또는 {lms}(SCORM) 항목을 선택하세요. {publish} 버튼을 클릭하면 CourseCraft가 ZIP 파일을 저장할 위치를 묻거나 브라우저에서 다운로드합니다.
 	Choose…	선택…
 	Chord	활꼴
 	Circle	원
@@ -1005,6 +1022,7 @@
 	Clear background	배경 지우기
 	Clear filter	필터 지우기
 	Clear filters	필터 지우기
+	Clear phone place	휴대전화 위치 초기화
 	Clear text formatting	텍스트 서식 지우기
 	Click Play to preview captions alongside the media.	미디어와 함께 자막을 미리 보려면 재생을 클릭하세요.
 	Click a cell to edit its text and fill	셀을 클릭해 텍스트와 채우기를 편집하세요
@@ -1016,6 +1034,9 @@
 	Click on the slide to add a single-line label, or drag to draw a fixed-width text box.	슬라이드를 클릭해 한 줄 레이블을 추가하거나 드래그해 고정 너비 텍스트 상자를 그립니다.
 	Click on “{name}”	"{name}" 클릭
 	Click one or more target regions on an image or slide.	이미지나 슬라이드에서 하나 이상의 대상 영역을 클릭합니다.
+	Click the arrow beside {preview} at the top of the window and choose {whole_course} to try your question and see your score.	창 위쪽 {preview} 옆의 화살표를 클릭하고 {whole_course} 항목을 선택해 문제를 풀어 보고 점수를 확인하세요.
+	Click the button to see a note.	버튼을 클릭해 메모를 확인하세요.
+	Click the check button at the bottom of the window to open {dialog}.	창 아래쪽의 검사 버튼을 클릭해 {dialog} 창을 여세요.
 	Click the picture to place the hotspot, or type its position in pixels.	그림을 클릭해 핫스폿을 지정하거나 위치를 픽셀 단위로 입력하세요.
 	Click to add content	클릭하여 콘텐츠 추가
 	Click to add media	클릭하여 미디어 추가
@@ -1030,6 +1051,11 @@
 	Click to select the referenced slide and object	클릭하여 참조된 슬라이드와 개체 선택
 	Click to show it, double-click to edit it	클릭하면 표시, 두 번 클릭하면 편집
 	Click to view error history	클릭하여 오류 기록 보기
+	Click {base} in {panel}, select your button, open {tab}, click {action}, choose {show_layer}, and click {add}.	{panel} 패널에서 {base} 항목을 클릭하고 버튼을 선택한 다음, {tab} 탭을 열고 {action} 버튼을 클릭해 {show_layer} 항목을 고르고 {add} 버튼을 클릭하세요.
+	Click {close} in {dialog} to go back to your slide.	{dialog} 창에서 {close} 버튼을 클릭해 슬라이드로 돌아가세요.
+	Click {preview} at the top of the window to see how your slide looks and moves.	창 위쪽의 {preview} 버튼을 클릭해 슬라이드가 어떻게 보이고 움직이는지 확인하세요.
+	Click {preview} at the top of the window, then click your button to open the layer.	창 위쪽의 {preview} 버튼을 클릭한 다음, 만든 버튼을 클릭해 레이어를 열어 보세요.
+	Click {publish} at the top of the window to open {dialog}.	창 위쪽의 {publish} 버튼을 클릭해 {dialog} 창을 여세요.
 	Clicked Next: Next is locked until all videos on this slide are watched.	다음 클릭됨: 이 슬라이드의 비디오를 모두 시청할 때까지 다음 버튼이 잠겨 있습니다.
 	Clicked Next: Next is locked.	다음 클릭됨: 다음 버튼이 잠겨 있습니다.
 	Clicked Previous: Previous is locked.	이전을 클릭함: 이전이 잠겨 있습니다.
@@ -1059,6 +1085,7 @@
 	Close the trigger editor to duplicate triggers	트리거를 복제하려면 트리거 편집기를 닫으세요
 	Close the trigger editor to reorder triggers	트리거 순서를 바꾸려면 트리거 편집기를 닫으세요
 	Close this slide's tab	이 슬라이드 탭 닫기
+	Close tutorial	튜토리얼 닫기
 	Close window	창 닫기
 	Closed	닫힘
 	Closed Captions	자막(CC)
@@ -1625,6 +1652,7 @@
 	Drag on the slide to place a button.	슬라이드에서 드래그해 버튼을 배치합니다.
 	Drag over	드래그 올림
 	Drag the crop handles on the canvas; Enter applies.	캔버스에서 자르기 핸들을 드래그하고 Enter를 눌러 적용합니다.
+	Drag the shape or picture to a new spot on the slide.	도형이나 그림을 슬라이드의 새 위치로 드래그하세요.
 	Drag to draw the {tool}	드래그해서 {tool} 그리기
 	Draggable	드래그 가능
 	Draggable object	드래그 가능 개체
@@ -1670,6 +1698,7 @@
 	Duplicates skipped: {n}	건너뛴 중복 항목: {n}개
 	Duration	길이
 	Each accepted answer can be at most 500 characters.	정답으로 인정할 각 답안은 최대 500자까지 입력할 수 있습니다.
+	Each lesson opens a new practice course and walks you through the steps.	각 레슨은 새 연습 과정을 열고 단계별로 따라 할 수 있게 안내합니다.
 	Each one scores its own questions and has its own passing score.	각 퀴즈는 자체 문제를 채점하고 자체 합격 점수를 가집니다.
 	Each save keeps the file it replaced. 0 turns versions off.	저장할 때마다 이전 파일을 보관합니다. 0으로 설정하면 버전 보관이 꺼집니다.
 	Each save keeps the file it replaced. Open as copy never changes your project.	저장할 때마다 이전 파일을 보관합니다. 사본으로 열기는 현재 프로젝트를 변경하지 않습니다.
@@ -1819,6 +1848,7 @@
 	Every text setting: font, paragraph, text box, in Properties › Object › Text. Opens by itself when you edit text.	속성 › 개체 › 텍스트에서 글꼴, 단락, 텍스트 상자 등 모든 텍스트 설정을 조정할 수 있습니다. 텍스트를 편집할 때 자동으로 열립니다.
 	Every trigger of the course in one list: find, open, turn off or delete many at once.	과정의 모든 트리거를 한 목록에서 찾고, 열고, 끄거나 여러 개를 한 번에 삭제합니다.
 	Everything	전체
+	Everything is ready to check and publish.	검사와 게시를 위한 모든 준비가 끝났습니다.
 	Everything on the slides can be kept. Colours, fonts, positions and the player are up to the LMS.	슬라이드의 모든 내용을 유지할 수 있습니다. 색, 글꼴, 위치, 플레이어는 LMS에 달려 있습니다.
 	Exactly	정확히
 	Exceeds course slide count ({total}); completes when all slides are viewed.	과정의 슬라이드 수({total}개)를 초과하므로 모든 슬라이드를 보면 완료됩니다.
@@ -1952,6 +1982,7 @@
 	Find and replace…	찾기 및 바꾸기…
 	Find text in the course and replace it.	과정에서 텍스트를 찾아 바꿉니다.
 	Find the narration whose slide notes changed and make it again with the same voice.	슬라이드 메모가 바뀐 내레이션을 찾아 같은 음성으로 다시 만듭니다.
+	Finish	마침
 	Finish editing the trigger first	먼저 트리거 편집을 마치세요
 	Finish the inline suggestion first	먼저 인라인 제안을 완료하세요
 	Finishing video…	비디오 마무리 중…
@@ -1970,10 +2001,13 @@
 	Fits width to text. Turn on wrap or drag a side handle for fixed width.	너비를 텍스트에 맞춥니다. 너비를 고정하려면 줄 바꿈을 켜거나 옆쪽 핸들을 드래그하세요.
 	Five dated points open details.	날짜가 표시된 다섯 지점에서 세부 정보를 엽니다.
 	Fix Spelling and Grammar	맞춤법 및 문법 수정
+	Fix accessibility issues	접근성 문제 해결
+	Fix all ({n})	모두 해결({n})
 	Fix colours…	색 수정…
 	Fix hard-to-read colours	읽기 어려운 색 수정
 	Fix hard-to-read colours…	읽기 어려운 색 수정…
 	Fix invalid numbers before applying	적용하기 전에 잘못된 숫자를 수정하세요
+	Fix tab order	탭 순서 수정
 	Fix the first one	첫 번째 항목 수정
 	Fix the problems above first	먼저 위의 문제를 해결하세요
 	Fix the problems listed above first	먼저 위에 표시된 문제를 해결하세요
@@ -1985,6 +2019,8 @@
 	Fixed scale	고정 축척
 	Fixed scale: a second is as long on every slide. Ctrl + wheel zooms in and out. Off, the whole slide always fits (Alt+0).	고정 축척: 모든 슬라이드에서 1초의 길이가 같습니다. Ctrl + 휠로 확대/축소합니다. 끄면 항상 슬라이드 전체가 맞게 표시됩니다(Alt+0).
 	Fixed side menu	고정 측면 메뉴
+	Fixed {n} things. {m} still need you.	{n}개를 해결했습니다. {m}개는 직접 확인해야 합니다.
+	Fixes repeated tab order numbers, invalid phone places, decorative controls that already have a name, and empty slide titles in one step.	중복된 탭 순서 번호, 잘못된 휴대전화 위치, 이미 이름이 있는 장식용 컨트롤, 비어 있는 슬라이드 제목을 한 번에 해결합니다.
 	Flag	깃발
 	Flashes off and on	꺼졌다 켜지기
 	Flat	평평하게
@@ -2106,6 +2142,7 @@
 	Give the selected objects a fill, an outline and a text colour from the theme.	선택한 개체에 테마의 채우기, 윤곽선, 텍스트 색상을 적용합니다.
 	Give the selected shape another geometry; fill, outline, effects and text stay.	선택한 도형의 모양을 바꿉니다. 채우기, 윤곽선, 효과, 텍스트는 유지됩니다.
 	Give the selected slides a design, keeping their content.	콘텐츠를 유지한 채 선택한 슬라이드에 디자인을 적용합니다.
+	Give those without one an entrance: Fade	등장 애니메이션이 없는 개체에 페이드 효과 추가
 	Glossary	용어집
 	Glossary is already sorted A–Z	용어집이 이미 A–Z 순으로 정렬되어 있습니다
 	Glow	광선
@@ -2115,6 +2152,8 @@
 	Go to	이동
 	Go to a time on the timeline	타임라인의 시간으로 이동
 	Go to comment by {reviewer}	{reviewer}의 댓글로 이동
+	Go to question	문제로 이동
+	Go to slide	슬라이드로 이동
 	Go to slide "{title}" — {reason}	"{title}" 슬라이드로 이동 — {reason}
 	Go to the object	개체로 이동
 	Go to the slide	슬라이드로 이동
@@ -2133,6 +2172,7 @@
 	Grid	격자
 	Grid and Guides	격자 및 안내선
 	Group	그룹
+	Group ({count})	그룹({count})
 	Group ({member_count})	그룹 ({member_count})
 	Group animation	그룹 애니메이션
 	Group name	그룹 이름
@@ -2184,6 +2224,7 @@
 	Hexagon	육각형
 	Hidden	숨김
 	Hidden is built in — choose it in Initial or a trigger	숨김은 기본 제공 상태입니다 — 초기 상태 또는 트리거에서 선택하세요
+	Hidden on phones	휴대전화에서 숨김
 	Hide	숨기기
 	Hide (editor and player)	숨기기(편집기 및 플레이어)
 	Hide Background Graphics	배경 그래픽 숨기기
@@ -2309,6 +2350,7 @@
 	In the player bar when there is room.	공간이 있을 때 플레이어 바에 표시합니다.
 	In this course	이 과정에서 사용 중
 	In use	사용 중
+	In {panel}, click the {correct} or {incorrect} layer to see the feedback learners get.	{panel} 패널에서 {correct} 또는 {incorrect} 레이어를 클릭해 학습자가 보게 될 피드백을 확인하세요.
 	Include current slide or selected text	현재 슬라이드 또는 선택한 텍스트 포함
 	Include microphone audio	마이크 오디오 포함
 	Include question {n}	문제 {n} 포함
@@ -2643,6 +2685,7 @@
 	Less	간단히
 	Less than	보다 작음
 	Less than or equal to	작거나 같음
+	Lesson complete	레슨 완료
 	Letters	알파벳
 	Level {n}	수준 {n}
 	Library	라이브러리
@@ -2662,6 +2705,7 @@
 	Lightens and back	밝아졌다 돌아오기
 	Lightning bolt	번개
 	Likert scale	리커트 척도
+	Limit the time	시간 제한
 	Limit the time for this question	이 문제의 시간 제한
 	Limit the time to answer	답변 시간 제한
 	Line	선
@@ -2709,6 +2753,7 @@
 	Locked	잠김
 	Locked objects cannot be moved or resized. Unlock the object to change it.	잠긴 개체는 이동하거나 크기를 조절할 수 없습니다. 변경하려면 개체 잠금을 해제하세요.
 	Locked objects cannot be synced. Unlock the object to change it.	잠긴 개체는 동기화할 수 없습니다. 변경하려면 개체 잠금을 해제하세요.
+	Locked objects stay where they are.	잠긴 개체는 현재 위치에 그대로 남습니다.
 	Locked until timeline ends	타임라인이 끝날 때까지 잠금
 	Logo	로고
 	Longest side	긴 변
@@ -2740,6 +2785,7 @@
 	Make button from group	그룹을 버튼으로 만들기
 	Make everything the same as the component again: the objects deleted from this copy come back, and so do the component's triggers	모든 것을 구성 요소와 같게 되돌립니다. 이 복사본에서 삭제한 개체와 구성 요소의 트리거가 다시 생깁니다
 	Make it again from the objects on the Insert tab.	[삽입] 탭의 개체로 다시 만드세요.
+	Make it larger	더 크게 만들기
 	Make narration again	내레이션 다시 만들기
 	Make text and bullets appear when the narration says them.	내레이션에서 말하는 시점에 맞춰 텍스트와 글머리 기호가 나타나게 합니다.
 	Make the bank again with Question Banks on the Slides tab.	[슬라이드] 탭의 [문제 은행]에서 은행을 다시 만드세요.
@@ -2749,6 +2795,7 @@
 	Make the question again with Question on the Slides tab.	[슬라이드] 탭의 [문제]에서 문제를 다시 만드세요.
 	Make the selected buttons a group where choosing one deselects the others.	선택한 버튼들을 하나를 고르면 나머지가 해제되는 그룹으로 만듭니다.
 	Make the slide longer if a bar passes its end	막대가 슬라이드 끝을 넘어가면 슬라이드 길이를 늘립니다
+	Make the text 16 px	텍스트를 16 px로 바꾸기
 	Make the trigger again in the Triggers panel.	[트리거] 패널에서 트리거를 다시 만드세요.
 	Make this copy ordinary objects that no longer follow the component	이 복사본을 더 이상 구성 요소를 따르지 않는 일반 개체로 만듭니다
 	Making audio… part {done} of {total}	오디오 만드는 중… {total}개 중 {done}번째 부분
@@ -2909,6 +2956,7 @@
 	Move back to start	시작점으로 되돌리기
 	Move backward	뒤로 이동
 	Move before the jump	이동 전으로 옮기기
+	Move block on phones	휴대전화에서 블록 이동
 	Move category down	항목 아래로 이동
 	Move category up	항목 위로 이동
 	Move colour down	색상 아래로 이동
@@ -3108,6 +3156,7 @@
 	No layers on this slide	이 슬라이드에 레이어가 없습니다
 	No linked objects	연결된 개체 없음
 	No locked objects on this slide	이 슬라이드에 잠긴 개체가 없습니다
+	No longer decorative	장식용 해제
 	No masters yet.	아직 마스터가 없습니다.
 	No matches	일치하는 항목 없음
 	No matching commands	일치하는 명령 없음
@@ -3121,6 +3170,7 @@
 	No microphone found	마이크를 찾을 수 없음
 	No microphone found; recording video only.	마이크를 찾을 수 없어 비디오만 녹화합니다.
 	No object on this timeline has an end	이 타임라인에 끝 시간이 있는 개체가 없습니다
+	No objects can move.	이동할 수 있는 개체가 없습니다.
 	No other slides in this course	이 과정에 다른 슬라이드가 없습니다
 	No overrides to reset	초기화할 재정의가 없습니다
 	No palette colours yet	아직 색상표 색상이 없습니다
@@ -3205,6 +3255,7 @@
 	Not supported: 	지원되지 않음: 
 	Not supported: {detail}	지원되지 않음: {detail}
 	Notched right arrow	홈이 파인 오른쪽 화살표
+	Note	메모
 	Notes	메모
 	Notes added to View › Comments: {n}	[보기] › [댓글]에 추가한 메모: {n}
 	Nothing copied yet	아직 복사한 항목이 없습니다
@@ -3288,6 +3339,8 @@
 	On touch screens, swipe left for Next and right for Previous.	터치 화면에서 왼쪽으로 스와이프하면 다음, 오른쪽으로 스와이프하면 이전으로 이동합니다.
 	Once completed, the course stays completed; a failed quiz still records its score.	과정이 한 번 완료되면 완료 상태가 유지되며, 불합격한 퀴즈도 점수는 기록됩니다.
 	Once open, the course plays on without a connection. It cannot be opened from the LMS without one.	한 번 열면 연결 없이도 과정이 계속 재생됩니다. 연결 없이는 LMS에서 열 수 없습니다.
+	One after another	차례대로 시작
+	One after another…	차례대로 시작…
 	One clean slide ready to author	바로 제작을 시작할 수 있는 깔끔한 슬라이드 1장
 	One colour	단색
 	One column	한 열
@@ -3312,6 +3365,7 @@
 	Open	미해결
 	Open AI provider and model settings.	AI 공급자 및 모델 설정을 엽니다.
 	Open AI settings	AI 설정 열기
+	Open Check course, fix a warning, open Publish, and choose Web or LMS (SCORM).	과정 검사를 열어 경고를 해결하고, 게시를 열어 웹 또는 LMS(SCORM) 항목을 선택하세요.
 	Open Feedback Layouts first	먼저 피드백 레이아웃을 여세요
 	Open Folder…	폴더 열기…
 	Open Preferences › Transcription	환경 설정 › 텍스트 변환 열기
@@ -3357,7 +3411,14 @@
 	Open the start screen and recent projects.	시작 화면과 최근 프로젝트 목록을 엽니다.
 	Open the translation guide on GitHub	GitHub에서 번역 가이드 열기
 	Open the version from {when} as a new copy	{when} 버전을 새 사본으로 열기
+	Open the {panel} panel and type your question under {field}.	{panel} 패널을 열고 {field} 입력란에 문제를 입력하세요.
 	Open the {panel} panel.	{panel} 패널을 엽니다.
+	Open the {tab} tab and choose {shape} or {picture} to add something visual to the slide.	{tab} 탭을 열고 {shape} 또는 {picture} 항목을 선택해 슬라이드에 시각 요소를 추가하세요.
+	Open the {tab} tab and click {button} to add a layer on top of the slide.	{tab} 탭을 열고 {button} 버튼을 클릭해 슬라이드 위에 레이어를 추가하세요.
+	Open the {tab} tab and click {button} to add a slide that shows the learner's score.	{tab} 탭을 열고 {button} 버튼을 클릭해 학습자의 점수를 보여 주는 슬라이드를 추가하세요.
+	Open the {tab} tab, click the arrow beside {button}, and choose {kind}.	{tab} 탭을 열고 {button} 버튼 옆의 화살표를 클릭한 뒤 {kind} 항목을 선택하세요.
+	Open the {tab} tab, click {button}, then click near the top of the slide.	{tab} 탭을 열고 {button} 버튼을 클릭한 다음, 슬라이드 위쪽 가까운 곳을 클릭하세요.
+	Open the {tab} tab, click {button}, then drag on the slide to place it.	{tab} 탭을 열고 {button} 항목을 클릭한 다음, 슬라이드에 드래그해 배치하세요.
 	Open theme pack…	테마 팩 열기…
 	Open trigger	트리거 열기
 	Open {group} in Properties.	속성에서 {group}을(를) 엽니다.
@@ -3387,7 +3448,9 @@
 	Orange	주황
 	Orchard	Orchard
 	Order	순서
+	Order I selected them	선택한 순서대로
 	Order and group	순서 및 그룹
+	Order and start times	순서 및 시작 시간
 	Order, align and distribute the selected objects.	선택한 개체의 순서, 정렬, 균등 배치를 조정합니다.
 	Orient to Path	경로 방향에 맞추기
 	Orient to path	경로 방향에 맞추기
@@ -3545,6 +3608,11 @@
 	Phone (Landscape)	휴대폰(가로)
 	Phone (Portrait)	휴대폰(세로)
 	Phone layout	휴대전화 레이아웃
+	Phone layout is off, so this slide shows whole on a phone.	휴대전화 레이아웃이 꺼져 있어, 이 슬라이드는 휴대전화에서 전체 그대로 표시됩니다.
+	Phone view	휴대전화 보기
+	Phone view shows slides, not components. Select a slide to see it on a phone.	휴대전화 보기에는 구성 요소가 아니라 슬라이드가 표시됩니다. 휴대전화 화면으로 보려면 슬라이드를 선택하세요.
+	Phone view shows slides, not feedback layouts. Leave Feedback Master to see a slide on a phone.	휴대전화 보기에는 피드백 레이아웃이 아니라 슬라이드가 표시됩니다. 휴대전화 화면으로 보려면 피드백 마스터에서 나가세요.
+	Phone view shows slides, not slide masters. Leave Master View to see a slide on a phone.	휴대전화 보기에는 슬라이드 마스터가 아니라 슬라이드가 표시됩니다. 휴대전화 화면으로 보려면 마스터 보기에서 나가세요.
 	Photo stack	사진 묶음
 	Photos	사진
 	Pick a background from the theme colours.	테마 색상에서 배경을 선택합니다.
@@ -3678,6 +3746,7 @@
 	PowerPoint Presentation (*.pptx)	PowerPoint 프레젠테이션 (*.pptx)
 	PowerPoint…	PowerPoint…
 	Practice (not scored)	연습(점수 미반영)
+	Practice: {lesson}	연습: {lesson}
 	Predefined process	미리 정의된 처리
 	Preferences	환경 설정
 	Preferences…	환경 설정…
@@ -3729,6 +3798,7 @@
 	Publish settings	게시 설정
 	Publish the course for the web or an LMS.	과정을 웹이나 LMS용으로 게시합니다.
 	Publish this folder to the CourseCraft LTI server, then launch it from your platform.	이 폴더를 CourseCraft LTI 서버에 게시한 뒤 플랫폼에서 실행하세요.
+	Publish your course	과정 게시하기
 	Published to {file_name}	{file_name}에 게시했습니다
 	Publishing is not available in this build	이 빌드에서는 게시 기능을 사용할 수 없습니다
 	Publishing stopped unexpectedly. Try again.	게시가 예기치 않게 중단되었습니다. 다시 시도해 보세요.
@@ -3757,6 +3827,7 @@
 	Question banks	문제 은행
 	Question circle	원형 물음표
 	Question prompt	문제 내용
+	Question settings…	문제 설정…
 	Question slides from a spreadsheet.	스프레드시트에서 문제 슬라이드를 가져옵니다.
 	Question text	질문 텍스트
 	Question type	문제 유형
@@ -3772,6 +3843,7 @@
 	Quick Access Toolbar is full	빠른 실행 도구 모음이 가득 찼습니다
 	Quick Knowledge Check	간단 지식 점검
 	Quick Styles	빠른 스타일
+	Quick check	간단 확인
 	Quiet studio for long compliance courses	긴 법정·규정 교육 과정에 어울리는 정돈된 디자인입니다
 	Quit	종료
 	Quit is desktop-only — close the browser tab to quit	종료는 데스크톱 전용입니다. 종료하려면 브라우저 탭을 닫으세요
@@ -3801,6 +3873,7 @@
 	Re-encoding media…	미디어 다시 인코딩 중…
 	Re-record	다시 녹음
 	Re-transcribe…	다시 텍스트 변환…
+	Read more	자세히 보기
 	Read-only variables the player keeps up to date	플레이어가 최신 상태로 유지하는 읽기 전용 변수
 	Reading direction	읽기 방향
 	Reading part {part} of {total}	{total}개 중 {part}번째 부분 읽는 중
@@ -4325,6 +4398,7 @@
 	Select a slide to edit tab order.	탭 순서를 편집할 슬라이드를 선택하세요.
 	Select a slide to insert text	텍스트를 삽입할 슬라이드를 선택하세요
 	Select a slide to paste into	붙여넣을 슬라이드를 선택하세요
+	Select a slide to see it on a phone.	휴대전화 화면으로 보려면 슬라이드를 선택하세요.
 	Select a slide to write its notes.	메모를 작성할 슬라이드를 선택하세요.
 	Select a symbol first	먼저 기호를 선택하세요
 	Select a table cell first	먼저 표 셀을 선택하세요
@@ -4381,6 +4455,7 @@
 	Select one object	개체를 하나 선택하세요
 	Select one object or group first	먼저 개체나 그룹을 하나 선택하세요
 	Select one object or group to copy its animations	애니메이션을 복사할 개체나 그룹을 하나 선택하세요
+	Select one object to move it	이동할 개체를 하나만 선택하세요
 	Select one or more pictures	그림을 하나 이상 선택하세요
 	Select one picture	그림을 하나 선택하세요
 	Select one picture, video or audio	그림, 비디오 또는 오디오를 하나 선택하세요
@@ -4403,6 +4478,8 @@
 	Select triggers first	먼저 트리거를 선택하세요
 	Select two or more cells first	먼저 셀을 두 개 이상 선택하세요
 	Select two or more slides to preview them	미리 볼 슬라이드를 두 개 이상 선택하세요
+	Select your new layer in {panel}, add a {text_box} or {shape}, and write a short message on it.	{panel} 패널에서 새 레이어를 선택하고 {text_box} 또는 {shape} 항목을 추가한 뒤, 짧은 메시지를 입력하세요.
+	Select your shape or picture, open the {tab} tab, and pick an effect under {group}.	도형이나 그림을 선택하고 {tab} 탭을 연 다음, {group} 아래에서 효과를 고르세요.
 	Selected	선택됨
 	Selected cell: click an edge to add or remove it	선택한 셀: 가장자리를 클릭해 추가하거나 제거합니다
 	Selected results slide no longer exists.	선택한 결과 슬라이드가 더 이상 존재하지 않습니다.
@@ -4462,6 +4539,7 @@
 	Set how many tries learners get on this question.	학습자가 이 문제를 시도할 수 있는 횟수를 설정합니다.
 	Set input	입력 설정
 	Set link	링크 설정
+	Set many questions	여러 문제 일괄 설정
 	Set marker	마커 설정
 	Set media options	미디어 옵션 설정
 	Set menu options	메뉴 옵션 설정
@@ -4613,6 +4691,7 @@
 	Show layer {layer} and hide the other layers	{layer} 레이어를 표시하고 다른 레이어 숨기기
 	Show layer {layer} and keep the other layers	{layer} 레이어를 표시하고 다른 레이어 유지
 	Show objects off the slide	슬라이드 바깥 개체 표시
+	Show on phones	휴대전화에 표시
 	Show only the wrong answers	오답만 표시
 	Show only those needing attention	확인이 필요한 항목만 표시
 	Show or hide draggable alignment guides.	드래그할 수 있는 정렬 안내선을 표시하거나 숨깁니다.
@@ -4651,6 +4730,7 @@
 	Shrink & turn	작아지며 회전
 	Shrink Font	글꼴 작게
 	Shrink text on overflow	넘칠 때 텍스트 축소
+	Shuffle	보기 섞기
 	Shuffle Answers	답안 섞기
 	Shuffle choices	보기 섞기
 	Shuffled each attempt	시도할 때마다 섞기
@@ -4668,6 +4748,7 @@
 	Size and Position…	크기 및 위치…
 	Size and position match Normal	크기와 위치가 기본 상태와 같습니다
 	Skip	건너뛰기
+	Skip step	단계 건너뛰기
 	Skipped 1 file (reached the {max} state limit).	파일 1개를 건너뛰었습니다(상태 최대 개수 {max}개 도달).
 	Skipped {n} image that changed or no longer exists.	변경되었거나 더 이상 존재하지 않는 이미지 {n}개를 건너뛰었습니다.
 	Skipped {n} images that changed or no longer exist.	변경되었거나 더 이상 존재하지 않는 이미지 {n}개를 건너뛰었습니다.
@@ -4857,6 +4938,8 @@
 	Start over	처음부터 다시 시작
 	Start screen	시작 화면
 	Start selected objects here	여기서 선택한 개체 시작
+	Start the selected objects one after another, with a gap between them.	선택한 개체들이 일정 간격을 두고 차례대로 시작하게 합니다.
+	Start the selected objects one after another.	선택한 개체들을 차례대로 시작합니다.
 	Start this bullet here	여기서 이 글머리 기호 시작
 	Start time for {name}	{name} 시작 시간
 	Start timer	타이머 시작
@@ -4887,6 +4970,8 @@
 	Step {num} never ran: an earlier step left the slide, opened a lightbox or ended the course.	{num}단계가 실행되지 않았습니다. 앞 단계에서 슬라이드를 벗어났거나, 라이트박스를 열었거나, 과정을 끝냈습니다.
 	Step {num} ran: {action}.	{num}단계 실행함: {action}.
 	Step {num} was skipped: {detail}.	{num}단계를 건너뛰었습니다: {detail}.
+	Step {step} of {total}	{total}단계 중 {step}단계
+	Step {step} of {total}: {text}	{total}단계 중 {step}단계: {text}
 	Stepped	계단형
 	Steps	단계
 	Steps to reproduce	재현 단계
@@ -4990,6 +5075,7 @@
 	Taken off the quiz score for a wrong answer. The score never goes below zero.	오답이면 퀴즈 점수에서 뺍니다. 점수는 0 아래로 내려가지 않습니다.
 	Takes effect the next time CourseCraft starts. Try OpenGL if the window flickers.	다음에 CourseCraft를 시작할 때 적용됩니다. 창이 깜박이면 OpenGL을 사용해 보세요.
 	Takes the place of Previous and Next until the question is answered.	문제에 답할 때까지 이전 및 다음 버튼 대신 표시됩니다.
+	Takes this off the list. It comes back if you change what it is about.	목록에서 이 항목을 뺍니다. 관련 내용을 바꾸면 다시 나타납니다.
 	Tall reflection	긴 반사
 	Taped corners	테이프 모서리
 	Target	대상
@@ -5127,6 +5213,7 @@
 	The course's languages and translation files.	과정의 언어와 번역 파일입니다.
 	The current scene's position in the course (1 is the first scene).	과정에서 현재 장면의 순서입니다(첫 번째 장면은 1).
 	The current scene's title.	현재 장면의 제목입니다.
+	The current slide as a phone shows it, beside the slide.	현재 슬라이드가 휴대전화에서 어떻게 보이는지 슬라이드 옆에 표시합니다.
 	The current slide's identifier.	현재 슬라이드의 식별자입니다.
 	The current slide's number in the menu (0 when it is hidden from the menu).	메뉴에서 현재 슬라이드의 번호입니다(메뉴에서 숨겨진 경우 0).
 	The current slide's position in its scene.	장면 안에서 현재 슬라이드의 순서입니다.
@@ -5337,6 +5424,7 @@
 	This is already the first scene	이미 첫 번째 장면입니다
 	This is already the last scene	이미 마지막 장면입니다
 	This is everything that would be shared besides your text.	입력한 텍스트 외에 공유되는 모든 정보입니다.
+	This is fine	괜찮습니다
 	This is the end of the preview	미리 보기의 끝입니다
 	This label is too long	레이블이 너무 깁니다
 	This language has no texts to translate	이 언어에는 번역할 텍스트가 없습니다
@@ -5346,9 +5434,11 @@
 	This look has a problem that stops it being saved as a pack.	문제가 있어 이 디자인을 팩으로 저장할 수 없습니다.
 	This model follows the course's language ({language}).	이 모델은 과정 언어({language})를 따릅니다.
 	This model understands English only.	이 모델은 영어만 인식합니다.
+	This note blocks clicks until it is fixed.	이 메모는 문제를 해결할 때까지 클릭을 막습니다.
 	This object already has the maximum of {max} states. Skipped 1 file.	이 개체는 이미 최대 상태 개수({max}개)에 도달했습니다. 파일 1개를 건너뛰었습니다.
 	This object already has the maximum of {max} states. Skipped {skipped} files.	이 개체는 이미 최대 상태 개수({max}개)에 도달했습니다. 파일 {skipped}개를 건너뛰었습니다.
 	This object already has the maximum of {n} states.	이 개체는 이미 최대 상태 개수({n}개)에 도달했습니다.
+	This object is not in the phone column	이 개체는 휴대전화 열에 들어 있지 않습니다
 	This object isn't in a group	이 개체는 그룹에 속해 있지 않습니다
 	This opens GitHub in your browser. Nothing is sent until you submit it there. You need a free GitHub account; if you don't have one, use Copy.	브라우저에서 GitHub가 열립니다. 직접 제출하기 전까지는 아무 정보도 전송되지 않습니다. 무료 GitHub 계정이 필요하며, 계정이 없다면 복사를 사용하세요.
 	This pack has no slide designs.	이 팩에는 슬라이드 디자인이 없습니다.
@@ -5381,6 +5471,7 @@
 	This slide already has a question	이 슬라이드에는 이미 문제가 있습니다
 	This slide already uses the theme background	이 슬라이드는 이미 테마 배경을 사용 중입니다
 	This slide draws questions from a bank. Edit the draw in Properties.	이 슬라이드는 문제 은행에서 문제를 추출합니다. 속성에서 추출 설정을 편집하세요.
+	This slide draws questions from a question bank. Select a slide in the bank to see it on a phone.	이 슬라이드는 문제 은행에서 문제를 가져옵니다. 휴대전화 화면으로 보려면 문제 은행의 슬라이드를 선택하세요.
 	This slide has no master	이 슬라이드에는 마스터가 없습니다
 	This slide has no notes. Text written in its notes shows here, to read while recording.	이 슬라이드에는 메모가 없습니다. 메모에 글을 적어 두면 녹음할 때 여기에 표시됩니다.
 	This slide has no picture to use.	이 슬라이드에는 사용할 그림이 없습니다.
@@ -5391,6 +5482,12 @@
 	This slide is already the start slide of its scene	이 슬라이드가 이미 이 장면의 시작 슬라이드입니다
 	This slide only	이 슬라이드만
 	This slide requires videos to be watched before Next, but has no video objects; Next will be unlocked immediately.	이 슬라이드는 다음 버튼을 누르기 전에 비디오를 시청해야 하지만 비디오 개체가 없습니다. 다음 버튼이 즉시 잠금 해제됩니다.
+	This slide shows whole on a phone	이 슬라이드는 휴대전화에서 전체 그대로 표시됩니다
+	This slide shows whole on a phone because an object can be dragged anywhere on it.	이 슬라이드에는 아무 곳으로나 드래그할 수 있는 개체가 있어, 휴대전화에서 전체 그대로 표시됩니다.
+	This slide shows whole on a phone because everything on it overlaps or belongs together.	이 슬라이드의 모든 요소가 서로 겹치거나 한데 묶여 있어, 휴대전화에서 전체 그대로 표시됩니다.
+	This slide shows whole on a phone because it has a spotlight.	이 슬라이드에 스포트라이트가 있어, 휴대전화에서 전체 그대로 표시됩니다.
+	This slide shows whole on a phone because nothing but a background shows on it.	이 슬라이드는 배경 외에 보이는 요소가 없어, 휴대전화에서 전체 그대로 표시됩니다.
+	This slide shows whole on a phone because what stands on its picture would be too small to touch.	그림 위의 요소들이 너무 작아 터치하기 어렵기 때문에, 이 슬라이드는 휴대전화에서 전체 그대로 표시됩니다.
 	This slide's master does not exist	이 슬라이드의 마스터가 존재하지 않습니다
 	This slot already uses its automatic colour	이 슬롯은 이미 자동 색상을 사용 중입니다
 	This slot requires a colour	이 슬롯에는 색상이 필요합니다
@@ -5426,6 +5523,7 @@
 	Tick the objects that are answers, then mark the correct one.	답안이 될 개체를 선택한 뒤 정답을 표시하세요.
 	Tile	바둑판식 배열
 	Time	시간
+	Time between them	개체 사이 간격
 	Time limit	시간 제한
 	Timed by	시간 지정 기준
 	Timeline	타임라인
@@ -5470,6 +5568,7 @@
 	Top left	왼쪽 위
 	Top left corner	왼쪽 위 모서리
 	Top right	오른쪽 위
+	Top to bottom, as you read	읽는 순서대로(위에서 아래로)
 	Torn paper	찢어진 종이
 	Total row	요약 행
 	Total {size}	총 {size}
@@ -5550,18 +5649,24 @@
 	Trust this content	이 콘텐츠 신뢰
 	Try Again	다시 시도
 	Try Again layer	다시 시도 레이어
+	Try a button	버튼 눌러 보기
 	Try again	다시 시도
 	Turn	돌기
 	Turn off	끄기
+	Turn off autoplay	자동 재생 끄기
 	Turn on	켜기
 	Turn on Docked Panels first	먼저 도킹 패널을 켜세요
+	Turn on Phone layout	휴대전화 레이아웃 켜기
 	Turn on Phone layout in the Player window first	먼저 [플레이어] 창에서 [휴대전화 레이아웃]을 켜세요
+	Turn on Phone layout to move blocks	블록을 이동하려면 휴대전화 레이아웃을 켜세요
 	Turn on Show the player bar first	먼저 "플레이어 바 표시"를 켜세요
 	Turn on Slide menu first	먼저 "슬라이드 메뉴"를 켜세요
 	Turn the player bar on to use this	이 기능을 사용하려면 플레이어 바를 켜세요
 	Turn this slide into a graded question. Your objects stay where they are.	이 슬라이드를 채점 문제로 변환합니다. 기존 개체는 그대로 유지됩니다.
 	Turn this slide's own objects into a graded question.	이 슬라이드의 기존 개체들을 채점 문제로 변환합니다.
 	Turquoise	청록
+	Tutorial complete: {title}	튜토리얼 완료: {title}
+	Tutorials	튜토리얼
 	Two cards	카드 2개
 	Two columns	2열
 	Two decimals (3.50)	소수 둘째 자리 (3.50)
@@ -5573,8 +5678,10 @@
 	Type a message first	먼저 메시지를 입력하세요
 	Type a name first	먼저 이름을 입력하세요
 	Type a name for the group	그룹 이름을 입력하세요
+	Type a number of seconds for the time between objects	개체 사이의 간격을 초 단위로 입력하세요
 	Type a number of seconds in each field	각 필드에 초 단위 숫자를 입력하세요
 	Type a replacement	바꿀 단어 입력
+	Type a title for your slide, then click an empty part of the slide when you are done.	슬라이드 제목을 입력한 다음, 완료되면 슬라이드의 빈 곳을 클릭하세요.
 	Type at least one accepted answer.	정답으로 인정할 답안을 하나 이상 입력하세요.
 	Type at most 50 accepted answers.	정답으로 인정할 답안은 최대 50개까지 입력하세요.
 	Type cover	타이포 표지
@@ -5589,6 +5696,8 @@
 	UPPERCASE	모두 대문자로
 	URL	URL
 	Uncover	벗기기
+	Under {panel}, click the circle beside another choice to mark it as the right answer.	{panel} 패널에서 다른 보기 옆의 동그라미를 클릭해 정답으로 표시하세요.
+	Under {section}, click {fix} to fix the warning.	{section} 아래에서 {fix} 버튼을 클릭해 경고를 해결하세요.
 	Underline	밑줄
 	Undo	실행 취소
 	Undo History…	실행 취소 기록…
@@ -5672,6 +5781,7 @@
 	Use recording	녹음 사용
 	Use rounded strokes for the selected icon.	선택한 아이콘에 둥근 선을 사용합니다.
 	Use sharp corners for the selected icon.	선택한 아이콘에 각진 모서리를 적용합니다.
+	Use slide text as title	슬라이드 텍스트를 제목으로 사용
 	Use text box…	텍스트 상자 사용…
 	Use text box… (add one first)	텍스트 상자 사용… (먼저 추가하세요)
 	Use the dark editor appearance.	어두운 편집기 테마를 사용합니다.
@@ -5789,6 +5899,7 @@
 	Wait for the suggestions to finish	제안 생성이 끝날 때까지 기다리세요
 	Wait for the transcription to finish	텍스트 변환이 끝날 때까지 기다리세요
 	Wait for translation to finish	번역이 끝날 때까지 기다리세요
+	Walk through guided lessons in a practice course.	연습 과정에서 안내에 따라 레슨을 진행합니다.
 	Warm paper	따뜻한 종이
 	Warning	경고
 	Warnings about this pack	이 팩에 대한 경고
@@ -5810,6 +5921,7 @@
 	Webcam recording needs the desktop app	웹캠 녹화에는 데스크톱 앱이 필요합니다
 	Webcam video added	웹캠 비디오가 추가되었습니다
 	Weight	두께
+	Welcome	환영합니다
 	Welcome Screen	시작 화면
 	Welcome screen	시작 화면
 	What CourseCraft sends to the LMS when the learner finishes. Match what your LMS expects.	학습자가 마쳤을 때 CourseCraft가 LMS에 보내는 값입니다. 사용 중인 LMS의 기준에 맞추세요.
@@ -5931,6 +6043,7 @@
 	You clicked {name}.	{name}을(를) 클릭했습니다.
 	You double-clicked {name}	{name}을(를) 두 번 클릭했습니다
 	You double-clicked {name}.	{name}을(를) 두 번 클릭했습니다.
+	You finished "{lesson}". This practice course stays open so you can keep exploring.	"{lesson}" 레슨을 마쳤습니다. 이 연습 과정은 그대로 열려 있으니 계속 살펴보셔도 됩니다.
 	You have no theme packs yet. Open a pack file, or save the course's theme as a pack.	아직 테마 팩이 없습니다. 팩 파일을 열거나 현재 과정의 테마를 팩으로 저장해 보세요.
 	You hovered over {name}	{name} 위에 마우스를 올렸습니다
 	You hovered over {name}.	{name} 위에 마우스를 올렸습니다.
@@ -5945,6 +6058,8 @@
 	You swiped to Next.	다음으로 스와이프했습니다.
 	You swiped to Previous.	이전으로 스와이프했습니다.
 	Your changes will be lost if you don't save them.	저장하지 않으면 변경 사항이 사라집니다.
+	Your first quiz	첫 퀴즈 만들기
+	Your first slide	첫 슬라이드 만들기
 	Your name	이름
 	Your own buttons	내 버튼
 	Your own menu	내 메뉴
@@ -6220,6 +6335,7 @@
 	{matches} on {slides}	{slides}에서 {matches}
 	{mb} MB	{mb} MB
 	{media} reaches {time}	{media}이(가) {time}에 도달
+	{minutes} min	{minutes}분
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (버튼 그룹)
@@ -6287,6 +6403,7 @@
 	{n} question more than asked for was left out.	요청보다 많은 문제 {n}개를 제외했습니다.
 	{n} questions	문제 {n}개
 	{n} questions more than asked for were left out.	요청보다 많은 문제 {n}개를 제외했습니다.
+	{n} questions selected	문제 {n}개 선택됨
 	{n} s	{n}초
 	{n} scene	장면 {n}개
 	{n} scenes	장면 {n}개
@@ -6347,6 +6464,7 @@
 	{place} › Captions at {time}	{place} › {time}의 자막
 	{place} › {label}	{place} › {label}
 	{place} › {layer} › {label}	{place} › {layer} › {label}
+	{place}: {label}	{place}: {label}
 	{place}\n{sentence}	{place}\n{sentence}
 	{points} points	{points}점
 	{prefix} {command}	{command} {prefix}
@@ -6375,6 +6493,8 @@
 	{text} on {background}	{background} 위의 {text}
 	{timeline} reaches {cue}	{timeline}이 {cue}에 도달할 때
 	{timeline} reaches {time}	{timeline}이 {time}에 도달할 때
+	{title}, {minutes}	{title}, {minutes}
+	{title}, {minutes}, done	{title}, {minutes}, 완료
 	{title}: {reason} — needs a manual test	{title}: {reason} — 수동 테스트 필요
 	{translated} translated, {attention} need attention.	{translated}개 번역됨, {attention}개 확인 필요.
 	{type}. Uses: {n}	{type}. 사용 횟수: {n}
@@ -6445,6 +6565,7 @@
 @id	component.insert	구성 요소 삽입
 @id	component.rename	구성 요소 이름 바꾸기
 @id	component.reset	구성 요소와 동일
+@id	course.accept_finding	접근성 항목 확인 완료
 @id	course.add_finish_button	완료 버튼 추가
 @id	course.add_font	글꼴 추가
 @id	course.audit	접근성 검사
@@ -6452,6 +6573,7 @@
 @id	course.export_player	플레이어 설정 내보내기
 @id	course.export_xliff	번역 내보내기
 @id	course.find	찾기 및 바꾸기
+@id	course.fix_accessibility	접근성 문제 해결
 @id	course.fix_contrast	읽기 어려운 색 수정
 @id	course.import_outline	개요에서 슬라이드 만들기
 @id	course.import_player	플레이어 설정 가져오기
@@ -6557,6 +6679,7 @@
 @id	object.move_to_layer	레이어로 이동
 @id	object.paste	붙여넣기
 @id	object.patch_state	상태 편집
+@id	object.phone_move	휴대전화에서 블록 이동
 @id	object.regroup	다시 그룹화
 @id	object.remove_emphasis	강조 제거
 @id	object.remove_motion_path	이동 경로 제거
@@ -6608,6 +6731,7 @@
 @id	panel.GridGuides	격자 및 안내선
 @id	panel.Layers	슬라이드 레이어
 @id	panel.Notes	메모
+@id	panel.Phone	휴대전화 보기
 @id	panel.Properties	속성
 @id	panel.Question	문제
 @id	panel.Slides	슬라이드
@@ -6652,6 +6776,7 @@
 @id	question.set_feedback_mode	피드백 모드 설정
 @id	question.set_hotspot_image	핫스폿 이미지 설정
 @id	question.set_kind	문제 유형 설정
+@id	question.set_many	여러 문제 일괄 설정
 @id	question.set_markers	핫스폿 마커 설정
 @id	question.set_options	문제 옵션 설정
 @id	question.set_prompt_frame	문제 문구 배치
@@ -6740,6 +6865,7 @@
 @id	theme.set_color_slot	테마 색상 슬롯 설정
 @id	theme.set_palette	테마 색상표 설정
 @id	theme.set_palette_color	색상표 색상 변경
+@id	timing.stagger	차례대로 시작
 @id	transcript.to_webvtt	내레이션 자막
 @id	trigger.add	새 트리거
 @id	trigger.delete	트리거 삭제
@@ -7139,4 +7265,4 @@ timeline target	this layer	이 레이어의 타임라인
 timeline target	timeline	타임라인
 verb	Format	서식
 verb	Open…	열기…
-# end-of-catalog 7128
+# end-of-catalog 7254

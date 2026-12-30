@@ -126,6 +126,7 @@
 	A bar or ring bound to a variable.	വേരിയബിളുമായി ബന്ധിപ്പിച്ച ബാർ അല്ലെങ്കിൽ വളയം.
 	A bold technical look: near black, one vivid accent, thick bars and square corners.	ശക്തമായ ടെക്നിക്കൽ ശൈലി: കറുപ്പിനോട് അടുത്ത നിറം, തിളക്കമുള്ള ഒരു ആക്സന്റ്, കട്ടിയുള്ള ബാറുകൾ, ചതുര മൂലകൾ.
 	A built-in look for the whole table. It replaces the cells' own fills and borders.	മുഴുവൻ ടേബിളിനുമുള്ള ബിൽറ്റ്-ഇൻ രൂപം. അത് സെല്ലുകളുടെ സ്വന്തം ഫില്ലും ബോർഡറുകളും മാറ്റും.
+	A button that opens a layer	ഒരു ലെയർ തുറക്കുന്ന ബട്ടൺ
 	A calm corporate look: deep blue green, a slim side rail and quiet panels.	ശാന്തമായ കോർപ്പറേറ്റ് ശൈലി: കടുത്ത നീല-പച്ച നിറം, നേർത്ത സൈഡ് റെയിൽ, ലളിതമായ പാനലുകൾ.
 	A calm look for long courses. 	നീണ്ട കോഴ്സുകൾക്ക് ശാന്തമായ ഒരു ലുക്ക്. 
 	A calm look for short courses.	ചെറിയ കോഴ്സുകൾക്ക് ശാന്തമായ ഒരു ലുക്ക്.
@@ -232,6 +233,8 @@
 	Accent 6	ആക്സന്റ് 6
 	Accent colour	ആക്സന്റ് നിറം
 	Accents	ആക്സന്റുകൾ
+	Accept accessibility finding	ആക്സസിബിലിറ്റി നിർദ്ദേശം സ്വീകരിക്കുക
+	Accepted ({n})	സ്വീകരിച്ചവ ({n})
 	Accepted answer	സ്വീകാര്യ ഉത്തരം
 	Accepted answers	സ്വീകാര്യ ഉത്തരങ്ങൾ
 	Accepted answers, one per line:	സ്വീകരിക്കുന്ന ഉത്തരങ്ങൾ, ഒരു വരിയിൽ ഒന്ന്:
@@ -262,7 +265,9 @@
 	Add Submit button	'സബ്മിറ്റ്' ബട്ടൺ ചേർക്കുക
 	Add Try Again layer	'വീണ്ടും ശ്രമിക്കുക' ലെയർ ചേർക്കുക
 	Add a button	ബട്ടൺ ചേർക്കുക
+	Add a button below, then show a layer when it is clicked.	താഴെ ഒരു ബട്ടൺ ചേർക്കുക, അതിൽ ക്ലിക്ക് ചെയ്യുമ്പോൾ ഒരു ലെയർ കാണിക്കുക.
 	Add a button to the last slide that completes the course	കോഴ്സ് പൂർത്തിയാക്കുന്ന ഒരു ബട്ടൺ അവസാന സ്ലൈഡിൽ ചേർക്കുക
+	Add a button, make a layer with a message, connect them with a trigger, and preview it.	ഒരു ബട്ടൺ ചേർക്കുക, സന്ദേശമുള്ള ലെയർ ഉണ്ടാക്കുക, ട്രിഗർ ഉപയോഗിച്ച് ബന്ധിപ്പിക്കുക, എന്നിട്ട് പ്രിവ്യൂ ചെയ്യുക.
 	Add a clickable link to open a web address or jump to a slide.	വെബ് വിലാസം തുറക്കാനോ ഒരു സ്ലൈഡിലേക്ക് പോകാനോ ക്ലിക്ക് ചെയ്യാവുന്ന ലിങ്ക് ചേർക്കുക.
 	Add a cue at the playhead that doesn't pause (for triggers)	നിർത്താത്ത ഒരു ക്യൂ പ്ലേഹെഡിൽ ചേർക്കുക (ട്രിഗറുകൾക്ക്)
 	Add a cue at the playhead that pauses the video there	വീഡിയോ അവിടെ താൽക്കാലികമായി നിർത്തുന്ന ഒരു ക്യൂ പ്ലേഹെഡിൽ ചേർക്കുക
@@ -277,6 +282,8 @@
 	Add a link	ലിങ്ക് ചേർക്കുക
 	Add a menu entry	മെനു എൻട്രി ചേർക്കുക
 	Add a motion path on the Animations tab.	ആനിമേഷനുകൾ ടാബിൽ ഒരു മോഷൻ പാത്ത് ചേർക്കുക.
+	Add a multiple choice question after this slide.	ഈ സ്ലൈഡിന് ശേഷം ഒരു മൾട്ടിപ്പിൾ ചോയ്സ് ചോദ്യം ചേർക്കുക.
+	Add a multiple choice question, mark the answer, check feedback, and add a results slide.	ഒരു മൾട്ടിപ്പിൾ ചോയ്സ് ചോദ്യം ചേർക്കുക, ഉത്തരം അടയാളപ്പെടുത്തുക, ഫീഡ്ബാക്ക് നോക്കുക, റിസൾട്ട് സ്ലൈഡ് ചേർക്കുക.
 	Add a new, empty slide master.	പുതിയ ശൂന്യ സ്ലൈഡ് മാസ്റ്റർ ചേർക്കുക.
 	Add a picture or a video to the question slide	ചോദ്യ സ്ലൈഡിൽ ഒരു ചിത്രമോ വീഡിയോയോ ചേർക്കുക
 	Add a picture or an audio clip to this feedback layer	ഈ ഫീഡ്ബാക്ക് ലെയറിൽ ഒരു ചിത്രമോ ഓഡിയോ ക്ലിപ്പോ ചേർക്കുക
@@ -298,10 +305,12 @@
 	Add a slide first	ആദ്യം ഒരു സ്ലൈഡ് ചേർക്കുക
 	Add a slide first.	ആദ്യം ഒരു സ്ലൈഡ് ചേർക്കുക.
 	Add a text box or button to the slide first. An answer can then take its text and look from it (it must have no click trigger)	ആദ്യം സ്ലൈഡിൽ ഒരു ടെക്‌സ്റ്റ് ബോക്സോ ബട്ടണോ ചേർക്കുക. ഉത്തരത്തിന് അതിൽ നിന്ന് ടെക്‌സ്റ്റും രൂപവും എടുക്കാം (അതിന് ക്ലിക്ക് ട്രിഗർ പാടില്ല)
+	Add a title, insert a shape or picture, animate it, and preview it.	ഒരു ടൈറ്റിൽ ചേർക്കുക, ആകൃതിയോ ചിത്രമോ ചേർക്കുക, ആനിമേഷൻ നൽകുക, എന്നിട്ട് പ്രിവ്യൂ ചെയ്യുക.
 	Add a trigger that runs when this button is clicked.	ഈ ബട്ടൺ ക്ലിക്ക് ചെയ്യുമ്പോൾ പ്രവർത്തിക്കുന്ന ട്രിഗർ ചേർക്കുക.
 	Add a trigger to the selected object or the slide.	തിരഞ്ഞെടുത്ത ഒബ്ജക്റ്റിലോ സ്ലൈഡിലോ ഒരു ട്രിഗർ ചേർക്കുക.
 	Add a variable first	ആദ്യം ഒരു വേരിയബിൾ ചേർക്കുക
 	Add accepted answer	സ്വീകാര്യ ഉത്തരം ചേർക്കുക
+	Add alt text…	ആൾട്ട് ടെക്‌സ്റ്റ് ചേർക്കുക…
 	Add an action	പ്രവർത്തനം ചേർക്കുക
 	Add an audio clip that plays when the question slide shows	ചോദ്യ സ്ലൈഡ് കാണുമ്പോൾ പ്ലേ ചെയ്യുന്ന ഒരു ഓഡിയോ ക്ലിപ്പ് ചേർക്കുക
 	Add an emphasis to the selected objects, at the playhead.	പ്ലേഹെഡിൽ തിരഞ്ഞെടുത്ത ഒബ്ജക്റ്റുകൾക്ക് എംഫസിസ് ചേർക്കുക.
@@ -311,6 +320,7 @@
 	Add at least one slide to the outline	ഔട്ട്‌ലൈനിൽ കുറഞ്ഞത് ഒരു സ്ലൈഡ് ചേർക്കുക
 	Add at least two terms to sort	ക്രമപ്പെടുത്താൻ കുറഞ്ഞത് രണ്ട് പദങ്ങൾ ചേർക്കുക
 	Add captions from a WebVTT or SRT file.	WebVTT അല്ലെങ്കിൽ SRT ഫയലിൽ നിന്ന് ക്യാപ്ഷനുകൾ ചേർക്കുക.
+	Add captions…	ക്യാപ്ഷനുകൾ ചേർക്കുക…
 	Add category	കാറ്റഗറി ചേർക്കുക
 	Add colour	നിറം ചേർക്കുക
 	Add comment	കമന്റ് ചേർക്കുക
@@ -319,6 +329,7 @@
 	Add cue point	ക്യൂ പോയിന്റ് ചേർക്കുക
 	Add cue point on focused timeline	ഫോക്കസ് ഉള്ള ടൈംലൈനിൽ ക്യൂ പോയിന്റ് ചേർക്കുക
 	Add current colours as a variant	നിലവിലെ നിറങ്ങൾ ഒരു വേരിയന്റായി ചേർക്കുക
+	Add description	വിവരണം ചേർക്കുക
 	Add drag item	ഡ്രാഗ് ഇനം ചേർക്കുക
 	Add emphasis	എംഫസിസ് ചേർക്കുക
 	Add feedback layers	ഫീഡ്ബാക്ക് ലെയറുകൾ ചേർക്കുക
@@ -464,14 +475,17 @@
 	Already at minimum zoom	ഇതിലും കുറച്ച് സൂം ചെയ്യാനാവില്ല
 	Already at the back	ഇതിനകം ഏറ്റവും പിന്നിലാണ്
 	Already at the bottom	ഇതിനകം താഴെയാണ്
+	Already at the bottom of the column	ഇതിനകം കോളത്തിന്റെ ഏറ്റവും താഴെയാണ്
 	Already at the first level	ഇതിനകം ആദ്യ ലെവലിലാണ്
 	Already at the front	ഇതിനകം ഏറ്റവും മുന്നിലാണ്
 	Already at the top	ഇതിനകം മുകളിലാണ്
+	Already at the top of the column	ഇതിനകം കോളത്തിന്റെ ഏറ്റവും മുകളിലാണ്
 	Already automatic	ഇതിനകം ഓട്ടോമാറ്റിക് ആണ്
 	Already first	ഇതിനകം ആദ്യമാണ്
 	Already first colour	ഇതിനകം ആദ്യ നിറമാണ്
 	Already first custom state	ഇതിനകം ആദ്യ കസ്റ്റം സ്റ്റേറ്റാണ്
 	Already first option	ഇതിനകം ആദ്യ ഓപ്ഷനാണ്
+	Already hidden on phones	ഫോണുകളിൽ ഇതിനകം മറച്ചിട്ടുണ്ട്
 	Already in front	ഇതിനകം മുന്നിലാണ്
 	Already last	ഇതിനകം അവസാനമാണ്
 	Already last colour	ഇതിനകം അവസാന നിറമാണ്
@@ -536,6 +550,7 @@
 	Applies to the selected object.	തിരഞ്ഞെടുത്ത ഒബ്ജക്റ്റിന് ബാധകമാകും.
 	Applies to the transcription models below and the Kokoro voice. Takes effect the next time a model is loaded.	താഴെയുള്ള ട്രാൻസ്ക്രിപ്ഷൻ മോഡലുകൾക്കും Kokoro വോയ്സിനും ഇത് ബാധകമാണ്. അടുത്ത തവണ മോഡൽ ലോഡ് ചെയ്യുമ്പോൾ പ്രാബല്യത്തിൽ വരും.
 	Applies to {count} selected objects. A field left empty keeps each object's own value.	തിരഞ്ഞെടുത്ത {count} ഒബ്ജക്റ്റുകൾക്ക് ബാധകമാകും. ശൂന്യമായി വിടുന്ന ഫീൽഡിൽ ഓരോ ഒബ്ജക്റ്റിന്റെയും സ്വന്തം മൂല്യം നിലനിൽക്കും.
+	Applies to {n} of {m}	{m} എണ്ണത്തിൽ {n} എണ്ണത്തിന് ബാധകം
 	Apply	ബാധകമാക്കുക
 	Apply Layout	ലേഔട്ട് ബാധകമാക്കുക
 	Apply To All	എല്ലാത്തിനും ബാധകമാക്കുക
@@ -656,6 +671,7 @@
 	Back	തിരികെ
 	Back action button	പിന്നോട്ട് ആക്ഷൻ ബട്ടൺ
 	Back to course	കോഴ്സിലേക്ക് തിരികെ പോകുക
+	Back to front	പിന്നിൽ നിന്ന് മുന്നിലേക്ക്
 	Back to the slide canvas	സ്ലൈഡ് ക്യാൻവാസിലേക്ക് തിരികെ
 	Back to the slide canvas.	സ്ലൈഡ് ക്യാൻവാസിലേക്ക് തിരികെ.
 	Backdrop blur	പശ്ചാത്തല ബ്ലർ
@@ -991,6 +1007,7 @@
 	Choose whether the video plays automatically or when clicked.	വീഡിയോ സ്വയം പ്ലേ ചെയ്യണോ ക്ലിക്ക് ചെയ്യുമ്പോൾ വേണോ എന്ന് തിരഞ്ഞെടുക്കുക.
 	Choose whether the video starts by itself.	വീഡിയോ തനിയെ തുടങ്ങണോ എന്ന് തിരഞ്ഞെടുക്കുക.
 	Choose which results slide scores this question.	ഏത് റിസൾട്ട് സ്ലൈഡാണ് ഈ ചോദ്യത്തിന് സ്കോർ ചെയ്യേണ്ടതെന്ന് തിരഞ്ഞെടുക്കുക.
+	Choose {web} or {lms} (SCORM) in the side list. When you click {publish}, CourseCraft asks where to save the zip file or downloads it in your browser.	സൈഡ് ലിസ്റ്റിൽ {web} അല്ലെങ്കിൽ {lms} (SCORM) തിരഞ്ഞെടുക്കുക. {publish} ബട്ടണിൽ ക്ലിക്ക് ചെയ്യുമ്പോൾ zip ഫയൽ എവിടെ സേവ് ചെയ്യണമെന്ന് CourseCraft ചോദിക്കും, അല്ലെങ്കിൽ ബ്രൗസറിൽ ഡൗൺലോഡ് ചെയ്യും.
 	Choose…	തിരഞ്ഞെടുക്കുക…
 	Chord	ഞാൺ
 	Circle	വൃത്തം
@@ -1005,6 +1022,7 @@
 	Clear background	പശ്ചാത്തലം മായ്ക്കുക
 	Clear filter	ഫിൽട്ടർ മായ്ക്കുക
 	Clear filters	ഫിൽട്ടറുകൾ മായ്ക്കുക
+	Clear phone place	ഫോണിലെ സ്ഥാനം മായ്ക്കുക
 	Clear text formatting	ടെക്‌സ്റ്റ് ഫോർമാറ്റിംഗ് മായ്ക്കുക
 	Click Play to preview captions alongside the media.	മീഡിയയ്ക്കൊപ്പം ക്യാപ്ഷനുകൾ കാണാൻ 'പ്ലേ' ക്ലിക്ക് ചെയ്യുക.
 	Click a cell to edit its text and fill	ടെക്‌സ്റ്റും ഫില്ലും എഡിറ്റ് ചെയ്യാൻ ഒരു സെല്ലിൽ ക്ലിക്ക് ചെയ്യുക
@@ -1016,6 +1034,9 @@
 	Click on the slide to add a single-line label, or drag to draw a fixed-width text box.	ഒറ്റവരി ലേബൽ ചേർക്കാൻ സ്ലൈഡിൽ ക്ലിക്ക് ചെയ്യുക, അല്ലെങ്കിൽ സ്ഥിര വീതിയുള്ള ടെക്‌സ്റ്റ് ബോക്സ് വരയ്ക്കാൻ വലിക്കുക.
 	Click on “{name}”	“{name}” ക്ലിക്ക് ചെയ്യുമ്പോൾ
 	Click one or more target regions on an image or slide.	ചിത്രത്തിലോ സ്ലൈഡിലോ ഒന്നോ അതിലധികമോ ടാർഗെറ്റ് ഭാഗങ്ങളിൽ ക്ലിക്ക് ചെയ്യുക.
+	Click the arrow beside {preview} at the top of the window and choose {whole_course} to try your question and see your score.	നിങ്ങളുടെ ചോദ്യം പരീക്ഷിച്ച് സ്കോർ കാണാൻ വിൻഡോയുടെ മുകളിലുള്ള {preview} ബട്ടണിന് അടുത്തുള്ള ആരോയിൽ ക്ലിക്ക് ചെയ്ത് {whole_course} തിരഞ്ഞെടുക്കുക.
+	Click the button to see a note.	ഒരു കുറിപ്പ് കാണാൻ ബട്ടണിൽ ക്ലിക്ക് ചെയ്യുക.
+	Click the check button at the bottom of the window to open {dialog}.	{dialog} വിൻഡോ തുറക്കാൻ വിൻഡോയുടെ താഴെയുള്ള ചെക്ക് ബട്ടണിൽ ക്ലിക്ക് ചെയ്യുക.
 	Click the picture to place the hotspot, or type its position in pixels.	ഹോട്ട്സ്പോട്ട് വയ്ക്കാൻ ചിത്രത്തിൽ ക്ലിക്ക് ചെയ്യുക, അല്ലെങ്കിൽ അതിന്റെ സ്ഥാനം പിക്സലിൽ ടൈപ്പ് ചെയ്യുക.
 	Click to add content	ഉള്ളടക്കം ചേർക്കാൻ ക്ലിക്ക് ചെയ്യുക
 	Click to add media	മീഡിയ ചേർക്കാൻ ക്ലിക്ക് ചെയ്യുക
@@ -1030,6 +1051,11 @@
 	Click to select the referenced slide and object	റഫർ ചെയ്ത സ്ലൈഡും ഒബ്ജക്റ്റും തിരഞ്ഞെടുക്കാൻ ക്ലിക്ക് ചെയ്യുക
 	Click to show it, double-click to edit it	കാണിക്കാൻ ക്ലിക്ക് ചെയ്യുക, എഡിറ്റ് ചെയ്യാൻ ഇരട്ട ക്ലിക്ക് ചെയ്യുക
 	Click to view error history	പിശക് ചരിത്രം കാണാൻ ക്ലിക്ക് ചെയ്യുക
+	Click {base} in {panel}, select your button, open {tab}, click {action}, choose {show_layer}, and click {add}.	{panel} പാനലിൽ {base} ക്ലിക്ക് ചെയ്യുക, നിങ്ങളുടെ ബട്ടൺ തിരഞ്ഞെടുക്കുക, {tab} ടാബ് തുറക്കുക, {action} ക്ലിക്ക് ചെയ്യുക, {show_layer} തിരഞ്ഞെടുക്കുക, {add} ബട്ടൺ ക്ലിക്ക് ചെയ്യുക.
+	Click {close} in {dialog} to go back to your slide.	നിങ്ങളുടെ സ്ലൈഡിലേക്ക് മടങ്ങാൻ {dialog} വിൻഡോയിൽ {close} ബട്ടൺ ക്ലിക്ക് ചെയ്യുക.
+	Click {preview} at the top of the window to see how your slide looks and moves.	നിങ്ങളുടെ സ്ലൈഡ് എങ്ങനെ കാണപ്പെടുന്നുവെന്നും ചലിക്കുന്നുവെന്നും അറിയാൻ വിൻഡോയുടെ മുകളിലുള്ള {preview} ക്ലിക്ക് ചെയ്യുക.
+	Click {preview} at the top of the window, then click your button to open the layer.	വിൻഡോയുടെ മുകളിലുള്ള {preview} ക്ലിക്ക് ചെയ്യുക, തുടർന്ന് ലെയർ തുറക്കാൻ നിങ്ങളുടെ ബട്ടണിൽ ക്ലിക്ക് ചെയ്യുക.
+	Click {publish} at the top of the window to open {dialog}.	{dialog} വിൻഡോ തുറക്കാൻ വിൻഡോയുടെ മുകളിലുള്ള {publish} ബട്ടണിൽ ക്ലിക്ക് ചെയ്യുക.
 	Clicked Next: Next is locked until all videos on this slide are watched.	'അടുത്തത്' ക്ലിക്ക് ചെയ്തു: ഈ സ്ലൈഡിലെ എല്ലാ വീഡിയോകളും കണ്ടുതീരുന്നതുവരെ 'അടുത്തത്' ലോക്ക് ആണ്.
 	Clicked Next: Next is locked.	'അടുത്തത്' ക്ലിക്ക് ചെയ്തു: 'അടുത്തത്' ലോക്ക് ആണ്.
 	Clicked Previous: Previous is locked.	മുമ്പത്തേത് ക്ലിക്ക് ചെയ്തു: മുമ്പത്തേത് ലോക്ക് ആണ്.
@@ -1059,6 +1085,7 @@
 	Close the trigger editor to duplicate triggers	ട്രിഗറുകളുടെ പകർപ്പ് ഉണ്ടാക്കാൻ ട്രിഗർ എഡിറ്റർ അടയ്ക്കുക
 	Close the trigger editor to reorder triggers	ട്രിഗറുകളുടെ ക്രമം മാറ്റാൻ ട്രിഗർ എഡിറ്റർ അടയ്ക്കുക
 	Close this slide's tab	ഈ സ്ലൈഡിന്റെ ടാബ് അടയ്ക്കുക
+	Close tutorial	പാഠം അടയ്ക്കുക
 	Close window	വിൻഡോ അടയ്ക്കുക
 	Closed	അടഞ്ഞത്
 	Closed Captions	ക്ലോസ്ഡ് ക്യാപ്ഷനുകൾ
@@ -1625,6 +1652,7 @@
 	Drag on the slide to place a button.	ബട്ടൺ വയ്ക്കാൻ സ്ലൈഡിൽ വലിക്കുക.
 	Drag over	ഡ്രാഗ് ഓവർ
 	Drag the crop handles on the canvas; Enter applies.	ക്യാൻവാസിലെ ക്രോപ്പ് ഹാൻഡിലുകൾ വലിക്കുക; Enter അമർത്തിയാൽ ബാധകമാകും.
+	Drag the shape or picture to a new spot on the slide.	ആകൃതിയോ ചിത്രമോ സ്ലൈഡിലെ പുതിയ ഇടത്തേക്ക് വലിച്ചിടുക.
 	Drag to draw the {tool}	{tool} വരയ്ക്കാൻ ഡ്രാഗ് ചെയ്യുക
 	Draggable	വലിച്ചുനീക്കാവുന്നത്
 	Draggable object	വലിച്ചിടാവുന്ന ഒബ്ജക്റ്റ്
@@ -1670,6 +1698,7 @@
 	Duplicates skipped: {n}	ഒഴിവാക്കിയ ഡ്യൂപ്ലിക്കേറ്റുകൾ: {n}
 	Duration	ദൈർഘ്യം
 	Each accepted answer can be at most 500 characters.	ഓരോ സ്വീകാര്യ ഉത്തരവും പരമാവധി 500 അക്ഷരങ്ങൾ ആകാം.
+	Each lesson opens a new practice course and walks you through the steps.	ഓരോ പാഠവും പുതിയൊരു പരിശീലന കോഴ്സ് തുറന്ന് ഘട്ടം ഘട്ടമായി നിങ്ങളെ നയിക്കും.
 	Each one scores its own questions and has its own passing score.	ഓരോന്നും സ്വന്തം ചോദ്യങ്ങൾക്ക് സ്കോർ നൽകുന്നു, സ്വന്തം പാസ് സ്കോറുമുണ്ട്.
 	Each save keeps the file it replaced. 0 turns versions off.	ഓരോ സേവും അത് മാറ്റിയെഴുതുന്ന ഫയൽ സൂക്ഷിക്കും. 0 ആണെങ്കിൽ പതിപ്പുകൾ ഓഫ്.
 	Each save keeps the file it replaced. Open as copy never changes your project.	ഓരോ സേവും അത് മാറ്റിയ ഫയൽ സൂക്ഷിച്ചുവയ്ക്കും. 'കോപ്പിയായി തുറക്കുക' നിങ്ങളുടെ പ്രോജക്റ്റിൽ മാറ്റം വരുത്തില്ല.
@@ -1819,6 +1848,7 @@
 	Every text setting: font, paragraph, text box, in Properties › Object › Text. Opens by itself when you edit text.	എല്ലാ ടെക്‌സ്റ്റ് സെറ്റിംഗും: ഫോണ്ട്, പാരഗ്രാഫ്, ടെക്‌സ്റ്റ് ബോക്സ്, 'പ്രോപ്പർട്ടികൾ › ഒബ്ജക്റ്റ് › ടെക്‌സ്റ്റ്' എന്നതിൽ. ടെക്‌സ്റ്റ് എഡിറ്റ് ചെയ്യുമ്പോൾ സ്വയം തുറക്കും.
 	Every trigger of the course in one list: find, open, turn off or delete many at once.	കോഴ്സിലെ എല്ലാ ട്രിഗറും ഒരൊറ്റ പട്ടികയിൽ: പലതും ഒരുമിച്ച് കണ്ടെത്തുക, തുറക്കുക, ഓഫ് ചെയ്യുക അല്ലെങ്കിൽ ഡിലീറ്റ് ചെയ്യുക.
 	Everything	എല്ലാം
+	Everything is ready to check and publish.	പരിശോധിക്കാനും പബ്ലിഷ് ചെയ്യാനും എല്ലാം തയ്യാറാണ്.
 	Everything on the slides can be kept. Colours, fonts, positions and the player are up to the LMS.	സ്ലൈഡുകളിലെ എല്ലാം നിലനിർത്താം. നിറങ്ങൾ, ഫോണ്ടുകൾ, സ്ഥാനങ്ങൾ, പ്ലെയർ എന്നിവ LMS-നെ ആശ്രയിച്ചിരിക്കും.
 	Exactly	കൃത്യം
 	Exceeds course slide count ({total}); completes when all slides are viewed.	കോഴ്സിലെ ആകെ സ്ലൈഡുകളേക്കാൾ ({total}) കൂടുതലാണ്; എല്ലാ സ്ലൈഡുകളും കാണുമ്പോൾ പൂർത്തിയാകും.
@@ -1952,6 +1982,7 @@
 	Find and replace…	കണ്ടെത്തി മാറ്റുക…
 	Find text in the course and replace it.	കോഴ്സിൽ ടെക്‌സ്റ്റ് കണ്ടെത്തി മാറ്റുക.
 	Find the narration whose slide notes changed and make it again with the same voice.	സ്ലൈഡ് നോട്ട്സ് മാറിയ നരേഷൻ കണ്ടെത്തി അതേ ശബ്ദത്തിൽ വീണ്ടും ഉണ്ടാക്കുക.
+	Finish	പൂർത്തിയാക്കുക
 	Finish editing the trigger first	ആദ്യം ട്രിഗർ എഡിറ്റ് ചെയ്യുന്നത് പൂർത്തിയാക്കുക
 	Finish the inline suggestion first	ആദ്യം ഇൻലൈൻ നിർദ്ദേശം പൂർത്തിയാക്കുക
 	Finishing video…	വീഡിയോ പൂർത്തിയാക്കുന്നു…
@@ -1970,10 +2001,13 @@
 	Fits width to text. Turn on wrap or drag a side handle for fixed width.	ടെക്‌സ്റ്റിനനുസരിച്ച് വീതി ക്രമീകരിക്കും. സ്ഥിര വീതിക്ക് റാപ്പ് ഓണാക്കുകയോ വശത്തെ ഹാൻഡിൽ വലിക്കുകയോ ചെയ്യുക.
 	Five dated points open details.	തീയതിയുള്ള അഞ്ച് പോയിന്റുകൾ വിവരങ്ങൾ തുറക്കും.
 	Fix Spelling and Grammar	അക്ഷരത്തെറ്റും വ്യാകരണവും ശരിയാക്കുക
+	Fix accessibility issues	ആക്സസിബിലിറ്റി പ്രശ്നങ്ങൾ പരിഹരിക്കുക
+	Fix all ({n})	എല്ലാം ശരിയാക്കുക ({n})
 	Fix colours…	നിറങ്ങൾ ശരിയാക്കുക…
 	Fix hard-to-read colours	വായിക്കാൻ പ്രയാസമുള്ള നിറങ്ങൾ ശരിയാക്കുക
 	Fix hard-to-read colours…	വായിക്കാൻ പ്രയാസമുള്ള നിറങ്ങൾ ശരിയാക്കുക…
 	Fix invalid numbers before applying	ബാധകമാക്കുന്നതിന് മുമ്പ് തെറ്റായ സംഖ്യകൾ ശരിയാക്കുക
+	Fix tab order	ടാബ് ക്രമം ശരിയാക്കുക
 	Fix the first one	ആദ്യത്തേത് ശരിയാക്കുക
 	Fix the problems above first	ആദ്യം മുകളിലെ പ്രശ്നങ്ങൾ പരിഹരിക്കുക
 	Fix the problems listed above first	ആദ്യം മുകളിൽ കൊടുത്ത പ്രശ്നങ്ങൾ പരിഹരിക്കുക
@@ -1985,6 +2019,8 @@
 	Fixed scale	സ്ഥിര സ്കെയിൽ
 	Fixed scale: a second is as long on every slide. Ctrl + wheel zooms in and out. Off, the whole slide always fits (Alt+0).	സ്ഥിര സ്കെയിൽ: എല്ലാ സ്ലൈഡിലും ഒരു സെക്കൻഡ് ഒരേ നീളമായിരിക്കും. Ctrl + വീൽ ഉപയോഗിച്ച് സൂം ഇൻ/ഔട്ട് ചെയ്യാം. ഓഫ് ആണെങ്കിൽ മുഴുവൻ സ്ലൈഡും എപ്പോഴും ഫിറ്റായിരിക്കും (Alt+0).
 	Fixed side menu	ഉറപ്പിച്ച സൈഡ് മെനു
+	Fixed {n} things. {m} still need you.	{n} കാര്യങ്ങൾ ശരിയാക്കി. {m} എണ്ണം ഇനിയും ബാക്കിയുണ്ട്.
+	Fixes repeated tab order numbers, invalid phone places, decorative controls that already have a name, and empty slide titles in one step.	ആവർത്തിച്ച ടാബ് ക്രമ നമ്പറുകൾ, ഫോണിലെ തെറ്റായ സ്ഥാനങ്ങൾ, ഇതിനകം പേരുള്ള അലങ്കാര കൺട്രോളുകൾ, ശൂന്യമായ സ്ലൈഡ് ടൈറ്റിലുകൾ എന്നിവ ഒറ്റയടിക്ക് ശരിയാക്കുന്നു.
 	Flag	പതാക
 	Flashes off and on	മിന്നി ഓഫും ഓണും ആകും
 	Flat	ഫ്ലാറ്റ്
@@ -2106,6 +2142,7 @@
 	Give the selected objects a fill, an outline and a text colour from the theme.	തിരഞ്ഞെടുത്ത ഒബ്ജക്റ്റുകൾക്ക് തീമിൽ നിന്ന് ഫിൽ, ഔട്ട്‌ലൈൻ, ടെക്സ്റ്റ് നിറം എന്നിവ നൽകുക.
 	Give the selected shape another geometry; fill, outline, effects and text stay.	തിരഞ്ഞെടുത്ത ആകൃതിക്ക് മറ്റൊരു രൂപം നൽകുക; ഫിൽ, ഔട്ട്‌ലൈൻ, ഇഫക്റ്റുകൾ, ടെക്‌സ്റ്റ് അങ്ങനെതന്നെ നിൽക്കും.
 	Give the selected slides a design, keeping their content.	ഉള്ളടക്കം നിലനിർത്തി തിരഞ്ഞെടുത്ത സ്ലൈഡുകൾക്ക് ഒരു ഡിസൈൻ നൽകുക.
+	Give those without one an entrance: Fade	എൻട്രൻസ് ആനിമേഷൻ ഇല്ലാത്തവയ്ക്ക് ഫേഡ് നൽകുക
 	Glossary	ഗ്ലോസറി
 	Glossary is already sorted A–Z	ഗ്ലോസറി ഇതിനകം A–Z ക്രമത്തിലാണ്
 	Glow	തിളക്കം
@@ -2115,6 +2152,8 @@
 	Go to	പോകുക
 	Go to a time on the timeline	ടൈംലൈനിലെ ഒരു സമയത്തേക്ക് പോകുക
 	Go to comment by {reviewer}	{reviewer}-ന്റെ കമന്റിലേക്ക് പോകുക
+	Go to question	ചോദ്യത്തിലേക്ക് പോകുക
+	Go to slide	സ്ലൈഡിലേക്ക് പോകുക
 	Go to slide "{title}" — {reason}	"{title}" സ്ലൈഡിലേക്ക് പോകുക — {reason}
 	Go to the object	ഒബ്ജക്റ്റിലേക്ക് പോകുക
 	Go to the slide	സ്ലൈഡിലേക്ക് പോകുക
@@ -2133,6 +2172,7 @@
 	Grid	ഗ്രിഡ്
 	Grid and Guides	ഗ്രിഡും ഗൈഡുകളും
 	Group	ഗ്രൂപ്പ് ചെയ്യുക
+	Group ({count})	ഗ്രൂപ്പ് ({count})
 	Group ({member_count})	ഗ്രൂപ്പ് ({member_count})
 	Group animation	ഗ്രൂപ്പ് ആനിമേഷൻ
 	Group name	ഗ്രൂപ്പ് പേര്
@@ -2184,6 +2224,7 @@
 	Hexagon	ഷഡ്ഭുജം
 	Hidden	മറച്ചത്
 	Hidden is built in — choose it in Initial or a trigger	'മറച്ചത്' ബിൽറ്റ്-ഇൻ ആണ് — 'തുടക്കം' അല്ലെങ്കിൽ ഒരു ട്രിഗറിൽ അത് തിരഞ്ഞെടുക്കുക
+	Hidden on phones	ഫോണുകളിൽ മറച്ചിട്ടുണ്ട്
 	Hide	മറയ്ക്കുക
 	Hide (editor and player)	മറയ്ക്കുക (എഡിറ്ററും പ്ലെയറും)
 	Hide Background Graphics	പശ്ചാത്തല ഗ്രാഫിക്സ് മറയ്ക്കുക
@@ -2309,6 +2350,7 @@
 	In the player bar when there is room.	സ്ഥലമുണ്ടെങ്കിൽ പ്ലെയർ ബാറിൽ കാണിക്കും.
 	In this course	ഈ കോഴ്സിൽ
 	In use	ഉപയോഗത്തിലുണ്ട്
+	In {panel}, click the {correct} or {incorrect} layer to see the feedback learners get.	പഠിതാക്കൾക്ക് ലഭിക്കുന്ന ഫീഡ്ബാക്ക് കാണാൻ {panel} പാനലിൽ {correct} അല്ലെങ്കിൽ {incorrect} ലെയറിൽ ക്ലിക്ക് ചെയ്യുക.
 	Include current slide or selected text	നിലവിലെ സ്ലൈഡോ തിരഞ്ഞെടുത്ത ടെക്‌സ്റ്റോ ഉൾപ്പെടുത്തുക
 	Include microphone audio	മൈക്രോഫോൺ ഓഡിയോ ഉൾപ്പെടുത്തുക
 	Include question {n}	ചോദ്യം {n} ഉൾപ്പെടുത്തുക
@@ -2643,6 +2685,7 @@
 	Less	കുറവ്
 	Less than	ഇതിലും ചെറുത്
 	Less than or equal to	ഇതിലും കുറവോ തുല്യമോ
+	Lesson complete	പാഠം പൂർത്തിയായി
 	Letters	അക്ഷരങ്ങൾ
 	Level {n}	ലെവൽ {n}
 	Library	ലൈബ്രറി
@@ -2662,6 +2705,7 @@
 	Lightens and back	തെളിഞ്ഞ് തിരികെ വരും
 	Lightning bolt	മിന്നൽപ്പിണർ
 	Likert scale	ലൈക്കർട്ട് സ്കെയിൽ
+	Limit the time	സമയപരിധി വയ്ക്കുക
 	Limit the time for this question	ഈ ചോദ്യത്തിന് സമയപരിധി വയ്ക്കുക
 	Limit the time to answer	ഉത്തരം നൽകാനുള്ള സമയം പരിമിതപ്പെടുത്തുക
 	Line	ലൈൻ
@@ -2709,6 +2753,7 @@
 	Locked	ലോക്ക് ചെയ്തത്
 	Locked objects cannot be moved or resized. Unlock the object to change it.	ലോക്ക് ചെയ്ത ഒബ്ജക്റ്റുകൾ നീക്കാനോ വലുപ്പം മാറ്റാനോ കഴിയില്ല. മാറ്റം വരുത്താൻ ഒബ്ജക്റ്റ് അൺലോക്ക് ചെയ്യുക.
 	Locked objects cannot be synced. Unlock the object to change it.	ലോക്ക് ചെയ്ത ഒബ്ജക്റ്റുകൾ സിങ്ക് ചെയ്യാനാവില്ല. മാറ്റം വരുത്താൻ ഒബ്ജക്റ്റ് അൺലോക്ക് ചെയ്യുക.
+	Locked objects stay where they are.	ലോക്ക് ചെയ്ത ഒബ്ജക്റ്റുകൾ അതേ സ്ഥാനത്ത് തന്നെ നിൽക്കും.
 	Locked until timeline ends	ടൈംലൈൻ തീരുന്നതുവരെ ലോക്ക്
 	Logo	ലോഗോ
 	Longest side	നീളം കൂടിയ വശം
@@ -2740,6 +2785,7 @@
 	Make button from group	ഗ്രൂപ്പിൽ നിന്ന് ബട്ടൺ ഉണ്ടാക്കുക
 	Make everything the same as the component again: the objects deleted from this copy come back, and so do the component's triggers	എല്ലാം വീണ്ടും കമ്പോണന്റ് പോലെയാക്കുക: ഈ കോപ്പിയിൽ നിന്ന് ഡിലീറ്റ് ചെയ്ത ഒബ്ജക്റ്റുകളും കമ്പോണന്റിന്റെ ട്രിഗറുകളും തിരികെ വരും
 	Make it again from the objects on the Insert tab.	ചേർക്കുക ടാബിലെ ഒബ്ജക്റ്റുകളിൽ നിന്ന് അത് വീണ്ടും ഉണ്ടാക്കുക.
+	Make it larger	വലുതാക്കുക
 	Make narration again	നരേഷൻ വീണ്ടും ഉണ്ടാക്കുക
 	Make text and bullets appear when the narration says them.	നരേഷനിൽ വാക്കുകൾ പറയുമ്പോൾ ടെക്സ്റ്റും ബുള്ളറ്റുകളും കാണിക്കുക.
 	Make the bank again with Question Banks on the Slides tab.	സ്ലൈഡുകൾ ടാബിലെ ചോദ്യ ബാങ്കുകൾ ഉപയോഗിച്ച് ബാങ്ക് വീണ്ടും ഉണ്ടാക്കുക.
@@ -2749,6 +2795,7 @@
 	Make the question again with Question on the Slides tab.	സ്ലൈഡുകൾ ടാബിലെ ചോദ്യം ഉപയോഗിച്ച് ചോദ്യം വീണ്ടും ഉണ്ടാക്കുക.
 	Make the selected buttons a group where choosing one deselects the others.	തിരഞ്ഞെടുത്ത ബട്ടണുകൾ ഒരു ഗ്രൂപ്പാക്കുക; ഒന്ന് തിരഞ്ഞെടുത്താൽ മറ്റുള്ളവ തിരഞ്ഞെടുപ്പ് മാറും.
 	Make the slide longer if a bar passes its end	ഒരു ബാർ സ്ലൈഡിന്റെ അവസാനം കടന്നുപോയാൽ സ്ലൈഡിന്റെ ദൈർഘ്യം കൂട്ടുക
+	Make the text 16 px	ടെക്സ്റ്റ് 16 px ആക്കുക
 	Make the trigger again in the Triggers panel.	ട്രിഗറുകൾ പാനലിൽ ട്രിഗർ വീണ്ടും ഉണ്ടാക്കുക.
 	Make this copy ordinary objects that no longer follow the component	ഈ കോപ്പി ഇനി കമ്പോണന്റ് പിന്തുടരാത്ത സാധാരണ ഒബ്ജക്റ്റുകളാക്കുക
 	Making audio… part {done} of {total}	ഓഡിയോ ഉണ്ടാക്കുന്നു… {total}-ൽ {done} ഭാഗം
@@ -2909,6 +2956,7 @@
 	Move back to start	തുടക്കത്തിലേക്ക് തിരികെ നീക്കുക
 	Move backward	പിന്നോട്ട് നീക്കുക
 	Move before the jump	ജമ്പിന് മുമ്പ് നീക്കുക
+	Move block on phones	ഫോണുകളിൽ ബ്ലോക്ക് നീക്കുക
 	Move category down	കാറ്റഗറി താഴേക്ക് നീക്കുക
 	Move category up	കാറ്റഗറി മുകളിലേക്ക് നീക്കുക
 	Move colour down	നിറം താഴേക്ക് നീക്കുക
@@ -3108,6 +3156,7 @@
 	No layers on this slide	ഈ സ്ലൈഡിൽ ലെയറുകളൊന്നുമില്ല
 	No linked objects	ലിങ്ക് ചെയ്ത ഒബ്ജക്റ്റുകളില്ല
 	No locked objects on this slide	ഈ സ്ലൈഡിൽ ലോക്ക് ചെയ്ത ഒബ്ജക്റ്റുകളില്ല
+	No longer decorative	ഇനി അലങ്കാരമല്ല
 	No masters yet.	ഇതുവരെ മാസ്റ്ററുകളില്ല.
 	No matches	പൊരുത്തങ്ങളൊന്നുമില്ല
 	No matching commands	പൊരുത്തപ്പെടുന്ന കമാൻഡുകളില്ല
@@ -3121,6 +3170,7 @@
 	No microphone found	മൈക്രോഫോൺ കണ്ടില്ല
 	No microphone found; recording video only.	മൈക്രോഫോൺ കണ്ടില്ല; വീഡിയോ മാത്രം റെക്കോർഡ് ചെയ്യുന്നു.
 	No object on this timeline has an end	ഈ ടൈംലൈനിലെ ഒരു ഒബ്ജക്റ്റിനും അവസാനമില്ല
+	No objects can move.	ഒരു ഒബ്ജക്റ്റും നീക്കാൻ കഴിയില്ല.
 	No other slides in this course	ഈ കോഴ്സിൽ മറ്റ് സ്ലൈഡുകളൊന്നുമില്ല
 	No overrides to reset	റീസെറ്റ് ചെയ്യാൻ മാറ്റങ്ങളില്ല
 	No palette colours yet	പാലറ്റ് നിറങ്ങളൊന്നും ഇതുവരെയില്ല
@@ -3205,6 +3255,7 @@
 	Not supported: 	പിന്തുണയ്ക്കുന്നില്ല: 
 	Not supported: {detail}	പിന്തുണയ്ക്കുന്നില്ല: {detail}
 	Notched right arrow	നോച്ച്ഡ് വലത് അമ്പടയാളം
+	Note	കുറിപ്പ്
 	Notes	നോട്ട്സ്
 	Notes added to View › Comments: {n}	വ്യൂ › കമന്റുകളിൽ ചേർത്ത നോട്ട്സ്: {n}
 	Nothing copied yet	ഇതുവരെ ഒന്നും കോപ്പി ചെയ്തിട്ടില്ല
@@ -3288,6 +3339,8 @@
 	On touch screens, swipe left for Next and right for Previous.	ടച്ച് സ്ക്രീനുകളിൽ, അടുത്തതിന് ഇടത്തോട്ടും മുമ്പത്തേതിന് വലത്തോട്ടും സ്വൈപ്പ് ചെയ്യുക.
 	Once completed, the course stays completed; a failed quiz still records its score.	ഒരിക്കൽ പൂർത്തിയായാൽ കോഴ്സ് പൂർത്തിയായി തന്നെ നിൽക്കും; ക്വിസിൽ തോറ്റാലും സ്കോർ രേഖപ്പെടുത്തും.
 	Once open, the course plays on without a connection. It cannot be opened from the LMS without one.	ഒരിക്കൽ തുറന്നാൽ, കണക്ഷൻ ഇല്ലാതെയും കോഴ്സ് പ്രവർത്തിക്കും. കണക്ഷൻ ഇല്ലാതെ LMS-ൽ നിന്ന് അത് തുറക്കാനാവില്ല.
+	One after another	ഒന്നിനുപുറകെ ഒന്നായി
+	One after another…	ഒന്നിനുപുറകെ ഒന്നായി…
 	One clean slide ready to author	തുടങ്ങാൻ തയ്യാറായ ഒരു വൃത്തിയുള്ള സ്ലൈഡ്
 	One colour	ഒറ്റ നിറം
 	One column	ഒരു കോളം
@@ -3312,6 +3365,7 @@
 	Open	തുറന്നത്
 	Open AI provider and model settings.	AI പ്രൊവൈഡർ, മോഡൽ സെറ്റിംഗ്സ് തുറക്കുക.
 	Open AI settings	AI സെറ്റിംഗ്സ് തുറക്കുക
+	Open Check course, fix a warning, open Publish, and choose Web or LMS (SCORM).	“കോഴ്സ് പരിശോധിക്കുക” തുറക്കുക, ഒരു മുന്നറിയിപ്പ് ശരിയാക്കുക, “പബ്ലിഷ് ചെയ്യുക” തുറക്കുക, എന്നിട്ട് വെബ് അല്ലെങ്കിൽ LMS (SCORM) തിരഞ്ഞെടുക്കുക.
 	Open Feedback Layouts first	ആദ്യം ഫീഡ്ബാക്ക് ലേഔട്ടുകൾ തുറക്കുക
 	Open Folder…	ഫോൾഡർ തുറക്കുക…
 	Open Preferences › Transcription	പ്രിഫറൻസുകൾ › ട്രാൻസ്ക്രിപ്ഷൻ തുറക്കുക
@@ -3357,7 +3411,14 @@
 	Open the start screen and recent projects.	സ്റ്റാർട്ട് സ്ക്രീനും അടുത്തിടെയുള്ള പ്രോജക്റ്റുകളും തുറക്കുക.
 	Open the translation guide on GitHub	GitHub-ൽ വിവർത്തന ഗൈഡ് തുറക്കുക
 	Open the version from {when} as a new copy	{when}-ലെ പതിപ്പ് പുതിയ കോപ്പിയായി തുറക്കുക
+	Open the {panel} panel and type your question under {field}.	{panel} പാനൽ തുറന്ന് {field} എന്നതിന്റെ താഴെ നിങ്ങളുടെ ചോദ്യം ടൈപ്പ് ചെയ്യുക.
 	Open the {panel} panel.	{panel} പാനൽ തുറക്കുക.
+	Open the {tab} tab and choose {shape} or {picture} to add something visual to the slide.	സ്ലൈഡിൽ എന്തെങ്കിലും വിഷ്വൽ ചേർക്കാൻ {tab} ടാബ് തുറന്ന് {shape} അല്ലെങ്കിൽ {picture} തിരഞ്ഞെടുക്കുക.
+	Open the {tab} tab and click {button} to add a layer on top of the slide.	സ്ലൈഡിന് മുകളിൽ ഒരു ലെയർ ചേർക്കാൻ {tab} ടാബ് തുറന്ന് {button} ക്ലിക്ക് ചെയ്യുക.
+	Open the {tab} tab and click {button} to add a slide that shows the learner's score.	പഠിതാവിന്റെ സ്കോർ കാണിക്കുന്ന സ്ലൈഡ് ചേർക്കാൻ {tab} ടാബ് തുറന്ന് {button} ക്ലിക്ക് ചെയ്യുക.
+	Open the {tab} tab, click the arrow beside {button}, and choose {kind}.	{tab} ടാബ് തുറക്കുക, {button} എന്നതിന്റെ അടുത്തുള്ള ആരോയിൽ ക്ലിക്ക് ചെയ്ത് {kind} തിരഞ്ഞെടുക്കുക.
+	Open the {tab} tab, click {button}, then click near the top of the slide.	{tab} ടാബ് തുറക്കുക, {button} ക്ലിക്ക് ചെയ്യുക, തുടർന്ന് സ്ലൈഡിന്റെ മുകൾഭാഗത്ത് ക്ലിക്ക് ചെയ്യുക.
+	Open the {tab} tab, click {button}, then drag on the slide to place it.	{tab} ടാബ് തുറക്കുക, {button} ക്ലിക്ക് ചെയ്യുക, തുടർന്ന് അത് വയ്ക്കാനായി സ്ലൈഡിൽ വലിക്കുക.
 	Open theme pack…	തീം പായ്ക്ക് തുറക്കുക…
 	Open trigger	ട്രിഗർ തുറക്കുക
 	Open {group} in Properties.	{group} പ്രോപ്പർട്ടികളിൽ തുറക്കുക.
@@ -3387,7 +3448,9 @@
 	Orange	ഓറഞ്ച്
 	Orchard	Orchard
 	Order	ക്രമം
+	Order I selected them	ഞാൻ തിരഞ്ഞെടുത്ത ക്രമത്തിൽ
 	Order and group	ക്രമവും ഗ്രൂപ്പും
+	Order and start times	ക്രമവും തുടങ്ങുന്ന സമയവും
 	Order, align and distribute the selected objects.	തിരഞ്ഞെടുത്ത ഒബ്ജക്റ്റുകൾ ക്രമപ്പെടുത്തുക, അലൈൻ ചെയ്യുക, തുല്യ അകലത്തിൽ വയ്ക്കുക.
 	Orient to Path	പാത്തിന്റെ ദിശയിലേക്ക് തിരിക്കുക
 	Orient to path	പാത്തിന്റെ ദിശയിലേക്ക് തിരിക്കുക
@@ -3545,6 +3608,11 @@
 	Phone (Landscape)	ഫോൺ (തിരശ്ചീനം)
 	Phone (Portrait)	ഫോൺ (ലംബം)
 	Phone layout	ഫോൺ ലേഔട്ട്
+	Phone layout is off, so this slide shows whole on a phone.	ഫോൺ ലേഔട്ട് ഓഫ് ആണ്, അതിനാൽ ഈ സ്ലൈഡ് ഫോണിൽ മുഴുവനായി കാണിക്കുന്നു.
+	Phone view	ഫോൺ വ്യൂ
+	Phone view shows slides, not components. Select a slide to see it on a phone.	ഫോൺ വ്യൂ കമ്പോണന്റുകളല്ല, സ്ലൈഡുകളാണ് കാണിക്കുന്നത്. ഫോണിൽ കാണാൻ ഒരു സ്ലൈഡ് തിരഞ്ഞെടുക്കുക.
+	Phone view shows slides, not feedback layouts. Leave Feedback Master to see a slide on a phone.	ഫോൺ വ്യൂ ഫീഡ്ബാക്ക് ലേഔട്ടുകളല്ല, സ്ലൈഡുകളാണ് കാണിക്കുന്നത്. ഫോണിൽ ഒരു സ്ലൈഡ് കാണാൻ ഫീഡ്ബാക്ക് മാസ്റ്ററിൽ നിന്ന് പുറത്തുവരിക.
+	Phone view shows slides, not slide masters. Leave Master View to see a slide on a phone.	ഫോൺ വ്യൂ സ്ലൈഡ് മാസ്റ്ററുകളല്ല, സ്ലൈഡുകളാണ് കാണിക്കുന്നത്. ഫോണിൽ ഒരു സ്ലൈഡ് കാണാൻ മാസ്റ്റർ വ്യൂവിൽ നിന്ന് പുറത്തുവരിക.
 	Photo stack	ഫോട്ടോ അടുക്ക്
 	Photos	ഫോട്ടോകൾ
 	Pick a background from the theme colours.	തീം നിറങ്ങളിൽ നിന്ന് ഒരു പശ്ചാത്തലം തിരഞ്ഞെടുക്കുക.
@@ -3678,6 +3746,7 @@
 	PowerPoint Presentation (*.pptx)	PowerPoint പ്രസന്റേഷൻ (*.pptx)
 	PowerPoint…	PowerPoint…
 	Practice (not scored)	പരിശീലനം (സ്കോർ ഇല്ല)
+	Practice: {lesson}	പരിശീലനം: {lesson}
 	Predefined process	മുൻകൂട്ടി നിശ്ചയിച്ച പ്രോസസ്
 	Preferences	പ്രിഫറൻസുകൾ
 	Preferences…	പ്രിഫറൻസുകൾ…
@@ -3729,6 +3798,7 @@
 	Publish settings	പബ്ലിഷ് സെറ്റിംഗ്സ്
 	Publish the course for the web or an LMS.	വെബിനോ LMS-നോ വേണ്ടി കോഴ്സ് പബ്ലിഷ് ചെയ്യുക.
 	Publish this folder to the CourseCraft LTI server, then launch it from your platform.	ഈ ഫോൾഡർ CourseCraft LTI സെർവറിൽ പബ്ലിഷ് ചെയ്ത്, നിങ്ങളുടെ പ്ലാറ്റ്ഫോമിൽ നിന്ന് ലോഞ്ച് ചെയ്യുക.
+	Publish your course	നിങ്ങളുടെ കോഴ്സ് പബ്ലിഷ് ചെയ്യുക
 	Published to {file_name}	{file_name}-ലേക്ക് പബ്ലിഷ് ചെയ്തു
 	Publishing is not available in this build	ഈ ബിൽഡിൽ പബ്ലിഷ് ചെയ്യാൻ സൗകര്യമില്ല
 	Publishing stopped unexpectedly. Try again.	പബ്ലിഷ് ചെയ്യുന്നത് അപ്രതീക്ഷിതമായി നിന്നു. വീണ്ടും ശ്രമിക്കുക.
@@ -3757,6 +3827,7 @@
 	Question banks	ചോദ്യ ബാങ്കുകൾ
 	Question circle	ചോദ്യ വൃത്തം
 	Question prompt	ചോദ്യത്തിന്റെ ടെക്‌സ്റ്റ്
+	Question settings…	ചോദ്യ സെറ്റിംഗ്സ്…
 	Question slides from a spreadsheet.	സ്പ്രെഡ്ഷീറ്റിൽ നിന്ന് ചോദ്യ സ്ലൈഡുകൾ.
 	Question text	ചോദ്യ ടെക്‌സ്റ്റ്
 	Question type	ചോദ്യത്തിന്റെ തരം
@@ -3772,6 +3843,7 @@
 	Quick Access Toolbar is full	ക്വിക്ക് ആക്സസ് ടൂൾബാർ നിറഞ്ഞു
 	Quick Knowledge Check	ചെറിയ അറിവ് പരിശോധന
 	Quick Styles	ക്വിക്ക് സ്റ്റൈലുകൾ
+	Quick check	ചെറിയ പരിശോധന
 	Quiet studio for long compliance courses	നീണ്ട കംപ്ലയൻസ് കോഴ്സുകൾക്കായി ശാന്തമായ സ്റ്റുഡിയോ ലുക്ക്
 	Quit	പുറത്തുകടക്കുക
 	Quit is desktop-only — close the browser tab to quit	'പുറത്തുകടക്കുക' ഡെസ്ക്ടോപ്പിൽ മാത്രം — പുറത്തുകടക്കാൻ ബ്രൗസർ ടാബ് അടയ്ക്കുക
@@ -3801,6 +3873,7 @@
 	Re-encoding media…	മീഡിയ വീണ്ടും എൻകോഡ് ചെയ്യുന്നു…
 	Re-record	വീണ്ടും റെക്കോർഡ്
 	Re-transcribe…	വീണ്ടും ട്രാൻസ്ക്രൈബ് ചെയ്യുക…
+	Read more	കൂടുതൽ വായിക്കുക
 	Read-only variables the player keeps up to date	പ്ലെയർ പുതുക്കി നിലനിർത്തുന്ന റീഡ്-ഒൺലി വേരിയബിളുകൾ
 	Reading direction	വായനാ ദിശ
 	Reading part {part} of {total}	ഭാഗം {part} / {total} വായിക്കുന്നു
@@ -4325,6 +4398,7 @@
 	Select a slide to edit tab order.	ടാബ് ക്രമം എഡിറ്റ് ചെയ്യാൻ ഒരു സ്ലൈഡ് തിരഞ്ഞെടുക്കുക.
 	Select a slide to insert text	ടെക്‌സ്റ്റ് ചേർക്കാൻ ഒരു സ്ലൈഡ് തിരഞ്ഞെടുക്കുക
 	Select a slide to paste into	പേസ്റ്റ് ചെയ്യാൻ ഒരു സ്ലൈഡ് തിരഞ്ഞെടുക്കുക
+	Select a slide to see it on a phone.	ഫോണിൽ കാണാൻ ഒരു സ്ലൈഡ് തിരഞ്ഞെടുക്കുക.
 	Select a slide to write its notes.	നോട്ടുകൾ എഴുതാൻ ഒരു സ്ലൈഡ് തിരഞ്ഞെടുക്കുക.
 	Select a symbol first	ആദ്യം ഒരു ചിഹ്നം തിരഞ്ഞെടുക്കുക
 	Select a table cell first	ആദ്യം ഒരു ടേബിൾ സെൽ തിരഞ്ഞെടുക്കുക
@@ -4381,6 +4455,7 @@
 	Select one object	ഒരു ഒബ്ജക്റ്റ് തിരഞ്ഞെടുക്കുക
 	Select one object or group first	ആദ്യം ഒരു ഒബ്ജക്റ്റോ ഗ്രൂപ്പോ തിരഞ്ഞെടുക്കുക
 	Select one object or group to copy its animations	ആനിമേഷനുകൾ കോപ്പി ചെയ്യാൻ ഒരു ഒബ്ജക്റ്റോ ഗ്രൂപ്പോ തിരഞ്ഞെടുക്കുക
+	Select one object to move it	നീക്കാൻ ഒരു ഒബ്ജക്റ്റ് തിരഞ്ഞെടുക്കുക
 	Select one or more pictures	ഒന്നോ അതിലധികമോ ചിത്രങ്ങൾ തിരഞ്ഞെടുക്കുക
 	Select one picture	ഒരു ചിത്രം തിരഞ്ഞെടുക്കുക
 	Select one picture, video or audio	ഒരു ചിത്രമോ വീഡിയോയോ ഓഡിയോയോ തിരഞ്ഞെടുക്കുക
@@ -4403,6 +4478,8 @@
 	Select triggers first	ആദ്യം ട്രിഗറുകൾ തിരഞ്ഞെടുക്കുക
 	Select two or more cells first	ആദ്യം രണ്ടോ അതിലധികമോ സെല്ലുകൾ തിരഞ്ഞെടുക്കുക
 	Select two or more slides to preview them	പ്രിവ്യൂ ചെയ്യാൻ രണ്ടോ അതിലധികമോ സ്ലൈഡുകൾ തിരഞ്ഞെടുക്കുക
+	Select your new layer in {panel}, add a {text_box} or {shape}, and write a short message on it.	{panel} പാനലിൽ നിങ്ങളുടെ പുതിയ ലെയർ തിരഞ്ഞെടുക്കുക, ഒരു {text_box} അല്ലെങ്കിൽ {shape} ചേർത്ത് അതിൽ ചെറിയൊരു സന്ദേശം എഴുതുക.
+	Select your shape or picture, open the {tab} tab, and pick an effect under {group}.	നിങ്ങളുടെ ആകൃതിയോ ചിത്രമോ തിരഞ്ഞെടുക്കുക, {tab} ടാബ് തുറക്കുക, {group} എന്നതിന് താഴെ നിന്ന് ഒരു ഇഫക്റ്റ് തിരഞ്ഞെടുക്കുക.
 	Selected	തിരഞ്ഞെടുത്തത്
 	Selected cell: click an edge to add or remove it	തിരഞ്ഞെടുത്ത സെൽ: ചേർക്കാനോ നീക്കം ചെയ്യാനോ ഒരു അരികിൽ ക്ലിക്ക് ചെയ്യുക
 	Selected results slide no longer exists.	തിരഞ്ഞെടുത്ത റിസൾട്ട് സ്ലൈഡ് ഇപ്പോൾ നിലവിലില്ല.
@@ -4462,6 +4539,7 @@
 	Set how many tries learners get on this question.	ഈ ചോദ്യത്തിൽ പഠിതാക്കൾക്ക് എത്ര തവണ ശ്രമിക്കാമെന്ന് സെറ്റ് ചെയ്യുക.
 	Set input	ഇൻപുട്ട് സെറ്റ് ചെയ്യുക
 	Set link	ലിങ്ക് സെറ്റ് ചെയ്യുക
+	Set many questions	നിരവധി ചോദ്യങ്ങൾ ഒന്നിച്ചു സെറ്റ് ചെയ്യുക
 	Set marker	മാർക്കർ സെറ്റ് ചെയ്യുക
 	Set media options	മീഡിയ ഓപ്ഷനുകൾ സെറ്റ് ചെയ്യുക
 	Set menu options	മെനു ഓപ്ഷനുകൾ സെറ്റ് ചെയ്യുക
@@ -4613,6 +4691,7 @@
 	Show layer {layer} and hide the other layers	{layer} ലെയർ കാണിച്ച് മറ്റ് ലെയറുകൾ മറയ്ക്കുക
 	Show layer {layer} and keep the other layers	{layer} ലെയർ കാണിച്ച് മറ്റ് ലെയറുകൾ നിലനിർത്തുക
 	Show objects off the slide	സ്ലൈഡിന് പുറത്തെ ഒബ്ജക്റ്റുകൾ കാണിക്കുക
+	Show on phones	ഫോണുകളിൽ കാണിക്കുക
 	Show only the wrong answers	തെറ്റായ ഉത്തരങ്ങൾ മാത്രം കാണിക്കുക
 	Show only those needing attention	ശ്രദ്ധ വേണ്ടവ മാത്രം കാണിക്കുക
 	Show or hide draggable alignment guides.	വലിച്ചുനീക്കാവുന്ന അലൈൻമെന്റ് ഗൈഡുകൾ കാണിക്കുകയോ മറയ്ക്കുകയോ ചെയ്യുക.
@@ -4651,6 +4730,7 @@
 	Shrink & turn	ചുരുങ്ങി തിരിയുക
 	Shrink Font	ഫോണ്ട് ചെറുതാക്കുക
 	Shrink text on overflow	കവിഞ്ഞാൽ ടെക്‌സ്റ്റ് ചെറുതാക്കുക
+	Shuffle	കുഴയ്ക്കുക
 	Shuffle Answers	ഉത്തരങ്ങൾ കുഴയ്ക്കുക
 	Shuffle choices	ഓപ്ഷനുകൾ കുഴച്ചുകാണിക്കുക
 	Shuffled each attempt	ഓരോ ശ്രമത്തിലും കുഴയ്ക്കും
@@ -4668,6 +4748,7 @@
 	Size and Position…	വലുപ്പവും സ്ഥാനവും…
 	Size and position match Normal	വലുപ്പവും സ്ഥാനവും 'സാധാരണ'യുടേത് തന്നെ
 	Skip	ഒഴിവാക്കുക
+	Skip step	ഘട്ടം ഒഴിവാക്കുക
 	Skipped 1 file (reached the {max} state limit).	1 ഫയൽ ഒഴിവാക്കി ({max} സ്റ്റേറ്റ് പരിധി എത്തി).
 	Skipped {n} image that changed or no longer exists.	മാറ്റം വന്നതോ ഇപ്പോൾ ഇല്ലാത്തതോ ആയ {n} ചിത്രം ഒഴിവാക്കി.
 	Skipped {n} images that changed or no longer exist.	മാറ്റം വന്നതോ ഇല്ലാതായതോ ആയ {n} ചിത്രങ്ങൾ ഒഴിവാക്കി.
@@ -4857,6 +4938,8 @@
 	Start over	ആദ്യം മുതൽ തുടങ്ങുക
 	Start screen	സ്റ്റാർട്ട് സ്ക്രീൻ
 	Start selected objects here	തിരഞ്ഞെടുത്ത ഒബ്ജക്റ്റുകൾ ഇവിടെ തുടങ്ങുക
+	Start the selected objects one after another, with a gap between them.	തിരഞ്ഞെടുത്ത ഒബ്ജക്റ്റുകൾ ഇടയിൽ അല്പം ഇടവേളയോടെ ഒന്നിനുപുറകെ ഒന്നായി തുടങ്ങുക.
+	Start the selected objects one after another.	തിരഞ്ഞെടുത്ത ഒബ്ജക്റ്റുകൾ ഒന്നിനുപുറകെ ഒന്നായി തുടങ്ങുക.
 	Start this bullet here	ഈ ബുള്ളറ്റ് ഇവിടെ തുടങ്ങുക
 	Start time for {name}	{name}-ന്റെ തുടങ്ങുന്ന സമയം
 	Start timer	ടൈമർ തുടങ്ങുക
@@ -4887,6 +4970,8 @@
 	Step {num} never ran: an earlier step left the slide, opened a lightbox or ended the course.	ഘട്ടം {num} നടന്നതേയില്ല: മുമ്പത്തെ ഒരു ഘട്ടം സ്ലൈഡ് വിട്ടു, ലൈറ്റ്ബോക്സ് തുറന്നു അല്ലെങ്കിൽ കോഴ്സ് അവസാനിപ്പിച്ചു.
 	Step {num} ran: {action}.	ഘട്ടം {num} നടന്നു: {action}.
 	Step {num} was skipped: {detail}.	ഘട്ടം {num} ഒഴിവാക്കി: {detail}.
+	Step {step} of {total}	ഘട്ടം {step} / {total}
+	Step {step} of {total}: {text}	ഘട്ടം {step} / {total}: {text}
 	Stepped	പടികളായി
 	Steps	ഘട്ടങ്ങൾ
 	Steps to reproduce	വീണ്ടും വരുത്താനുള്ള ഘട്ടങ്ങൾ
@@ -4990,6 +5075,7 @@
 	Taken off the quiz score for a wrong answer. The score never goes below zero.	തെറ്റായ ഉത്തരത്തിന് ക്വിസ് സ്കോറിൽ നിന്ന് കുറയ്ക്കുന്നത്. സ്കോർ പൂജ്യത്തിന് താഴെ പോകില്ല.
 	Takes effect the next time CourseCraft starts. Try OpenGL if the window flickers.	അടുത്ത തവണ CourseCraft തുടങ്ങുമ്പോൾ ബാധകമാകും. വിൻഡോ മിന്നുന്നെങ്കിൽ OpenGL പരീക്ഷിക്കുക.
 	Takes the place of Previous and Next until the question is answered.	ചോദ്യത്തിന് ഉത്തരം നൽകുന്നത് വരെ മുമ്പത്തേതും അടുത്തതും ബട്ടണുകൾക്ക് പകരം നിൽക്കുന്നു.
+	Takes this off the list. It comes back if you change what it is about.	ഇത് ലിസ്റ്റിൽ നിന്ന് നീക്കം ചെയ്യുന്നു. ഇതിന് കാരണമായ ഭാഗത്ത് മാറ്റം വരുത്തിയാൽ ഇത് വീണ്ടും വരും.
 	Tall reflection	നീണ്ട പ്രതിഫലനം
 	Taped corners	ടേപ്പൊട്ടിച്ച മൂലകൾ
 	Target	ടാർഗെറ്റ്
@@ -5127,6 +5213,7 @@
 	The course's languages and translation files.	കോഴ്സിന്റെ ഭാഷകളും വിവർത്തന ഫയലുകളും.
 	The current scene's position in the course (1 is the first scene).	കോഴ്സിൽ നിലവിലെ സീനിന്റെ സ്ഥാനം (ആദ്യ സീൻ 1 ആണ്).
 	The current scene's title.	നിലവിലെ സീനിന്റെ ടൈറ്റിൽ.
+	The current slide as a phone shows it, beside the slide.	നിലവിലെ സ്ലൈഡ് ഫോണിൽ എങ്ങനെ കാണിക്കുമെന്ന് സ്ലൈഡിന് അരികിൽ കാണാം.
 	The current slide's identifier.	നിലവിലെ സ്ലൈഡിന്റെ ഐഡന്റിഫയർ.
 	The current slide's number in the menu (0 when it is hidden from the menu).	മെനുവിൽ നിലവിലെ സ്ലൈഡിന്റെ നമ്പർ (മെനുവിൽ നിന്ന് മറച്ചതാണെങ്കിൽ 0).
 	The current slide's position in its scene.	നിലവിലെ സ്ലൈഡിന്റെ സീനിലുള്ള സ്ഥാനം.
@@ -5337,6 +5424,7 @@
 	This is already the first scene	ഇത് ഇതിനകം ആദ്യത്തെ സീനാണ്
 	This is already the last scene	ഇത് ഇതിനകം അവസാനത്തെ സീനാണ്
 	This is everything that would be shared besides your text.	നിങ്ങളുടെ ടെക്സ്റ്റിന് പുറമേ പങ്കിടുന്നത് ഇത്രയുമാണ്.
+	This is fine	ഇത് കുഴപ്പമില്ല
 	This is the end of the preview	പ്രിവ്യൂ ഇവിടെ അവസാനിക്കുന്നു
 	This label is too long	ഈ ലേബൽ വളരെ നീളമുള്ളതാണ്
 	This language has no texts to translate	ഈ ഭാഷയിൽ വിവർത്തനം ചെയ്യാൻ ടെക്‌സ്റ്റുകളില്ല
@@ -5346,9 +5434,11 @@
 	This look has a problem that stops it being saved as a pack.	ഈ ലുക്കിനെ പായ്ക്കായി സേവ് ചെയ്യുന്നത് തടയുന്ന ഒരു പ്രശ്നമുണ്ട്.
 	This model follows the course's language ({language}).	ഈ മോഡൽ കോഴ്സിന്റെ ഭാഷ ({language}) പിന്തുടരുന്നു.
 	This model understands English only.	ഈ മോഡലിന് ഇംഗ്ലീഷ് മാത്രമേ മനസ്സിലാകൂ.
+	This note blocks clicks until it is fixed.	ഇത് ശരിയാകുന്നതുവരെ ഈ കുറിപ്പ് ക്ലിക്കുകൾ തടയുന്നു.
 	This object already has the maximum of {max} states. Skipped 1 file.	ഈ ഒബ്ജക്റ്റിൽ ഇതിനകം പരമാവധി {max} സ്റ്റേറ്റുകളുണ്ട്. 1 ഫയൽ ഒഴിവാക്കി.
 	This object already has the maximum of {max} states. Skipped {skipped} files.	ഈ ഒബ്ജക്റ്റിൽ ഇതിനകം പരമാവധി {max} സ്റ്റേറ്റുകളുണ്ട്. {skipped} ഫയലുകൾ ഒഴിവാക്കി.
 	This object already has the maximum of {n} states.	ഈ ഒബ്ജക്റ്റിൽ ഇതിനകം പരമാവധി {n} സ്റ്റേറ്റുകളുണ്ട്.
+	This object is not in the phone column	ഈ ഒബ്ജക്റ്റ് ഫോൺ കോളത്തിൽ ഇല്ല
 	This object isn't in a group	ഈ ഒബ്ജക്റ്റ് ഒരു ഗ്രൂപ്പിലും ഇല്ല
 	This opens GitHub in your browser. Nothing is sent until you submit it there. You need a free GitHub account; if you don't have one, use Copy.	ഇത് നിങ്ങളുടെ ബ്രൗസറിൽ GitHub തുറക്കും. അവിടെ സബ്മിറ്റ് ചെയ്യുന്നത് വരെ ഒന്നും അയയ്ക്കില്ല. ഇതിന് ഒരു സൗജന്യ GitHub അക്കൗണ്ട് വേണം; ഇല്ലെങ്കിൽ 'കോപ്പി ചെയ്യുക' ഉപയോഗിക്കുക.
 	This pack has no slide designs.	ഈ പായ്ക്കിൽ സ്ലൈഡ് ഡിസൈനുകളൊന്നുമില്ല.
@@ -5381,6 +5471,7 @@
 	This slide already has a question	ഈ സ്ലൈഡിൽ ഇതിനകം ഒരു ചോദ്യമുണ്ട്
 	This slide already uses the theme background	ഈ സ്ലൈഡ് ഇതിനകം തീം പശ്ചാത്തലം ഉപയോഗിക്കുന്നുണ്ട്
 	This slide draws questions from a bank. Edit the draw in Properties.	ഈ സ്ലൈഡ് ബാങ്കിൽ നിന്ന് ചോദ്യങ്ങൾ എടുക്കുന്നു. പ്രോപ്പർട്ടികളിൽ അത് എഡിറ്റ് ചെയ്യുക.
+	This slide draws questions from a question bank. Select a slide in the bank to see it on a phone.	ഈ സ്ലൈഡ് ചോദ്യ ബാങ്കിൽ നിന്ന് ചോദ്യങ്ങൾ എടുക്കുന്നു. ഫോണിൽ കാണാൻ ബാങ്കിലെ ഒരു സ്ലൈഡ് തിരഞ്ഞെടുക്കുക.
 	This slide has no master	ഈ സ്ലൈഡിന് മാസ്റ്റർ ഇല്ല
 	This slide has no notes. Text written in its notes shows here, to read while recording.	ഈ സ്ലൈഡിന് നോട്ട്സില്ല. റെക്കോർഡ് ചെയ്യുമ്പോൾ വായിക്കാൻ, ഇതിന്റെ നോട്ട്സിൽ എഴുതിയ ടെക്‌സ്റ്റ് ഇവിടെ കാണാം.
 	This slide has no picture to use.	ഈ സ്ലൈഡിൽ ഉപയോഗിക്കാൻ ചിത്രമില്ല.
@@ -5391,6 +5482,12 @@
 	This slide is already the start slide of its scene	ഈ സ്ലൈഡ് ഇതിനകം സീനിന്റെ തുടക്ക സ്ലൈഡാണ്
 	This slide only	ഈ സ്ലൈഡ് മാത്രം
 	This slide requires videos to be watched before Next, but has no video objects; Next will be unlocked immediately.	'അടുത്തത്'-ന് മുമ്പ് ഈ സ്ലൈഡിലെ വീഡിയോകൾ കാണേണ്ടതുണ്ട്, പക്ഷേ വീഡിയോ ഒബ്ജക്റ്റുകളൊന്നുമില്ല; 'അടുത്തത്' ഉടൻ അൺലോക്ക് ആകും.
+	This slide shows whole on a phone	ഈ സ്ലൈഡ് ഫോണിൽ മുഴുവനായി കാണിക്കുന്നു
+	This slide shows whole on a phone because an object can be dragged anywhere on it.	ഈ സ്ലൈഡ് ഫോണിൽ മുഴുവനായി കാണിക്കുന്നു, കാരണം ഇതിൽ ഒരു ഒബ്ജക്റ്റ് എവിടെയും വലിച്ചിടാൻ കഴിയും.
+	This slide shows whole on a phone because everything on it overlaps or belongs together.	ഈ സ്ലൈഡ് ഫോണിൽ മുഴുവനായി കാണിക്കുന്നു, കാരണം ഇതിലെല്ലാം ഒന്നിനുമേൽ ഒന്നാണ് അല്ലെങ്കിൽ ഒരുമിച്ചുള്ളതാണ്.
+	This slide shows whole on a phone because it has a spotlight.	ഈ സ്ലൈഡ് ഫോണിൽ മുഴുവനായി കാണിക്കുന്നു, കാരണം ഇതിൽ ഒരു സ്പോട്ട്ലൈറ്റ് ഉണ്ട്.
+	This slide shows whole on a phone because nothing but a background shows on it.	ഈ സ്ലൈഡ് ഫോണിൽ മുഴുവനായി കാണിക്കുന്നു, കാരണം ഇതിൽ പശ്ചാത്തലം അല്ലാതെ മറ്റൊന്നും കാണിക്കുന്നില്ല.
+	This slide shows whole on a phone because what stands on its picture would be too small to touch.	ഈ സ്ലൈഡ് ഫോണിൽ മുഴുവനായി കാണിക്കുന്നു, കാരണം ഇതിലെ ചിത്രത്തിലുള്ളവ തൊടാൻ കഴിയാത്തവിധം ചെറുതാകും.
 	This slide's master does not exist	ഈ സ്ലൈഡിന്റെ മാസ്റ്റർ നിലവിലില്ല
 	This slot already uses its automatic colour	ഈ സ്ലോട്ട് ഇതിനകം അതിന്റെ ഓട്ടോമാറ്റിക് നിറമാണ് ഉപയോഗിക്കുന്നത്
 	This slot requires a colour	ഈ സ്ലോട്ടിന് ഒരു നിറം ആവശ്യമാണ്
@@ -5426,6 +5523,7 @@
 	Tick the objects that are answers, then mark the correct one.	ഉത്തരങ്ങളായ ഒബ്ജക്റ്റുകൾ ടിക്ക് ചെയ്യുക, എന്നിട്ട് ശരിയായത് അടയാളപ്പെടുത്തുക.
 	Tile	ടൈൽ
 	Time	സമയം
+	Time between them	ഇടയിലുള്ള സമയം
 	Time limit	സമയപരിധി
 	Timed by	സമയം നിശ്ചയിക്കുന്നത്
 	Timeline	ടൈംലൈൻ
@@ -5470,6 +5568,7 @@
 	Top left	മുകളിൽ ഇടത്
 	Top left corner	മുകളിൽ ഇടത് മൂല
 	Top right	മുകളിൽ വലത്
+	Top to bottom, as you read	വായിക്കുന്നതുപോലെ മുകളിൽ നിന്ന് താഴേക്ക്
 	Torn paper	കീറിയ കടലാസ്
 	Total row	ടോട്ടൽ വരി
 	Total {size}	ആകെ {size}
@@ -5550,18 +5649,24 @@
 	Trust this content	ഈ ഉള്ളടക്കം വിശ്വസിക്കുക
 	Try Again	വീണ്ടും ശ്രമിക്കുക
 	Try Again layer	'വീണ്ടും ശ്രമിക്കുക' ലെയർ
+	Try a button	ബട്ടൺ പരീക്ഷിക്കുക
 	Try again	വീണ്ടും ശ്രമിക്കുക
 	Turn	തിരിയൽ
 	Turn off	ഓഫ് ചെയ്യുക
+	Turn off autoplay	ഓട്ടോപ്ലേ ഓഫ് ചെയ്യുക
 	Turn on	ഓണാക്കുക
 	Turn on Docked Panels first	ആദ്യം 'ഡോക്ക് ചെയ്ത പാനലുകൾ' ഓണാക്കുക
+	Turn on Phone layout	ഫോൺ ലേഔട്ട് ഓൺ ചെയ്യുക
 	Turn on Phone layout in the Player window first	ആദ്യം പ്ലെയർ വിൻഡോയിൽ ഫോൺ ലേഔട്ട് ഓൺ ചെയ്യുക
+	Turn on Phone layout to move blocks	ബ്ലോക്കുകൾ നീക്കാൻ ഫോൺ ലേഔട്ട് ഓൺ ചെയ്യുക
 	Turn on Show the player bar first	ആദ്യം 'പ്ലെയർ ബാർ കാണിക്കുക' ഓണാക്കുക
 	Turn on Slide menu first	ആദ്യം 'സ്ലൈഡ് മെനു' ഓണാക്കുക
 	Turn the player bar on to use this	ഇത് ഉപയോഗിക്കാൻ പ്ലെയർ ബാർ ഓണാക്കുക
 	Turn this slide into a graded question. Your objects stay where they are.	ഈ സ്ലൈഡിനെ ഗ്രേഡ് ചെയ്യുന്ന ചോദ്യമാക്കുക. നിങ്ങളുടെ ഒബ്ജക്റ്റുകൾ ഇപ്പോഴുള്ളിടത്ത് തന്നെ നിൽക്കും.
 	Turn this slide's own objects into a graded question.	ഈ സ്ലൈഡിലെ സ്വന്തം ഒബ്ജക്റ്റുകളെ ഗ്രേഡ് ചെയ്യുന്ന ചോദ്യമാക്കുക.
 	Turquoise	ടർക്കോയ്സ്
+	Tutorial complete: {title}	പാഠം പൂർത്തിയായി: {title}
+	Tutorials	പാഠങ്ങൾ
 	Two cards	രണ്ട് കാർഡുകൾ
 	Two columns	രണ്ട് കോളങ്ങൾ
 	Two decimals (3.50)	രണ്ട് ദശാംശം (3.50)
@@ -5573,8 +5678,10 @@
 	Type a message first	ആദ്യം ഒരു സന്ദേശം ടൈപ്പ് ചെയ്യുക
 	Type a name first	ആദ്യം ഒരു പേര് ടൈപ്പ് ചെയ്യുക
 	Type a name for the group	ഗ്രൂപ്പിന് ഒരു പേര് ടൈപ്പ് ചെയ്യുക
+	Type a number of seconds for the time between objects	ഒബ്ജക്റ്റുകൾക്കിടയിലുള്ള സമയം സെക്കൻഡിൽ ടൈപ്പ് ചെയ്യുക
 	Type a number of seconds in each field	ഓരോ ഫീൽഡിലും സെക്കൻഡുകളുടെ എണ്ണം ടൈപ്പ് ചെയ്യുക
 	Type a replacement	പകരം വാക്ക് ടൈപ്പ് ചെയ്യുക
+	Type a title for your slide, then click an empty part of the slide when you are done.	നിങ്ങളുടെ സ്ലൈഡിന് ഒരു ടൈറ്റിൽ ടൈപ്പ് ചെയ്യുക, കഴിഞ്ഞാൽ സ്ലൈഡിലെ ഒഴിഞ്ഞ ഭാഗത്ത് ക്ലിക്ക് ചെയ്യുക.
 	Type at least one accepted answer.	കുറഞ്ഞത് ഒരു സ്വീകാര്യ ഉത്തരം ടൈപ്പ് ചെയ്യുക.
 	Type at most 50 accepted answers.	പരമാവധി 50 സ്വീകാര്യ ഉത്തരങ്ങൾ ടൈപ്പ് ചെയ്യുക.
 	Type cover	ടൈപ്പ് കവർ
@@ -5589,6 +5696,8 @@
 	UPPERCASE	എല്ലാം ക്യാപിറ്റൽ
 	URL	URL
 	Uncover	അൺകവർ
+	Under {panel}, click the circle beside another choice to mark it as the right answer.	ശരിയായ ഉത്തരമായി അടയാളപ്പെടുത്താൻ {panel} പാനലിൽ മറ്റൊരു ഓപ്ഷന്റെ അടുത്തുള്ള വൃത്തത്തിൽ ക്ലിക്ക് ചെയ്യുക.
+	Under {section}, click {fix} to fix the warning.	മുന്നറിയിപ്പ് ശരിയാക്കാൻ {section} എന്നതിന് താഴെ {fix} ബട്ടൺ ക്ലിക്ക് ചെയ്യുക.
 	Underline	അണ്ടർലൈൻ
 	Undo	പഴയപടിയാക്കുക
 	Undo History…	അൺഡൂ ചരിത്രം…
@@ -5672,6 +5781,7 @@
 	Use recording	റെക്കോർഡിംഗ് ഉപയോഗിക്കുക
 	Use rounded strokes for the selected icon.	തിരഞ്ഞെടുത്ത ഐക്കണിന് ഉരുണ്ട സ്ട്രോക്കുകൾ ഉപയോഗിക്കുക.
 	Use sharp corners for the selected icon.	തിരഞ്ഞെടുത്ത ഐക്കണിന് ചതുര മൂലകൾ ഉപയോഗിക്കുക.
+	Use slide text as title	സ്ലൈഡ് ടെക്സ്റ്റ് ടൈറ്റിലായി ഉപയോഗിക്കുക
 	Use text box…	ടെക്‌സ്റ്റ് ബോക്സ് ഉപയോഗിക്കുക…
 	Use text box… (add one first)	ടെക്‌സ്റ്റ് ബോക്സ് ഉപയോഗിക്കുക… (ആദ്യം ഒന്ന് ചേർക്കുക)
 	Use the dark editor appearance.	ഡാർക്ക് എഡിറ്റർ രൂപം ഉപയോഗിക്കുക.
@@ -5789,6 +5899,7 @@
 	Wait for the suggestions to finish	നിർദ്ദേശങ്ങൾ തീരുന്നതുവരെ കാത്തിരിക്കുക
 	Wait for the transcription to finish	ട്രാൻസ്ക്രിപ്ഷൻ തീരുന്നതുവരെ കാത്തിരിക്കുക
 	Wait for translation to finish	വിവർത്തനം പൂർത്തിയാകാൻ കാത്തിരിക്കുക
+	Walk through guided lessons in a practice course.	പരിശീലന കോഴ്സിൽ ഘട്ടം ഘട്ടമായുള്ള പാഠങ്ങൾ ചെയ്തു പഠിക്കുക.
 	Warm paper	വോം പേപ്പർ
 	Warning	മുന്നറിയിപ്പ്
 	Warnings about this pack	ഈ പായ്ക്കിനെക്കുറിച്ചുള്ള മുന്നറിയിപ്പുകൾ
@@ -5810,6 +5921,7 @@
 	Webcam recording needs the desktop app	വെബ്ക്യാം റെക്കോർഡിംഗിന് ഡെസ്ക്ടോപ്പ് ആപ്പ് വേണം
 	Webcam video added	വെബ്ക്യാം വീഡിയോ ചേർത്തു
 	Weight	കനം
+	Welcome	സ്വാഗതം
 	Welcome Screen	സ്വാഗത സ്ക്രീൻ
 	Welcome screen	സ്വാഗത സ്ക്രീൻ
 	What CourseCraft sends to the LMS when the learner finishes. Match what your LMS expects.	പഠിതാവ് പൂർത്തിയാക്കുമ്പോൾ CourseCraft LMS-ലേക്ക് അയയ്ക്കുന്നത്. നിങ്ങളുടെ LMS പ്രതീക്ഷിക്കുന്നതുമായി ചേർക്കുക.
@@ -5931,6 +6043,7 @@
 	You clicked {name}.	നിങ്ങൾ {name}-ൽ ക്ലിക്ക് ചെയ്തു.
 	You double-clicked {name}	നിങ്ങൾ {name}-ൽ ഡബിൾ-ക്ലിക്ക് ചെയ്തു
 	You double-clicked {name}.	നിങ്ങൾ {name}-ൽ ഡബിൾ-ക്ലിക്ക് ചെയ്തു.
+	You finished "{lesson}". This practice course stays open so you can keep exploring.	നിങ്ങൾ “{lesson}” പൂർത്തിയാക്കി. കൂടുതൽ നോക്കാനായി ഈ പരിശീലന കോഴ്സ് തുറന്നിരിക്കും.
 	You have no theme packs yet. Open a pack file, or save the course's theme as a pack.	നിങ്ങൾക്ക് ഇതുവരെ തീം പായ്ക്കുകളൊന്നുമില്ല. ഒരു പായ്ക്ക് ഫയൽ തുറക്കുക, അല്ലെങ്കിൽ കോഴ്സിന്റെ തീം ഒരു പായ്ക്കായി സേവ് ചെയ്യുക.
 	You hovered over {name}	നിങ്ങൾ {name}-ന് മുകളിൽ ഹോവർ ചെയ്തു
 	You hovered over {name}.	നിങ്ങൾ {name}-ന് മുകളിൽ ഹോവർ ചെയ്തു.
@@ -5945,6 +6058,8 @@
 	You swiped to Next.	നിങ്ങൾ അടുത്തതിലേക്ക് സ്വൈപ്പ് ചെയ്തു.
 	You swiped to Previous.	നിങ്ങൾ മുമ്പത്തേതിലേക്ക് സ്വൈപ്പ് ചെയ്തു.
 	Your changes will be lost if you don't save them.	സേവ് ചെയ്തില്ലെങ്കിൽ നിങ്ങളുടെ മാറ്റങ്ങൾ നഷ്ടമാകും.
+	Your first quiz	നിങ്ങളുടെ ആദ്യ ക്വിസ്
+	Your first slide	നിങ്ങളുടെ ആദ്യ സ്ലൈഡ്
 	Your name	നിങ്ങളുടെ പേര്
 	Your own buttons	നിങ്ങളുടെ സ്വന്തം ബട്ടണുകൾ
 	Your own menu	നിങ്ങളുടെ സ്വന്തം മെനു
@@ -6220,6 +6335,7 @@
 	{matches} on {slides}	{matches} ({slides})
 	{mb} MB	{mb} MB
 	{media} reaches {time}	{media} {time}-ൽ എത്തുമ്പോൾ
+	{minutes} min	{minutes} മിനിറ്റ്
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (ബട്ടൺ ഗ്രൂപ്പ്)
@@ -6287,6 +6403,7 @@
 	{n} question more than asked for was left out.	ആവശ്യപ്പെട്ടതിലും അധികമായ {n} ചോദ്യം ഒഴിവാക്കി.
 	{n} questions	{n} ചോദ്യങ്ങൾ
 	{n} questions more than asked for were left out.	ആവശ്യപ്പെട്ടതിലും അധികമായ {n} ചോദ്യങ്ങൾ ഒഴിവാക്കി.
+	{n} questions selected	{n} ചോദ്യങ്ങൾ തിരഞ്ഞെടുത്തു
 	{n} s	{n} s
 	{n} scene	{n} സീൻ
 	{n} scenes	{n} സീനുകൾ
@@ -6347,6 +6464,7 @@
 	{place} › Captions at {time}	{place} › {time}-ലെ ക്യാപ്ഷനുകൾ
 	{place} › {label}	{place} › {label}
 	{place} › {layer} › {label}	{place} › {layer} › {label}
+	{place}: {label}	{place}: {label}
 	{place}\n{sentence}	{place}\n{sentence}
 	{points} points	{points} പോയിന്റുകൾ
 	{prefix} {command}	{prefix} {command}
@@ -6375,6 +6493,8 @@
 	{text} on {background}	{background}-ന് മുകളിൽ {text}
 	{timeline} reaches {cue}	{timeline} {cue}-ൽ എത്തുമ്പോൾ
 	{timeline} reaches {time}	{timeline} {time}-ൽ എത്തുമ്പോൾ
+	{title}, {minutes}	{title}, {minutes}
+	{title}, {minutes}, done	{title}, {minutes}, പൂർത്തിയായി
 	{title}: {reason} — needs a manual test	{title}: {reason} — നേരിട്ട് പരിശോധിക്കണം
 	{translated} translated, {attention} need attention.	{translated} വിവർത്തനം ചെയ്തു, {attention} എണ്ണത്തിന് ശ്രദ്ധ ആവശ്യമാണ്.
 	{type}. Uses: {n}	{type}. ഉപയോഗങ്ങൾ: {n}
@@ -6445,6 +6565,7 @@
 @id	component.insert	കമ്പോണന്റ് ചേർക്കുക
 @id	component.rename	കമ്പോണന്റിന്റെ പേര് മാറ്റുക
 @id	component.reset	കമ്പോണന്റ് പോലെയാക്കുക
+@id	course.accept_finding	ആക്സസിബിലിറ്റി നിർദ്ദേശം സ്വീകരിക്കുക
 @id	course.add_finish_button	'പൂർത്തിയാക്കുക' ബട്ടൺ ചേർക്കുക
 @id	course.add_font	ഫോണ്ട് ചേർക്കുക
 @id	course.audit	ആക്സസിബിലിറ്റി പരിശോധന
@@ -6452,6 +6573,7 @@
 @id	course.export_player	പ്ലെയർ സെറ്റിംഗ്സ് എക്സ്പോർട്ട് ചെയ്യുക
 @id	course.export_xliff	വിവർത്തനം എക്സ്പോർട്ട് ചെയ്യുക
 @id	course.find	കണ്ടെത്തി മാറ്റുക
+@id	course.fix_accessibility	ആക്സസിബിലിറ്റി പ്രശ്നങ്ങൾ പരിഹരിക്കുക
 @id	course.fix_contrast	വായിക്കാൻ പ്രയാസമുള്ള നിറങ്ങൾ ശരിയാക്കുക
 @id	course.import_outline	ഔട്ട്‌ലൈനിൽ നിന്ന് സ്ലൈഡുകൾ
 @id	course.import_player	പ്ലെയർ സെറ്റിംഗ്സ് ഇംപോർട്ട് ചെയ്യുക
@@ -6557,6 +6679,7 @@
 @id	object.move_to_layer	ലെയറിലേക്ക് നീക്കുക
 @id	object.paste	പേസ്റ്റ് ചെയ്യുക
 @id	object.patch_state	സ്റ്റേറ്റ് എഡിറ്റ് ചെയ്യുക
+@id	object.phone_move	ഫോണുകളിൽ ബ്ലോക്ക് നീക്കുക
 @id	object.regroup	വീണ്ടും ഗ്രൂപ്പ് ചെയ്യുക
 @id	object.remove_emphasis	എംഫസിസ് നീക്കം ചെയ്യുക
 @id	object.remove_motion_path	മോഷൻ പാത്ത് നീക്കം ചെയ്യുക
@@ -6608,6 +6731,7 @@
 @id	panel.GridGuides	ഗ്രിഡും ഗൈഡുകളും
 @id	panel.Layers	സ്ലൈഡ് ലെയറുകൾ
 @id	panel.Notes	നോട്ട്സ്
+@id	panel.Phone	ഫോൺ വ്യൂ
 @id	panel.Properties	പ്രോപ്പർട്ടികൾ
 @id	panel.Question	ചോദ്യം
 @id	panel.Slides	സ്ലൈഡുകൾ
@@ -6652,6 +6776,7 @@
 @id	question.set_feedback_mode	ഫീഡ്ബാക്ക് മോഡ് സെറ്റ് ചെയ്യുക
 @id	question.set_hotspot_image	ഹോട്ട്സ്പോട്ട് ചിത്രം സെറ്റ് ചെയ്യുക
 @id	question.set_kind	ചോദ്യ തരം സെറ്റ് ചെയ്യുക
+@id	question.set_many	നിരവധി ചോദ്യങ്ങൾ ഒന്നിച്ചു സെറ്റ് ചെയ്യുക
 @id	question.set_markers	ഹോട്ട്സ്പോട്ട് മാർക്കറുകൾ സെറ്റ് ചെയ്യുക
 @id	question.set_options	ചോദ്യ ഓപ്ഷനുകൾ സെറ്റ് ചെയ്യുക
 @id	question.set_prompt_frame	ചോദ്യ ടെക്‌സ്റ്റ് വയ്ക്കുക
@@ -6740,6 +6865,7 @@
 @id	theme.set_color_slot	തീം കളർ സ്ലോട്ട് സെറ്റ് ചെയ്യുക
 @id	theme.set_palette	തീം പാലറ്റ് സെറ്റ് ചെയ്യുക
 @id	theme.set_palette_color	പാലറ്റ് നിറം മാറ്റുക
+@id	timing.stagger	ഒന്നിനുപുറകെ ഒന്നായി
 @id	transcript.to_webvtt	നരേഷൻ ക്യാപ്ഷനുകൾ
 @id	trigger.add	പുതിയ ട്രിഗർ
 @id	trigger.delete	ട്രിഗർ ഡിലീറ്റ് ചെയ്യുക
@@ -7139,4 +7265,4 @@ timeline target	this layer	ഈ ലെയറിന്റെ ടൈംലൈൻ
 timeline target	timeline	ടൈംലൈൻ
 verb	Format	ഫോർമാറ്റ് ചെയ്യുക
 verb	Open…	തുറക്കുക…
-# end-of-catalog 7128
+# end-of-catalog 7254

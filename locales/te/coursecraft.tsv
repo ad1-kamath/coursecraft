@@ -126,6 +126,7 @@
 	A bar or ring bound to a variable.	వేరియబుల్‌కు కలిపిన బార్ లేదా రింగ్.
 	A bold technical look: near black, one vivid accent, thick bars and square corners.	బోల్డ్ టెక్నికల్ లుక్: దాదాపు నలుపు రంగు, ఒక బ్రైట్ యాక్సెంట్, మందపాటి బార్లు, చదరపు మూలలు.
 	A built-in look for the whole table. It replaces the cells' own fills and borders.	మొత్తం పట్టికకు రెడీమేడ్ రూపం. ఇది గడుల సొంత ఫిల్‌లు, అంచులను రీప్లేస్ చేస్తుంది.
+	A button that opens a layer	లేయర్‌ను తెరిచే బటన్
 	A calm corporate look: deep blue green, a slim side rail and quiet panels.	ప్రశాంతమైన కార్పొరేట్ లుక్: ముదురు నీలం-ఆకుపచ్చ రంగు, సన్నని సైడ్ బార్, సాదా ప్యానెల్‌లు.
 	A calm look for long courses. 	పొడవైన కోర్సుల కోసం ప్రశాంతమైన లుక్. 
 	A calm look for short courses.	చిన్న కోర్సులకు ప్రశాంతమైన రూపం.
@@ -232,6 +233,8 @@
 	Accent 6	యాక్సెంట్ 6
 	Accent colour	యాక్సెంట్ రంగు
 	Accents	యాక్సెంట్‌లు
+	Accept accessibility finding	యాక్సెసిబిలిటీ సూచనను అంగీకరించు
+	Accepted ({n})	అంగీకరించినవి ({n})
 	Accepted answer	అంగీకరించే జవాబు
 	Accepted answers	అంగీకరించే జవాబులు
 	Accepted answers, one per line:	అంగీకరించే జవాబులు, లైన్‌కు ఒకటి:
@@ -262,7 +265,9 @@
 	Add Submit button	సబ్మిట్ బటన్ జోడించు
 	Add Try Again layer	మళ్లీ ప్రయత్నించండి లేయర్ జోడించు
 	Add a button	బటన్ జోడించు
+	Add a button below, then show a layer when it is clicked.	కింద ఒక బటన్ జోడించి, దాన్ని క్లిక్ చేసినప్పుడు ఒక లేయర్‌ను చూపించండి.
 	Add a button to the last slide that completes the course	కోర్సు పూర్తి చేసే బటన్‌ను చివరి స్లైడ్‌లో జోడించు
+	Add a button, make a layer with a message, connect them with a trigger, and preview it.	ఒక బటన్ జోడించి, మెసేజ్‌తో ఒక లేయర్‌ను చేసి, వాటిని ట్రిగ్గర్‌తో కలిపి ప్రివ్యూ చూడండి.
 	Add a clickable link to open a web address or jump to a slide.	వెబ్ అడ్రస్ తెరవడానికి లేదా స్లైడ్‌కు జంప్ చేయడానికి క్లిక్ చేయగల లింక్ జోడించండి.
 	Add a cue at the playhead that doesn't pause (for triggers)	ప్లేహెడ్ దగ్గర పాజ్ చేయని క్యూ జోడించు (ట్రిగ్గర్‌ల కోసం)
 	Add a cue at the playhead that pauses the video there	ప్లేహెడ్ దగ్గర వీడియోను పాజ్ చేసే క్యూ జోడించు
@@ -277,6 +282,8 @@
 	Add a link	లింక్ జోడించు
 	Add a menu entry	మెనూ ఎంట్రీ జోడించు
 	Add a motion path on the Animations tab.	యానిమేషన్‌లు ట్యాబ్‌లో మోషన్ పాత్ జోడించండి.
+	Add a multiple choice question after this slide.	ఈ స్లైడ్ తర్వాత మల్టిపుల్ చాయిస్ ప్రశ్నను జోడించండి.
+	Add a multiple choice question, mark the answer, check feedback, and add a results slide.	మల్టిపుల్ చాయిస్ ప్రశ్నను జోడించి, సరైన జవాబును గుర్తించి, ఫీడ్‌బ్యాక్ చెక్ చేసి, ఫలితాల స్లైడ్ జోడించండి.
 	Add a new, empty slide master.	కొత్త ఖాళీ స్లైడ్ మాస్టర్ జోడించండి.
 	Add a picture or a video to the question slide	ప్రశ్న స్లైడ్‌కు చిత్రం లేదా వీడియో జోడించు
 	Add a picture or an audio clip to this feedback layer	ఈ ఫీడ్‌బ్యాక్ లేయర్‌కు చిత్రం లేదా ఆడియో క్లిప్ జోడించు
@@ -298,10 +305,12 @@
 	Add a slide first	ముందు ఒక స్లైడ్ జోడించండి
 	Add a slide first.	ముందు ఒక స్లైడ్ జోడించండి.
 	Add a text box or button to the slide first. An answer can then take its text and look from it (it must have no click trigger)	ముందు స్లైడ్‌కు టెక్స్ట్ బాక్స్ లేదా బటన్ జోడించండి. అప్పుడు జవాబు దాని టెక్స్ట్, రూపం తీసుకోగలదు (దానికి క్లిక్ ట్రిగ్గర్ ఉండకూడదు)
+	Add a title, insert a shape or picture, animate it, and preview it.	టైటిల్ జోడించి, ఆకారం లేదా చిత్రాన్ని ఇన్‌సర్ట్ చేసి, యానిమేషన్ పెట్టి ప్రివ్యూ చూడండి.
 	Add a trigger that runs when this button is clicked.	ఈ బటన్ క్లిక్ చేసినప్పుడు రన్ అయ్యే ట్రిగ్గర్ జోడించండి.
 	Add a trigger to the selected object or the slide.	ఎంచుకున్న ఆబ్జెక్ట్ లేదా స్లైడ్‌కు ట్రిగ్గర్ జోడించండి.
 	Add a variable first	ముందు ఒక వేరియబుల్ జోడించండి
 	Add accepted answer	అంగీకరించే జవాబు జోడించు
+	Add alt text…	ఆల్ట్ టెక్స్ట్ జోడించు…
 	Add an action	చర్య జోడించు
 	Add an audio clip that plays when the question slide shows	ప్రశ్న స్లైడ్ కనిపించినప్పుడు ప్లే అయ్యే ఆడియో క్లిప్ జోడించు
 	Add an emphasis to the selected objects, at the playhead.	ప్లేహెడ్ దగ్గర ఎంచుకున్న ఆబ్జెక్ట్‌లకు ఎంఫసిస్ జోడించండి.
@@ -311,6 +320,7 @@
 	Add at least one slide to the outline	అవుట్‌లైన్‌లో కనీసం ఒక స్లైడ్ జోడించండి
 	Add at least two terms to sort	క్రమంలో పెట్టడానికి కనీసం రెండు పదాలు జోడించండి
 	Add captions from a WebVTT or SRT file.	WebVTT లేదా SRT ఫైల్ నుండి క్యాప్షన్‌లు జోడించండి.
+	Add captions…	క్యాప్షన్‌లు జోడించు…
 	Add category	కేటగిరీ జోడించు
 	Add colour	రంగు జోడించు
 	Add comment	కామెంట్ జోడించు
@@ -319,6 +329,7 @@
 	Add cue point	క్యూ పాయింట్ జోడించు
 	Add cue point on focused timeline	ఫోకస్‌లో ఉన్న టైమ్‌లైన్‌పై క్యూ పాయింట్ జోడించు
 	Add current colours as a variant	ప్రస్తుత రంగులను వేరియంట్‌గా జోడించు
+	Add description	వివరణ జోడించు
 	Add drag item	డ్రాగ్ ఐటమ్ జోడించు
 	Add emphasis	ఎంఫసిస్ జోడించు
 	Add feedback layers	ఫీడ్‌బ్యాక్ లేయర్‌లు జోడించు
@@ -464,14 +475,17 @@
 	Already at minimum zoom	ఇప్పటికే మిన్ జూమ్‌లో ఉంది
 	Already at the back	ఇప్పటికే అన్నిటికంటే వెనక ఉంది
 	Already at the bottom	ఇప్పటికే కింద ఉంది
+	Already at the bottom of the column	ఇప్పటికే కాలమ్ అడుగున ఉంది
 	Already at the first level	ఇప్పటికే మొదటి స్థాయిలో ఉంది
 	Already at the front	ఇప్పటికే అన్నిటికంటే ముందు ఉంది
 	Already at the top	ఇప్పటికే పైన ఉంది
+	Already at the top of the column	ఇప్పటికే కాలమ్ పైన ఉంది
 	Already automatic	ఇప్పటికే ఆటోమేటిక్‌లో ఉంది
 	Already first	ఇప్పటికే మొదటిది
 	Already first colour	ఇప్పటికే మొదటి రంగు
 	Already first custom state	ఇప్పటికే మొదటి కస్టమ్ స్టేట్
 	Already first option	ఇప్పటికే మొదటి ఎంపిక
+	Already hidden on phones	ఫోన్‌లలో ఇప్పటికే దాచి ఉంది
 	Already in front	ఇప్పటికే ముందు ఉంది
 	Already last	ఇప్పటికే చివరిది
 	Already last colour	ఇప్పటికే చివరి రంగు
@@ -536,6 +550,7 @@
 	Applies to the selected object.	ఎంచుకున్న ఆబ్జెక్ట్‌కు వర్తిస్తుంది.
 	Applies to the transcription models below and the Kokoro voice. Takes effect the next time a model is loaded.	కింది ట్రాన్‌స్క్రిప్షన్ మోడల్‌లకు, Kokoro వాయిస్‌కు వర్తిస్తుంది. తర్వాత మోడల్ లోడ్ అయినప్పుడు అమలవుతుంది.
 	Applies to {count} selected objects. A field left empty keeps each object's own value.	ఎంచుకున్న {count} ఆబ్జెక్ట్‌లకు వర్తిస్తుంది. ఖాళీగా వదిలిన ఫీల్డ్‌లో ప్రతి ఆబ్జెక్ట్ సొంత విలువ ఉంటుంది.
+	Applies to {n} of {m}	{m} లో {n} ప్రశ్నలకు వర్తిస్తుంది
 	Apply	అప్లై చేయి
 	Apply Layout	లేఅవుట్ అప్లై చేయి
 	Apply To All	అన్నింటికీ అప్లై చేయి
@@ -656,6 +671,7 @@
 	Back	వెనుకకు
 	Back action button	వెనక్కి యాక్షన్ బటన్
 	Back to course	కోర్సుకు తిరిగి వెళ్లు
+	Back to front	వెనుక నుండి ముందుకు
 	Back to the slide canvas	స్లైడ్ కాన్వాస్‌కు తిరిగి వెళ్లు
 	Back to the slide canvas.	స్లైడ్ కాన్వాస్‌కు తిరిగి వెళ్లు.
 	Backdrop blur	వెనుక బ్లర్
@@ -991,6 +1007,7 @@
 	Choose whether the video plays automatically or when clicked.	వీడియో దానంతట అదే ప్లే కావాలా, క్లిక్ చేసినప్పుడా ఎంచుకోండి.
 	Choose whether the video starts by itself.	వీడియో దానంతట అదే మొదలవ్వాలా వద్దా ఎంచుకోండి.
 	Choose which results slide scores this question.	ఈ ప్రశ్న స్కోర్‌ను ఏ ఫలితాల స్లైడ్ లెక్కించాలో ఎంచుకోండి.
+	Choose {web} or {lms} (SCORM) in the side list. When you click {publish}, CourseCraft asks where to save the zip file or downloads it in your browser.	పక్క జాబితాలో {web} లేదా {lms} (SCORM) ఎంచుకోండి. మీరు {publish} బటన్ క్లిక్ చేసినప్పుడు, CourseCraft zip ఫైల్ ఎక్కడ సేవ్ చేయాలో అడుగుతుంది లేదా మీ బ్రౌజర్‌లో డౌన్‌లోడ్ చేస్తుంది.
 	Choose…	ఎంచుకో…
 	Chord	కార్డ్ ఆకారం
 	Circle	సర్కిల్
@@ -1005,6 +1022,7 @@
 	Clear background	బ్యాక్‌గ్రౌండ్ క్లియర్ చేయి
 	Clear filter	ఫిల్టర్ క్లియర్ చేయి
 	Clear filters	ఫిల్టర్‌లు క్లియర్ చేయి
+	Clear phone place	ఫోన్ స్థానం క్లియర్ చేయి
 	Clear text formatting	టెక్స్ట్ ఫార్మాటింగ్ క్లియర్ చేయి
 	Click Play to preview captions alongside the media.	మీడియాతో పాటు క్యాప్షన్‌లు చూడటానికి ప్లే క్లిక్ చేయండి.
 	Click a cell to edit its text and fill	టెక్స్ట్, ఫిల్ సవరించడానికి గడిపై క్లిక్ చేయండి
@@ -1016,6 +1034,9 @@
 	Click on the slide to add a single-line label, or drag to draw a fixed-width text box.	ఒక లైన్ లేబుల్ జోడించడానికి స్లైడ్‌పై క్లిక్ చేయండి, లేదా స్థిర వెడల్పు టెక్స్ట్ బాక్స్ గీయడానికి లాగండి.
 	Click on “{name}”	“{name}” పై క్లిక్ చేసినప్పుడు
 	Click one or more target regions on an image or slide.	చిత్రం లేదా స్లైడ్‌పై ఒకటి లేదా ఎక్కువ టార్గెట్ ప్రాంతాలు క్లిక్ చేయండి.
+	Click the arrow beside {preview} at the top of the window and choose {whole_course} to try your question and see your score.	మీ ప్రశ్నను ప్రయత్నించి స్కోర్ చూడటానికి, విండో పైన {preview} పక్కనున్న బాణాన్ని క్లిక్ చేసి {whole_course} ఎంచుకోండి.
+	Click the button to see a note.	నోట్ చూడటానికి బటన్ క్లిక్ చేయండి.
+	Click the check button at the bottom of the window to open {dialog}.	{dialog} విండో తెరవడానికి విండో కింద ఉన్న చెక్ బటన్‌ను క్లిక్ చేయండి.
 	Click the picture to place the hotspot, or type its position in pixels.	హాట్‌స్పాట్ పెట్టడానికి చిత్రంపై క్లిక్ చేయండి, లేదా దాని స్థానాన్ని పిక్సెల్‌లలో టైప్ చేయండి.
 	Click to add content	కంటెంట్ జోడించడానికి క్లిక్ చేయండి
 	Click to add media	మీడియా జోడించడానికి క్లిక్ చేయండి
@@ -1030,6 +1051,11 @@
 	Click to select the referenced slide and object	ప్రస్తావించిన స్లైడ్, ఆబ్జెక్ట్ ఎంచుకోవడానికి క్లిక్ చేయండి
 	Click to show it, double-click to edit it	చూపడానికి క్లిక్ చేయండి, సవరించడానికి డబుల్ క్లిక్ చేయండి
 	Click to view error history	లోపాల హిస్టరీ చూడటానికి క్లిక్ చేయండి
+	Click {base} in {panel}, select your button, open {tab}, click {action}, choose {show_layer}, and click {add}.	{panel} ప్యానెల్‌లో {base} క్లిక్ చేసి, మీ బటన్ ఎంచుకుని, {tab} ట్యాబ్ తెరిచి, {action} క్లిక్ చేసి, {show_layer} ఎంచుకుని, {add} బటన్ క్లిక్ చేయండి.
+	Click {close} in {dialog} to go back to your slide.	మీ స్లైడ్‌కు తిరిగి వెళ్లడానికి {dialog} విండోలో {close} బటన్ క్లిక్ చేయండి.
+	Click {preview} at the top of the window to see how your slide looks and moves.	మీ స్లైడ్ ఎలా కనిపిస్తుందో, ఎలా కదులుతుందో చూడటానికి విండో పైన {preview} క్లిక్ చేయండి.
+	Click {preview} at the top of the window, then click your button to open the layer.	విండో పైన {preview} క్లిక్ చేసి, ఆపై లేయర్‌ను తెరవడానికి మీ బటన్ క్లిక్ చేయండి.
+	Click {publish} at the top of the window to open {dialog}.	{dialog} విండో తెరవడానికి విండో పైన {publish} బటన్ క్లిక్ చేయండి.
 	Clicked Next: Next is locked until all videos on this slide are watched.	“తదుపరి” క్లిక్ చేశారు: ఈ స్లైడ్‌లోని అన్ని వీడియోలు చూసే వరకు “తదుపరి” లాక్ అయి ఉంటుంది.
 	Clicked Next: Next is locked.	తదుపరి క్లిక్ చేశారు: తదుపరి లాక్ అయి ఉంది.
 	Clicked Previous: Previous is locked.	మునుపటి క్లిక్ చేశారు: మునుపటి లాక్ అయి ఉంది.
@@ -1059,6 +1085,7 @@
 	Close the trigger editor to duplicate triggers	ట్రిగ్గర్‌లు డూప్లికేట్ చేయడానికి ట్రిగ్గర్ ఎడిటర్ మూసేయండి
 	Close the trigger editor to reorder triggers	ట్రిగ్గర్‌ల క్రమం మార్చడానికి ట్రిగ్గర్ ఎడిటర్ మూసేయండి
 	Close this slide's tab	ఈ స్లైడ్ ట్యాబ్ మూసివేయి
+	Close tutorial	ట్యుటోరియల్ మూసివేయి
 	Close window	విండో మూసివేయి
 	Closed	మూసినది
 	Closed Captions	క్లోజ్డ్ క్యాప్షన్‌లు
@@ -1625,6 +1652,7 @@
 	Drag on the slide to place a button.	బటన్ పెట్టడానికి స్లైడ్‌పై లాగండి.
 	Drag over	డ్రాగ్ ఓవర్
 	Drag the crop handles on the canvas; Enter applies.	కాన్వాస్‌పై క్రాప్ హ్యాండిల్స్ లాగండి; Enter నొక్కితే అప్లై అవుతుంది.
+	Drag the shape or picture to a new spot on the slide.	ఆకారం లేదా చిత్రాన్ని స్లైడ్‌లోని కొత్త చోటుకు డ్రాగ్ చేయండి.
 	Drag to draw the {tool}	{tool} గీయడానికి లాగండి
 	Draggable	లాగగలిగేది
 	Draggable object	లాగగల ఆబ్జెక్ట్
@@ -1670,6 +1698,7 @@
 	Duplicates skipped: {n}	డూప్లికేట్‌లు వదిలేశాం: {n}
 	Duration	డ్యురేషన్
 	Each accepted answer can be at most 500 characters.	ప్రతి అంగీకరించే జవాబు గరిష్ఠంగా 500 అక్షరాలు ఉండవచ్చు.
+	Each lesson opens a new practice course and walks you through the steps.	ప్రతి పాఠం కొత్త ప్రాక్టీస్ కోర్సును తెరిచి, స్టెప్ బై స్టెప్ మీకు చూపిస్తుంది.
 	Each one scores its own questions and has its own passing score.	ప్రతి ఒక్కటి దాని సొంత ప్రశ్నలకు స్కోర్ ఇస్తుంది, దానికి సొంత పాస్ స్కోర్ ఉంటుంది.
 	Each save keeps the file it replaced. 0 turns versions off.	ప్రతి సేవ్, అది రీప్లేస్ చేసిన ఫైల్‌ను ఉంచుతుంది. 0 పెడితే వెర్షన్‌లు ఆఫ్ అవుతాయి.
 	Each save keeps the file it replaced. Open as copy never changes your project.	ప్రతి సేవ్, అది రీప్లేస్ చేసిన ఫైల్‌ను ఉంచుతుంది. కాపీగా తెరవడం మీ ప్రాజెక్ట్‌ను ఎప్పుడూ మార్చదు.
@@ -1819,6 +1848,7 @@
 	Every text setting: font, paragraph, text box, in Properties › Object › Text. Opens by itself when you edit text.	ప్రాపర్టీస్ › ఆబ్జెక్ట్ › టెక్స్ట్‌లో అన్ని టెక్స్ట్ సెట్టింగ్‌లు: ఫాంట్, పేరా, టెక్స్ట్ బాక్స్. టెక్స్ట్ సవరించేటప్పుడు దానంతట అదే తెరుచుకుంటుంది.
 	Every trigger of the course in one list: find, open, turn off or delete many at once.	కోర్సులోని ప్రతి ట్రిగ్గర్ ఒకే జాబితాలో: ఒకేసారి అనేకం కనుగొనండి, తెరవండి, ఆఫ్ చేయండి లేదా తొలగించండి.
 	Everything	అంతా
+	Everything is ready to check and publish.	చెక్ చేయడానికి, పబ్లిష్ చేయడానికి అన్నీ సిద్ధంగా ఉన్నాయి.
 	Everything on the slides can be kept. Colours, fonts, positions and the player are up to the LMS.	స్లైడ్‌లపై ఉన్నవన్నీ ఉంచవచ్చు. రంగులు, ఫాంట్‌లు, స్థానాలు, ప్లేయర్ LMSపై ఆధారపడతాయి.
 	Exactly	ఖచ్చితంగా
 	Exceeds course slide count ({total}); completes when all slides are viewed.	కోర్సు స్లైడ్ సంఖ్య ({total}) కంటే ఎక్కువ; అన్ని స్లైడ్‌లు చూశాక పూర్తవుతుంది.
@@ -1952,6 +1982,7 @@
 	Find and replace…	ఫైండ్, రీప్లేస్…
 	Find text in the course and replace it.	కోర్సులో టెక్స్ట్ వెతికి రీప్లేస్ చేయండి.
 	Find the narration whose slide notes changed and make it again with the same voice.	స్లైడ్ నోట్స్ మారిన నరేషన్‌ను కనుగొని, అదే స్వరంతో మళ్లీ తయారు చేయండి.
+	Finish	పూర్తి
 	Finish editing the trigger first	ముందు ట్రిగ్గర్ సవరణ పూర్తి చేయండి
 	Finish the inline suggestion first	ముందు ఇన్‌లైన్ సూచనను పూర్తి చేయండి
 	Finishing video…	వీడియో పూర్తి చేస్తోంది…
@@ -1970,10 +2001,13 @@
 	Fits width to text. Turn on wrap or drag a side handle for fixed width.	వెడల్పు టెక్స్ట్‌కు సరిపోతుంది. స్థిర వెడల్పు కోసం ర్యాప్ ఆన్ చేయండి లేదా పక్క హ్యాండిల్ లాగండి.
 	Five dated points open details.	తేదీ ఉన్న ఐదు పాయింట్‌లు వివరాలు తెరుస్తాయి.
 	Fix Spelling and Grammar	స్పెల్లింగ్, గ్రామర్ సరిచేయి
+	Fix accessibility issues	యాక్సెసిబిలిటీ సమస్యలు సరిచేయి
+	Fix all ({n})	అన్నీ సరిచేయి ({n})
 	Fix colours…	రంగులు సరిచేయి…
 	Fix hard-to-read colours	చదవడం కష్టమైన రంగులు సరిచేయి
 	Fix hard-to-read colours…	చదవడం కష్టమైన రంగులు సరిచేయి…
 	Fix invalid numbers before applying	అప్లై చేసే ముందు చెల్లని సంఖ్యలను సరిచేయండి
+	Fix tab order	ట్యాబ్ క్రమం సరిచేయి
 	Fix the first one	మొదటిదాన్ని సరిచేయి
 	Fix the problems above first	ముందు పైన ఉన్న సమస్యలు సరిచేయండి
 	Fix the problems listed above first	ముందు పైన చూపిన సమస్యలు సరిచేయండి
@@ -1985,6 +2019,8 @@
 	Fixed scale	స్థిర స్కేల్
 	Fixed scale: a second is as long on every slide. Ctrl + wheel zooms in and out. Off, the whole slide always fits (Alt+0).	స్థిర స్కేల్: ప్రతి స్లైడ్‌లో ఒక సెకను ఒకే పొడవు ఉంటుంది. Ctrl + వీల్‌తో జూమ్ ఇన్/అవుట్ చేయండి. ఆఫ్‌లో ఉంటే, మొత్తం స్లైడ్ ఎప్పుడూ ఫిట్ అయి ఉంటుంది (Alt+0).
 	Fixed side menu	స్థిర పక్క మెనూ
+	Fixed {n} things. {m} still need you.	{n} విషయాలు సరిచేశాం. {m} ఇంకా మీరు చూడాల్సి ఉంది.
+	Fixes repeated tab order numbers, invalid phone places, decorative controls that already have a name, and empty slide titles in one step.	రిపీట్ అయిన ట్యాబ్ క్రమం సంఖ్యలు, ఫోన్‌లోని తప్పు స్థానాలు, ఇప్పటికే పేరు ఉన్న అలంకార కంట్రోళ్లు, ఖాళీ స్లైడ్ టైటిళ్లను ఒకే స్టెప్‌లో సరిచేస్తుంది.
 	Flag	జెండా
 	Flashes off and on	మెరిసి ఆరి వెలుగుతుంది
 	Flat	ఫ్లాట్
@@ -2106,6 +2142,7 @@
 	Give the selected objects a fill, an outline and a text colour from the theme.	ఎంచుకున్న ఆబ్జెక్ట్‌లకు థీమ్ నుండి ఫిల్, అవుట్‌లైన్ మరియు టెక్స్ట్ రంగు ఇవ్వండి.
 	Give the selected shape another geometry; fill, outline, effects and text stay.	ఎంచుకున్న ఆకారానికి వేరే షేప్ ఇవ్వండి; ఫిల్, అవుట్‌లైన్, ఎఫెక్ట్‌లు, టెక్స్ట్ అలాగే ఉంటాయి.
 	Give the selected slides a design, keeping their content.	ఎంచుకున్న స్లైడ్‌లకు కంటెంట్ అలాగే ఉంచి ఒక డిజైన్ ఇవ్వండి.
+	Give those without one an entrance: Fade	ఎంట్రన్స్ యానిమేషన్ లేని వాటికి దీన్ని ఇవ్వు: ఫేడ్
 	Glossary	గ్లాసరీ
 	Glossary is already sorted A–Z	గ్లాసరీ ఇప్పటికే A–Z క్రమంలో ఉంది
 	Glow	మెరుపు
@@ -2115,6 +2152,8 @@
 	Go to	వెళ్లు
 	Go to a time on the timeline	టైమ్‌లైన్‌లో ఒక సమయానికి వెళ్లు
 	Go to comment by {reviewer}	{reviewer} కామెంట్‌కు వెళ్లు
+	Go to question	ప్రశ్నకు వెళ్లు
+	Go to slide	స్లైడ్‌కు వెళ్లు
 	Go to slide "{title}" — {reason}	స్లైడ్ "{title}"కు వెళ్లు — {reason}
 	Go to the object	ఆబ్జెక్ట్‌కు వెళ్లు
 	Go to the slide	స్లైడ్‌కు వెళ్లు
@@ -2133,6 +2172,7 @@
 	Grid	గ్రిడ్
 	Grid and Guides	గ్రిడ్, గైడ్‌లు
 	Group	గ్రూప్ చేయి
+	Group ({count})	గ్రూప్ ({count})
 	Group ({member_count})	గ్రూప్ ({member_count})
 	Group animation	గ్రూప్ యానిమేషన్
 	Group name	గ్రూప్ పేరు
@@ -2184,6 +2224,7 @@
 	Hexagon	హెక్సగన్
 	Hidden	దాచబడింది
 	Hidden is built in — choose it in Initial or a trigger	దాచబడింది బిల్ట్-ఇన్ — మొదటి స్టేట్‌లో లేదా ట్రిగ్గర్‌లో ఎంచుకోండి
+	Hidden on phones	ఫోన్‌లలో దాచి ఉంది
 	Hide	దాచు
 	Hide (editor and player)	దాచు (ఎడిటర్, ప్లేయర్)
 	Hide Background Graphics	బ్యాక్‌గ్రౌండ్ గ్రాఫిక్స్ దాచు
@@ -2309,6 +2350,7 @@
 	In the player bar when there is room.	చోటు ఉన్నప్పుడు ప్లేయర్ బార్‌లో కనిపిస్తుంది.
 	In this course	ఈ కోర్సులో
 	In use	వాడుకలో ఉంది
+	In {panel}, click the {correct} or {incorrect} layer to see the feedback learners get.	లెర్నర్లకు కనిపించే ఫీడ్‌బ్యాక్ చూడటానికి {panel} ప్యానెల్‌లో {correct} లేదా {incorrect} లేయర్‌ను క్లిక్ చేయండి.
 	Include current slide or selected text	ప్రస్తుత స్లైడ్ లేదా ఎంచుకున్న టెక్స్ట్ చేర్చు
 	Include microphone audio	మైక్రోఫోన్ ఆడియో చేర్చు
 	Include question {n}	ప్రశ్న {n} చేర్చు
@@ -2643,6 +2685,7 @@
 	Less	తక్కువ
 	Less than	దీని కంటే తక్కువ
 	Less than or equal to	దీని కంటే తక్కువ లేదా సమానం
+	Lesson complete	పాఠం పూర్తయింది
 	Letters	అక్షరాలు
 	Level {n}	స్థాయి {n}
 	Library	లైబ్రరీ
@@ -2662,6 +2705,7 @@
 	Lightens and back	లేతగా మారి మళ్లీ మామూలు
 	Lightning bolt	మెరుపు
 	Likert scale	లైకర్ట్ స్కేల్
+	Limit the time	సమయ పరిమితి పెట్టు
 	Limit the time for this question	ఈ ప్రశ్నకు సమయ పరిమితి పెట్టు
 	Limit the time to answer	జవాబిచ్చే సమయానికి పరిమితి పెట్టు
 	Line	గీత
@@ -2709,6 +2753,7 @@
 	Locked	లాక్ చేయబడింది
 	Locked objects cannot be moved or resized. Unlock the object to change it.	లాక్ చేసిన ఆబ్జెక్ట్‌లను కదిలించలేరు, సైజ్ మార్చలేరు. మార్చడానికి ఆబ్జెక్ట్‌ను అన్‌లాక్ చేయండి.
 	Locked objects cannot be synced. Unlock the object to change it.	లాక్ చేసిన ఆబ్జెక్ట్‌లను సింక్ చేయలేరు. మార్చడానికి ఆబ్జెక్ట్‌ను అన్‌లాక్ చేయండి.
+	Locked objects stay where they are.	లాక్ చేసిన ఆబ్జెక్ట్‌లు ఉన్న చోటే ఉంటాయి.
 	Locked until timeline ends	టైమ్‌లైన్ ముగిసే వరకు లాక్
 	Logo	లోగో
 	Longest side	పొడవైన వైపు
@@ -2740,6 +2785,7 @@
 	Make button from group	గ్రూప్ నుండి బటన్ తయారు చేయి
 	Make everything the same as the component again: the objects deleted from this copy come back, and so do the component's triggers	ప్రతిదీ మళ్లీ కాంపోనెంట్ లాగే చేయి: ఈ కాపీ నుండి తొలగించిన ఆబ్జెక్ట్‌లు, కాంపోనెంట్ ట్రిగ్గర్‌లు తిరిగి వస్తాయి
 	Make it again from the objects on the Insert tab.	ఇన్‌సర్ట్ ట్యాబ్‌లోని ఆబ్జెక్ట్‌లతో దీన్ని మళ్లీ తయారు చేయండి.
+	Make it larger	పెద్దది చేయి
 	Make narration again	నరేషన్ మళ్లీ తయారు చేయి
 	Make text and bullets appear when the narration says them.	నరేషన్‌లో పదాలు చెప్పేటప్పుడు టెక్స్ట్ మరియు బుల్లెట్లు కనిపించేలా చేయండి.
 	Make the bank again with Question Banks on the Slides tab.	స్లైడ్‌లు ట్యాబ్‌లోని ప్రశ్నల బ్యాంక్‌లతో బ్యాంక్‌ను మళ్లీ తయారు చేయండి.
@@ -2749,6 +2795,7 @@
 	Make the question again with Question on the Slides tab.	స్లైడ్‌లు ట్యాబ్‌లోని ప్రశ్నతో ప్రశ్నను మళ్లీ తయారు చేయండి.
 	Make the selected buttons a group where choosing one deselects the others.	ఎంచుకున్న బటన్‌లను ఒక గ్రూప్ చేయండి, ఒకటి ఎంచుకుంటే మిగతావి తీసేయబడతాయి.
 	Make the slide longer if a bar passes its end	బార్ చివర దాటితే స్లైడ్‌ను పొడవు చేయి
+	Make the text 16 px	టెక్స్ట్‌ను 16 px చేయి
 	Make the trigger again in the Triggers panel.	ట్రిగ్గర్‌ల ప్యానెల్‌లో ట్రిగ్గర్‌ను మళ్లీ తయారు చేయండి.
 	Make this copy ordinary objects that no longer follow the component	ఈ కాపీని ఇకపై కాంపోనెంట్‌ను అనుసరించని సాధారణ ఆబ్జెక్ట్‌లుగా చేయి
 	Making audio… part {done} of {total}	ఆడియో తయారు చేస్తోంది… {total}లో {done} భాగం
@@ -2909,6 +2956,7 @@
 	Move back to start	మొదటికి తిరిగి జరుపు
 	Move backward	వెనక్కి జరుపు
 	Move before the jump	జంప్ కంటే ముందు జరుపు
+	Move block on phones	ఫోన్‌లలో బ్లాక్ కదిలించు
 	Move category down	కేటగిరీని కిందికి తరలించు
 	Move category up	కేటగిరీని పైకి తరలించు
 	Move colour down	రంగును కిందికి జరుపు
@@ -3108,6 +3156,7 @@
 	No layers on this slide	ఈ స్లైడ్‌లో లేయర్‌లు లేవు
 	No linked objects	లింక్ చేసిన ఆబ్జెక్ట్‌లు లేవు
 	No locked objects on this slide	ఈ స్లైడ్‌లో లాక్ చేసిన ఆబ్జెక్ట్‌లు లేవు
+	No longer decorative	ఇక అలంకారం కాదు
 	No masters yet.	ఇంకా మాస్టర్‌లు లేవు.
 	No matches	ఫలితాలు లేవు
 	No matching commands	సరిపోలే కమాండ్‌లు లేవు
@@ -3121,6 +3170,7 @@
 	No microphone found	మైక్రోఫోన్ దొరకలేదు
 	No microphone found; recording video only.	మైక్రోఫోన్ దొరకలేదు; వీడియో మాత్రమే రికార్డ్ అవుతోంది.
 	No object on this timeline has an end	ఈ టైమ్‌లైన్‌లో ఏ ఆబ్జెక్ట్‌కూ ముగింపు లేదు
+	No objects can move.	ఏ ఆబ్జెక్ట్‌లూ కదలలేవు.
 	No other slides in this course	ఈ కోర్సులో ఇతర స్లైడ్‌లు లేవు
 	No overrides to reset	రీసెట్ చేయడానికి వేరుగా చేసిన మార్పులు లేవు
 	No palette colours yet	ఇంకా ప్యాలెట్ రంగులు లేవు
@@ -3205,6 +3255,7 @@
 	Not supported: 	సపోర్ట్ లేదు: 
 	Not supported: {detail}	సపోర్ట్ లేదు: {detail}
 	Notched right arrow	నాచ్ కుడి బాణం
+	Note	నోట్
 	Notes	నోట్స్
 	Notes added to View › Comments: {n}	వ్యూ › కామెంట్‌లకు జోడించిన నోట్స్: {n}
 	Nothing copied yet	ఇంకా ఏదీ కాపీ చేయలేదు
@@ -3288,6 +3339,8 @@
 	On touch screens, swipe left for Next and right for Previous.	టచ్ స్క్రీన్‌లపై, తదుపరి కోసం ఎడమకు మరియు మునుపటి కోసం కుడికి స్వైప్ చేయండి.
 	Once completed, the course stays completed; a failed quiz still records its score.	ఒకసారి పూర్తయితే కోర్సు పూర్తయినట్టే ఉంటుంది; క్విజ్‌లో ఫెయిల్ అయినా స్కోర్ నమోదవుతుంది.
 	Once open, the course plays on without a connection. It cannot be opened from the LMS without one.	ఒకసారి తెరిచాక, కనెక్షన్ లేకుండా కోర్సు నడుస్తుంది. కనెక్షన్ లేకుండా LMS నుండి దాన్ని తెరవలేరు.
+	One after another	ఒకదాని తర్వాత ఒకటి
+	One after another…	ఒకదాని తర్వాత ఒకటి…
 	One clean slide ready to author	రాయడానికి సిద్ధంగా ఒక ఖాళీ స్లైడ్
 	One colour	ఒకే రంగు
 	One column	ఒక కాలమ్
@@ -3312,6 +3365,7 @@
 	Open	ఓపెన్
 	Open AI provider and model settings.	AI ప్రొవైడర్, మోడల్ సెట్టింగ్‌లు తెరవండి.
 	Open AI settings	AI సెట్టింగ్‌లు తెరువు
+	Open Check course, fix a warning, open Publish, and choose Web or LMS (SCORM).	"కోర్సు చెక్ చేయి" తెరిచి, ఒక హెచ్చరికను సరిచేసి, "పబ్లిష్" తెరిచి వెబ్ లేదా LMS (SCORM) ఎంచుకోండి.
 	Open Feedback Layouts first	ముందు ఫీడ్‌బ్యాక్ లేఅవుట్‌లు తెరవండి
 	Open Folder…	ఫోల్డర్ తెరువు…
 	Open Preferences › Transcription	ప్రిఫరెన్సెస్ › ట్రాన్‌స్క్రిప్షన్ తెరువు
@@ -3357,7 +3411,14 @@
 	Open the start screen and recent projects.	స్టార్ట్ స్క్రీన్, ఇటీవలి ప్రాజెక్ట్‌లు తెరవండి.
 	Open the translation guide on GitHub	GitHubలో అనువాద గైడ్ తెరవండి
 	Open the version from {when} as a new copy	{when} నాటి వెర్షన్‌ను కొత్త కాపీగా తెరువు
+	Open the {panel} panel and type your question under {field}.	{panel} ప్యానెల్ తెరిచి, {field} కింద మీ ప్రశ్న టైప్ చేయండి.
 	Open the {panel} panel.	{panel} ప్యానెల్ తెరవండి.
+	Open the {tab} tab and choose {shape} or {picture} to add something visual to the slide.	{tab} ట్యాబ్ తెరిచి, స్లైడ్‌లో ఏదైనా విజువల్ జోడించడానికి {shape} లేదా {picture} ఎంచుకోండి.
+	Open the {tab} tab and click {button} to add a layer on top of the slide.	{tab} ట్యాబ్ తెరిచి, స్లైడ్ పైన ఒక లేయర్ జోడించడానికి {button} బటన్ క్లిక్ చేయండి.
+	Open the {tab} tab and click {button} to add a slide that shows the learner's score.	{tab} ట్యాబ్ తెరిచి, లెర్నర్ స్కోర్ చూపించే స్లైడ్ జోడించడానికి {button} బటన్ క్లిక్ చేయండి.
+	Open the {tab} tab, click the arrow beside {button}, and choose {kind}.	{tab} ట్యాబ్ తెరిచి, {button} పక్కనున్న బాణాన్ని క్లిక్ చేసి, {kind} ఎంచుకోండి.
+	Open the {tab} tab, click {button}, then click near the top of the slide.	{tab} ట్యాబ్ తెరిచి, {button} బటన్ క్లిక్ చేసి, ఆపై స్లైడ్ పైభాగంలో క్లిక్ చేయండి.
+	Open the {tab} tab, click {button}, then drag on the slide to place it.	{tab} ట్యాబ్ తెరిచి, {button} బటన్ క్లిక్ చేసి, దాన్ని ఉంచడానికి స్లైడ్‌పై డ్రాగ్ చేయండి.
 	Open theme pack…	థీమ్ ప్యాక్ తెరువు…
 	Open trigger	ట్రిగ్గర్ తెరువు
 	Open {group} in Properties.	ప్రాపర్టీస్‌లో {group} తెరవండి.
@@ -3387,7 +3448,9 @@
 	Orange	నారింజ రంగు
 	Orchard	Orchard
 	Order	క్రమం
+	Order I selected them	నేను ఎంచుకున్న క్రమంలో
 	Order and group	క్రమం మరియు గ్రూప్
+	Order and start times	క్రమం, ప్రారంభ సమయాలు
 	Order, align and distribute the selected objects.	ఎంచుకున్న ఆబ్జెక్ట్‌ల క్రమం, అలైన్‌మెంట్, సమాన దూరం సర్దండి.
 	Orient to Path	పాత్ దిశకు తిప్పు
 	Orient to path	పాత్ దిశకు తిప్పు
@@ -3545,6 +3608,11 @@
 	Phone (Landscape)	ఫోన్ (అడ్డు)
 	Phone (Portrait)	ఫోన్ (నిలువు)
 	Phone layout	ఫోన్ లేఅవుట్
+	Phone layout is off, so this slide shows whole on a phone.	ఫోన్ లేఅవుట్ ఆఫ్‌లో ఉంది, కాబట్టి ఈ స్లైడ్ ఫోన్‌లో పూర్తిగా కనిపిస్తుంది.
+	Phone view	ఫోన్ వ్యూ
+	Phone view shows slides, not components. Select a slide to see it on a phone.	ఫోన్ వ్యూ కాంపోనెంట్‌లను కాదు, స్లైడ్‌లను చూపిస్తుంది. ఫోన్‌లో చూడటానికి ఒక స్లైడ్ ఎంచుకోండి.
+	Phone view shows slides, not feedback layouts. Leave Feedback Master to see a slide on a phone.	ఫోన్ వ్యూ ఫీడ్‌బ్యాక్ లేఅవుట్‌లను కాదు, స్లైడ్‌లను చూపిస్తుంది. ఫోన్‌లో స్లైడ్ చూడటానికి ఫీడ్‌బ్యాక్ మాస్టర్ నుండి బయటకు రండి.
+	Phone view shows slides, not slide masters. Leave Master View to see a slide on a phone.	ఫోన్ వ్యూ స్లైడ్ మాస్టర్‌లను కాదు, స్లైడ్‌లను చూపిస్తుంది. ఫోన్‌లో స్లైడ్ చూడటానికి మాస్టర్ వ్యూ నుండి బయటకు రండి.
 	Photo stack	ఫోటోల దొంతర
 	Photos	ఫోటోలు
 	Pick a background from the theme colours.	థీమ్ రంగుల నుండి బ్యాక్‌గ్రౌండ్ ఎంచుకోండి.
@@ -3678,6 +3746,7 @@
 	PowerPoint Presentation (*.pptx)	PowerPoint ప్రజెంటేషన్ (*.pptx)
 	PowerPoint…	PowerPoint…
 	Practice (not scored)	ప్రాక్టీస్ (స్కోర్ లేదు)
+	Practice: {lesson}	ప్రాక్టీస్: {lesson}
 	Predefined process	ముందే ఉన్న ప్రాసెస్
 	Preferences	ప్రిఫరెన్సెస్
 	Preferences…	ప్రిఫరెన్సెస్…
@@ -3729,6 +3798,7 @@
 	Publish settings	పబ్లిష్ సెట్టింగ్‌లు
 	Publish the course for the web or an LMS.	కోర్సును వెబ్ లేదా LMS కోసం పబ్లిష్ చేయండి.
 	Publish this folder to the CourseCraft LTI server, then launch it from your platform.	ఈ ఫోల్డర్‌ను CourseCraft LTI సర్వర్‌కు పబ్లిష్ చేసి, మీ ప్లాట్‌ఫామ్ నుండి లాంచ్ చేయండి.
+	Publish your course	మీ కోర్సును పబ్లిష్ చేయండి
 	Published to {file_name}	{file_name} కు పబ్లిష్ చేశాం
 	Publishing is not available in this build	ఈ బిల్డ్‌లో పబ్లిష్ అందుబాటులో లేదు
 	Publishing stopped unexpectedly. Try again.	పబ్లిష్ చేయడం అనుకోకుండా ఆగిపోయింది. మళ్లీ ప్రయత్నించండి.
@@ -3757,6 +3827,7 @@
 	Question banks	ప్రశ్నల బ్యాంక్‌లు
 	Question circle	ప్రశ్న వృత్తం
 	Question prompt	ప్రశ్న టెక్స్ట్
+	Question settings…	ప్రశ్న సెట్టింగ్‌లు…
 	Question slides from a spreadsheet.	స్ప్రెడ్‌షీట్ నుండి ప్రశ్న స్లైడ్‌లు.
 	Question text	ప్రశ్న టెక్స్ట్
 	Question type	ప్రశ్న రకం
@@ -3772,6 +3843,7 @@
 	Quick Access Toolbar is full	క్విక్ యాక్సెస్ టూల్‌బార్ నిండింది
 	Quick Knowledge Check	చిన్న నాలెడ్జ్ చెక్
 	Quick Styles	క్విక్ స్టైల్స్
+	Quick check	క్విక్ చెక్
 	Quiet studio for long compliance courses	పొడవైన కంప్లయన్స్ కోర్సులకు ప్రశాంత స్టూడియో
 	Quit	క్విట్ చేయి
 	Quit is desktop-only — close the browser tab to quit	క్విట్ డెస్క్‌టాప్‌లో మాత్రమే — క్విట్ కావడానికి బ్రౌజర్ ట్యాబ్ మూసేయండి
@@ -3801,6 +3873,7 @@
 	Re-encoding media…	మీడియాను రీ-ఎన్‌కోడ్ చేస్తోంది…
 	Re-record	మళ్లీ రికార్డ్ చేయి
 	Re-transcribe…	మళ్లీ ట్రాన్‌స్క్రైబ్ చేయి…
+	Read more	మరింత చదవండి
 	Read-only variables the player keeps up to date	ప్లేయర్ అప్‌డేట్ చేస్తూ ఉండే, చదవడానికి మాత్రమే వేరియబుల్‌లు
 	Reading direction	చదివే దిశ
 	Reading part {part} of {total}	{total} లో {part}వ భాగం చదువుతోంది
@@ -4325,6 +4398,7 @@
 	Select a slide to edit tab order.	ట్యాబ్ క్రమం సవరించడానికి ఒక స్లైడ్ ఎంచుకోండి.
 	Select a slide to insert text	టెక్స్ట్ ఇన్‌సర్ట్ చేయడానికి ఒక స్లైడ్ ఎంచుకోండి
 	Select a slide to paste into	పేస్ట్ చేయడానికి ఒక స్లైడ్ ఎంచుకోండి
+	Select a slide to see it on a phone.	ఫోన్‌లో చూడటానికి ఒక స్లైడ్ ఎంచుకోండి.
 	Select a slide to write its notes.	నోట్స్ రాయడానికి ఒక స్లైడ్ ఎంచుకోండి.
 	Select a symbol first	ముందు ఒక గుర్తు ఎంచుకోండి
 	Select a table cell first	ముందు ఒక పట్టిక గడిని ఎంచుకోండి
@@ -4381,6 +4455,7 @@
 	Select one object	ఒక ఆబ్జెక్ట్ మాత్రమే ఎంచుకోండి
 	Select one object or group first	ముందు ఒక ఆబ్జెక్ట్ లేదా గ్రూప్ ఎంచుకోండి
 	Select one object or group to copy its animations	యానిమేషన్‌లు కాపీ చేయడానికి ఒక ఆబ్జెక్ట్ లేదా గ్రూప్ ఎంచుకోండి
+	Select one object to move it	కదిలించడానికి ఒక ఆబ్జెక్ట్ ఎంచుకోండి
 	Select one or more pictures	ఒకటి లేదా ఎక్కువ చిత్రాలు ఎంచుకోండి
 	Select one picture	ఒక చిత్రం మాత్రమే ఎంచుకోండి
 	Select one picture, video or audio	ఒక చిత్రం, వీడియో లేదా ఆడియో ఎంచుకోండి
@@ -4403,6 +4478,8 @@
 	Select triggers first	ముందు ట్రిగ్గర్‌లను ఎంచుకోండి
 	Select two or more cells first	ముందు రెండు లేదా ఎక్కువ గడులు ఎంచుకోండి
 	Select two or more slides to preview them	ప్రివ్యూ చేయడానికి రెండు లేదా ఎక్కువ స్లైడ్‌లు ఎంచుకోండి
+	Select your new layer in {panel}, add a {text_box} or {shape}, and write a short message on it.	{panel} ప్యానెల్‌లో మీ కొత్త లేయర్ ఎంచుకుని, {text_box} లేదా {shape} జోడించి, దానిపై ఒక చిన్న మెసేజ్ రాయండి.
+	Select your shape or picture, open the {tab} tab, and pick an effect under {group}.	మీ ఆకారం లేదా చిత్రాన్ని ఎంచుకుని, {tab} ట్యాబ్ తెరిచి, {group} కింద ఒక ఎఫెక్ట్ ఎంచుకోండి.
 	Selected	సెలెక్టెడ్
 	Selected cell: click an edge to add or remove it	ఎంచుకున్న గడి: జోడించడానికి లేదా తీసేయడానికి అంచుపై క్లిక్ చేయండి
 	Selected results slide no longer exists.	ఎంచుకున్న ఫలితాల స్లైడ్ ఇప్పుడు లేదు.
@@ -4462,6 +4539,7 @@
 	Set how many tries learners get on this question.	ఈ ప్రశ్నకు లెర్నర్‌లకు ఎన్ని ప్రయత్నాలు ఉండాలో సెట్ చేయండి.
 	Set input	ఇన్‌పుట్ సెట్ చేయి
 	Set link	లింక్ సెట్ చేయి
+	Set many questions	పలు ప్రశ్నలు సెట్ చేయి
 	Set marker	మార్కర్ సెట్ చేయి
 	Set media options	మీడియా ఆప్షన్లు సెట్ చేయి
 	Set menu options	మెనూ ఎంపికలు సెట్ చేయి
@@ -4613,6 +4691,7 @@
 	Show layer {layer} and hide the other layers	{layer} లేయర్ చూపి, ఇతర లేయర్‌లను దాచు
 	Show layer {layer} and keep the other layers	{layer} లేయర్ చూపి, ఇతర లేయర్‌లను ఉంచు
 	Show objects off the slide	స్లైడ్ బయటి ఆబ్జెక్ట్‌లు చూపు
+	Show on phones	ఫోన్‌లలో చూపించు
 	Show only the wrong answers	తప్పు జవాబులు మాత్రమే చూపు
 	Show only those needing attention	చూడాల్సినవి మాత్రమే చూపు
 	Show or hide draggable alignment guides.	లాగగల అలైన్‌మెంట్ గైడ్‌లను చూపండి లేదా దాచండి.
@@ -4651,6 +4730,7 @@
 	Shrink & turn	కుదించి తిప్పు
 	Shrink Font	ఫాంట్ తగ్గించు
 	Shrink text on overflow	సరిపోకపోతే టెక్స్ట్ చిన్నది చేయి
+	Shuffle	షఫుల్ చేయి
 	Shuffle Answers	జవాబులు షఫుల్ చేయి
 	Shuffle choices	ఎంపికలు షఫుల్ చేయి
 	Shuffled each attempt	ప్రతి ప్రయత్నానికి షఫుల్ అవుతాయి
@@ -4668,6 +4748,7 @@
 	Size and Position…	సైజ్, స్థానం…
 	Size and position match Normal	సైజ్, స్థానం నార్మల్ స్టేట్‌తో సరిపోతున్నాయి
 	Skip	దాటవేయి
+	Skip step	స్టెప్ దాటవేయి
 	Skipped 1 file (reached the {max} state limit).	1 ఫైల్ వదిలేశాం ({max} స్టేట్‌ల పరిమితి చేరింది).
 	Skipped {n} image that changed or no longer exists.	మారిన లేదా ఇప్పుడు లేని {n} చిత్రాన్ని వదిలేశాం.
 	Skipped {n} images that changed or no longer exist.	మారిన లేదా ఇప్పుడు లేని {n} చిత్రాలను వదిలేశాం.
@@ -4857,6 +4938,8 @@
 	Start over	మొదటి నుండి
 	Start screen	స్టార్ట్ స్క్రీన్
 	Start selected objects here	ఎంచుకున్న ఆబ్జెక్ట్‌లను ఇక్కడ మొదలుపెట్టు
+	Start the selected objects one after another, with a gap between them.	ఎంచుకున్న ఆబ్జెక్ట్‌లను మధ్యలో కొంత గ్యాప్‌తో ఒకదాని తర్వాత ఒకటి ప్రారంభించు.
+	Start the selected objects one after another.	ఎంచుకున్న ఆబ్జెక్ట్‌లను ఒకదాని తర్వాత ఒకటి ప్రారంభించు.
 	Start this bullet here	ఈ బుల్లెట్‌ను ఇక్కడ మొదలుపెట్టు
 	Start time for {name}	{name} మొదలయ్యే సమయం
 	Start timer	టైమర్ మొదలుపెట్టు
@@ -4887,6 +4970,8 @@
 	Step {num} never ran: an earlier step left the slide, opened a lightbox or ended the course.	దశ {num} అమలు కాలేదు: అంతకుముందు దశ స్లైడ్ నుండి వెళ్లింది, లైట్‌బాక్స్ తెరిచింది లేదా కోర్సును ముగించింది.
 	Step {num} ran: {action}.	దశ {num} అమలైంది: {action}.
 	Step {num} was skipped: {detail}.	దశ {num} దాటవేయబడింది: {detail}.
+	Step {step} of {total}	{total} లో స్టెప్ {step}
+	Step {step} of {total}: {text}	{total} లో స్టెప్ {step}: {text}
 	Stepped	మెట్ల ఆకారం
 	Steps	దశలు
 	Steps to reproduce	మళ్లీ జరగడానికి చేసే దశలు
@@ -4990,6 +5075,7 @@
 	Taken off the quiz score for a wrong answer. The score never goes below zero.	తప్పు జవాబుకు క్విజ్ స్కోర్ నుండి తీసివేయబడుతుంది. స్కోర్ సున్నా కంటే కిందికి పోదు.
 	Takes effect the next time CourseCraft starts. Try OpenGL if the window flickers.	CourseCraft మళ్లీ మొదలైనప్పుడు అమలవుతుంది. విండో మినుకుమంటే OpenGL ప్రయత్నించండి.
 	Takes the place of Previous and Next until the question is answered.	ప్రశ్నకు సమాధానం ఇచ్చే వరకు మునుపటి మరియు తదుపరి బటన్ల స్థానంలో ఉంటుంది.
+	Takes this off the list. It comes back if you change what it is about.	దీన్ని జాబితా నుండి తీసేస్తుంది. దీనికి సంబంధించిన దాన్ని మీరు మారిస్తే మళ్లీ వస్తుంది.
 	Tall reflection	పొడవైన ప్రతిబింబం
 	Taped corners	టేప్ వేసిన మూలలు
 	Target	టార్గెట్
@@ -5127,6 +5213,7 @@
 	The course's languages and translation files.	కోర్సు భాషలు, అనువాద ఫైళ్లు.
 	The current scene's position in the course (1 is the first scene).	కోర్సులో ప్రస్తుత సీన్ స్థానం (మొదటి సీన్ 1).
 	The current scene's title.	ప్రస్తుత సీన్ టైటిల్.
+	The current slide as a phone shows it, beside the slide.	ప్రస్తుత స్లైడ్ ఫోన్‌లో ఎలా కనిపిస్తుందో, స్లైడ్ పక్కనే.
 	The current slide's identifier.	ప్రస్తుత స్లైడ్ ఐడెంటిఫైయర్.
 	The current slide's number in the menu (0 when it is hidden from the menu).	మెనూలో ప్రస్తుత స్లైడ్ నంబర్ (మెనూలో దాచి ఉంటే 0).
 	The current slide's position in its scene.	దాని సీన్‌లో ప్రస్తుత స్లైడ్ స్థానం.
@@ -5337,6 +5424,7 @@
 	This is already the first scene	ఇది ఇప్పటికే మొదటి సీన్
 	This is already the last scene	ఇది ఇప్పటికే చివరి సీన్
 	This is everything that would be shared besides your text.	మీ టెక్స్ట్ కాకుండా షేర్ చేయబడేది ఇదంతా మాత్రమే.
+	This is fine	ఇది పర్వాలేదు
 	This is the end of the preview	ఇది ప్రివ్యూ ముగింపు
 	This label is too long	ఈ లేబుల్ మరీ పొడవుగా ఉంది
 	This language has no texts to translate	ఈ భాషలో అనువదించడానికి టెక్స్ట్‌లు లేవు
@@ -5346,9 +5434,11 @@
 	This look has a problem that stops it being saved as a pack.	ఈ రూపంలో దాన్ని ప్యాక్‌గా సేవ్ చేయనివ్వని సమస్య ఉంది.
 	This model follows the course's language ({language}).	ఈ మోడల్ కోర్సు భాషను ({language}) అనుసరిస్తుంది.
 	This model understands English only.	ఈ మోడల్‌కు ఇంగ్లీష్ మాత్రమే అర్థమవుతుంది.
+	This note blocks clicks until it is fixed.	సరిచేసే వరకు ఈ నోట్ క్లిక్‌లను అడ్డుకుంటుంది.
 	This object already has the maximum of {max} states. Skipped 1 file.	ఈ ఆబ్జెక్ట్‌కు ఇప్పటికే గరిష్ఠంగా {max} స్టేట్‌లు ఉన్నాయి. 1 ఫైల్ వదిలేశాం.
 	This object already has the maximum of {max} states. Skipped {skipped} files.	ఈ ఆబ్జెక్ట్‌కు ఇప్పటికే గరిష్ఠంగా {max} స్టేట్‌లు ఉన్నాయి. {skipped} ఫైళ్లు వదిలేశాం.
 	This object already has the maximum of {n} states.	ఈ ఆబ్జెక్ట్‌కు ఇప్పటికే గరిష్ఠంగా {n} స్టేట్‌లు ఉన్నాయి.
+	This object is not in the phone column	ఈ ఆబ్జెక్ట్ ఫోన్ కాలమ్‌లో లేదు
 	This object isn't in a group	ఈ ఆబ్జెక్ట్ ఏ గ్రూప్‌లోనూ లేదు
 	This opens GitHub in your browser. Nothing is sent until you submit it there. You need a free GitHub account; if you don't have one, use Copy.	ఇది మీ బ్రౌజర్‌లో GitHub తెరుస్తుంది. మీరు అక్కడ సబ్మిట్ చేసే వరకు ఏమీ వెళ్లదు. మీకు ఉచిత GitHub అకౌంట్ అవసరం; లేకపోతే కాపీ చేయి వాడండి.
 	This pack has no slide designs.	ఈ ప్యాక్‌లో స్లైడ్ డిజైన్‌లు లేవు.
@@ -5381,6 +5471,7 @@
 	This slide already has a question	ఈ స్లైడ్‌లో ఇప్పటికే ప్రశ్న ఉంది
 	This slide already uses the theme background	ఈ స్లైడ్ ఇప్పటికే థీమ్ బ్యాక్‌గ్రౌండ్‌ను వాడుతోంది
 	This slide draws questions from a bank. Edit the draw in Properties.	ఈ స్లైడ్ బ్యాంక్ నుండి ప్రశ్నలు తీసుకుంటుంది. ప్రాపర్టీస్‌లో డ్రా సవరించండి.
+	This slide draws questions from a question bank. Select a slide in the bank to see it on a phone.	ఈ స్లైడ్ ప్రశ్నల బ్యాంక్ నుండి ప్రశ్నలను తీసుకుంటుంది. ఫోన్‌లో చూడటానికి బ్యాంక్‌లోని ఒక స్లైడ్ ఎంచుకోండి.
 	This slide has no master	ఈ స్లైడ్‌కు మాస్టర్ లేదు
 	This slide has no notes. Text written in its notes shows here, to read while recording.	ఈ స్లైడ్‌కు నోట్స్ లేవు. రికార్డింగ్ చేసేటప్పుడు చదవడానికి, నోట్స్‌లో రాసిన టెక్స్ట్ ఇక్కడ కనిపిస్తుంది.
 	This slide has no picture to use.	ఈ స్లైడ్‌లో వాడటానికి చిత్రం లేదు.
@@ -5391,6 +5482,12 @@
 	This slide is already the start slide of its scene	ఈ స్లైడ్ ఇప్పటికే దాని సీన్ ప్రారంభ స్లైడ్
 	This slide only	ఈ స్లైడ్ మాత్రమే
 	This slide requires videos to be watched before Next, but has no video objects; Next will be unlocked immediately.	“తదుపరి”కి ముందు ఈ స్లైడ్‌లోని వీడియోలు చూడటం తప్పనిసరి, కానీ ఇందులో వీడియో ఆబ్జెక్ట్‌లు లేవు; “తదుపరి” వెంటనే అన్‌లాక్ అవుతుంది.
+	This slide shows whole on a phone	ఈ స్లైడ్ ఫోన్‌లో పూర్తిగా కనిపిస్తుంది
+	This slide shows whole on a phone because an object can be dragged anywhere on it.	దీనిపై ఎక్కడైనా ఆబ్జెక్ట్‌ను డ్రాగ్ చేయవచ్చు కాబట్టి ఈ స్లైడ్ ఫోన్‌లో పూర్తిగా కనిపిస్తుంది.
+	This slide shows whole on a phone because everything on it overlaps or belongs together.	దీనిపై ఉన్నవన్నీ ఒకదానిపై ఒకటి ఉన్నాయి లేదా కలిసి ఉండాలి కాబట్టి ఈ స్లైడ్ ఫోన్‌లో పూర్తిగా కనిపిస్తుంది.
+	This slide shows whole on a phone because it has a spotlight.	దీనికి స్పాట్‌లైట్ ఉంది కాబట్టి ఈ స్లైడ్ ఫోన్‌లో పూర్తిగా కనిపిస్తుంది.
+	This slide shows whole on a phone because nothing but a background shows on it.	దీనిపై బ్యాక్‌గ్రౌండ్ తప్ప మరేమీ కనిపించదు కాబట్టి ఈ స్లైడ్ ఫోన్‌లో పూర్తిగా కనిపిస్తుంది.
+	This slide shows whole on a phone because what stands on its picture would be too small to touch.	దాని చిత్రంపై ఉన్నది టచ్ చేయడానికి మరీ చిన్నగా ఉంటుంది కాబట్టి ఈ స్లైడ్ ఫోన్‌లో పూర్తిగా కనిపిస్తుంది.
 	This slide's master does not exist	ఈ స్లైడ్ మాస్టర్ లేదు
 	This slot already uses its automatic colour	ఈ స్లాట్ ఇప్పటికే ఆటోమేటిక్ రంగు వాడుతోంది
 	This slot requires a colour	ఈ స్లాట్‌కు రంగు తప్పనిసరి
@@ -5426,6 +5523,7 @@
 	Tick the objects that are answers, then mark the correct one.	జవాబులైన ఆబ్జెక్ట్‌లకు టిక్ పెట్టి, సరైనది గుర్తించండి.
 	Tile	టైల్
 	Time	సమయం
+	Time between them	వాటి మధ్య సమయం
 	Time limit	సమయ పరిమితి
 	Timed by	సమయం నిర్ణయించేది
 	Timeline	టైమ్‌లైన్
@@ -5470,6 +5568,7 @@
 	Top left	పై ఎడమ
 	Top left corner	పై ఎడమ మూల
 	Top right	పై కుడి
+	Top to bottom, as you read	చదివే క్రమంలో, పై నుండి కిందకు
 	Torn paper	చిరిగిన కాగితం
 	Total row	మొత్తం వరుస
 	Total {size}	మొత్తం {size}
@@ -5550,18 +5649,24 @@
 	Trust this content	ఈ కంటెంట్‌ను నమ్ము
 	Try Again	మళ్లీ ప్రయత్నించండి
 	Try Again layer	మళ్లీ ప్రయత్నించండి లేయర్
+	Try a button	బటన్ ప్రయత్నించి చూడండి
 	Try again	మళ్లీ ప్రయత్నించండి
 	Turn	తిప్పు
 	Turn off	ఆఫ్ చేయి
+	Turn off autoplay	ఆటోప్లే ఆఫ్ చేయి
 	Turn on	ఆన్ చేయి
 	Turn on Docked Panels first	ముందు డాక్ చేసిన ప్యానెల్‌లు ఆన్ చేయండి
+	Turn on Phone layout	ఫోన్ లేఅవుట్ ఆన్ చేయి
 	Turn on Phone layout in the Player window first	ముందు ప్లేయర్ విండోలో ఫోన్ లేఅవుట్ ఆన్ చేయండి
+	Turn on Phone layout to move blocks	బ్లాక్‌లను కదిలించడానికి ఫోన్ లేఅవుట్ ఆన్ చేయి
 	Turn on Show the player bar first	ముందు "ప్లేయర్ బార్ చూపు" ఆన్ చేయండి
 	Turn on Slide menu first	ముందు "స్లైడ్ మెనూ" ఆన్ చేయండి
 	Turn the player bar on to use this	దీన్ని వాడటానికి ప్లేయర్ బార్ ఆన్ చేయండి
 	Turn this slide into a graded question. Your objects stay where they are.	ఈ స్లైడ్‌ను గ్రేడ్ ఉన్న ప్రశ్నగా మార్చండి. మీ ఆబ్జెక్ట్‌లు ఉన్న చోటే ఉంటాయి.
 	Turn this slide's own objects into a graded question.	ఈ స్లైడ్ సొంత ఆబ్జెక్ట్‌లను గ్రేడ్ ఉన్న ప్రశ్నగా మార్చండి.
 	Turquoise	టర్కాయిస్
+	Tutorial complete: {title}	ట్యుటోరియల్ పూర్తయింది: {title}
+	Tutorials	ట్యుటోరియల్‌లు
 	Two cards	రెండు కార్డ్‌లు
 	Two columns	రెండు కాలమ్‌లు
 	Two decimals (3.50)	రెండు దశాంశాలు (3.50)
@@ -5573,8 +5678,10 @@
 	Type a message first	ముందు ఒక మెసేజ్ టైప్ చేయండి
 	Type a name first	ముందు ఒక పేరు టైప్ చేయండి
 	Type a name for the group	గ్రూప్‌కు పేరు టైప్ చేయండి
+	Type a number of seconds for the time between objects	ఆబ్జెక్ట్‌ల మధ్య సమయానికి సెకన్ల సంఖ్యను టైప్ చేయండి
 	Type a number of seconds in each field	ప్రతి ఫీల్డ్‌లో సెకన్ల సంఖ్య టైప్ చేయండి
 	Type a replacement	బదులుగా పెట్టేది టైప్ చేయండి
+	Type a title for your slide, then click an empty part of the slide when you are done.	మీ స్లైడ్‌కు టైటిల్ టైప్ చేసి, పూర్తయ్యాక స్లైడ్‌లోని ఖాళీ భాగంలో క్లిక్ చేయండి.
 	Type at least one accepted answer.	కనీసం ఒక అంగీకరించే జవాబు టైప్ చేయండి.
 	Type at most 50 accepted answers.	గరిష్ఠంగా 50 అంగీకరించే జవాబులు టైప్ చేయండి.
 	Type cover	టెక్స్ట్ కవర్
@@ -5589,6 +5696,8 @@
 	UPPERCASE	పెద్ద అక్షరాలు
 	URL	URL
 	Uncover	అన్‌కవర్
+	Under {panel}, click the circle beside another choice to mark it as the right answer.	{panel} కింద, సరైన జవాబుగా గుర్తించడానికి మరో ఎంపిక పక్కనున్న సర్కిల్‌ను క్లిక్ చేయండి.
+	Under {section}, click {fix} to fix the warning.	{section} కింద, హెచ్చరికను సరిచేయడానికి {fix} బటన్ క్లిక్ చేయండి.
 	Underline	అండర్‌లైన్
 	Undo	అన్‌డూ
 	Undo History…	అన్‌డూ హిస్టరీ…
@@ -5672,6 +5781,7 @@
 	Use recording	రికార్డింగ్ వాడు
 	Use rounded strokes for the selected icon.	ఎంచుకున్న ఐకాన్‌కు గుండ్రని స్ట్రోక్‌లు వాడండి.
 	Use sharp corners for the selected icon.	ఎంచుకున్న ఐకాన్‌కు పదునైన మూలలు వాడండి.
+	Use slide text as title	టైటిల్‌గా స్లైడ్ టెక్స్ట్ వాడు
 	Use text box…	టెక్స్ట్ బాక్స్ వాడు…
 	Use text box… (add one first)	టెక్స్ట్ బాక్స్ వాడు… (ముందు ఒకటి జోడించండి)
 	Use the dark editor appearance.	ఎడిటర్‌లో డార్క్ రూపం వాడండి.
@@ -5789,6 +5899,7 @@
 	Wait for the suggestions to finish	సూచనలు పూర్తయ్యే వరకు ఆగండి
 	Wait for the transcription to finish	ట్రాన్‌స్క్రిప్షన్ పూర్తయ్యే వరకు ఆగండి
 	Wait for translation to finish	అనువాదం పూర్తయ్యే వరకు ఆగండి
+	Walk through guided lessons in a practice course.	ప్రాక్టీస్ కోర్సులో గైడెడ్ పాఠాల ద్వారా స్టెప్ బై స్టెప్ నేర్చుకోండి.
 	Warm paper	వెచ్చని కాగితం
 	Warning	హెచ్చరిక
 	Warnings about this pack	ఈ ప్యాక్ గురించి హెచ్చరికలు
@@ -5810,6 +5921,7 @@
 	Webcam recording needs the desktop app	వెబ్‌క్యామ్ రికార్డింగ్‌కు డెస్క్‌టాప్ యాప్ కావాలి
 	Webcam video added	వెబ్‌క్యామ్ వీడియో జోడించాం
 	Weight	మందం
+	Welcome	స్వాగతం
 	Welcome Screen	వెల్కమ్ స్క్రీన్
 	Welcome screen	వెల్కమ్ స్క్రీన్
 	What CourseCraft sends to the LMS when the learner finishes. Match what your LMS expects.	లెర్నర్ పూర్తి చేసినప్పుడు CourseCraft LMSకి పంపేది. మీ LMS అడిగే దానికి తగ్గట్టుగా ఎంచుకోండి.
@@ -5931,6 +6043,7 @@
 	You clicked {name}.	మీరు {name} క్లిక్ చేశారు.
 	You double-clicked {name}	మీరు {name} డబుల్-క్లిక్ చేశారు
 	You double-clicked {name}.	మీరు {name} డబుల్-క్లిక్ చేశారు.
+	You finished "{lesson}". This practice course stays open so you can keep exploring.	మీరు "{lesson}" పూర్తి చేశారు. మీరు ఇంకా చూడటానికి ఈ ప్రాక్టీస్ కోర్సు తెరిచే ఉంటుంది.
 	You have no theme packs yet. Open a pack file, or save the course's theme as a pack.	మీ దగ్గర ఇంకా థీమ్ ప్యాక్‌లు లేవు. ప్యాక్ ఫైల్ తెరవండి, లేదా కోర్సు థీమ్‌ను ప్యాక్‌గా సేవ్ చేయండి.
 	You hovered over {name}	మీరు {name}పై హోవర్ చేశారు
 	You hovered over {name}.	మీరు {name}పై హోవర్ చేశారు.
@@ -5945,6 +6058,8 @@
 	You swiped to Next.	మీరు తదుపరికి స్వైప్ చేశారు.
 	You swiped to Previous.	మీరు మునుపటికి స్వైప్ చేశారు.
 	Your changes will be lost if you don't save them.	మీరు సేవ్ చేయకపోతే మీ మార్పులు పోతాయి.
+	Your first quiz	మీ మొదటి క్విజ్
+	Your first slide	మీ మొదటి స్లైడ్
 	Your name	మీ పేరు
 	Your own buttons	మీ సొంత బటన్‌లు
 	Your own menu	మీ సొంత మెనూ
@@ -6220,6 +6335,7 @@
 	{matches} on {slides}	{matches} ({slides})
 	{mb} MB	{mb} MB
 	{media} reaches {time}	{media} {time}కు చేరినప్పుడు
+	{minutes} min	{minutes} నిమి
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (బటన్ గ్రూప్)
@@ -6287,6 +6403,7 @@
 	{n} question more than asked for was left out.	అడిగిన దానికంటే ఎక్కువైన {n} ప్రశ్న వదిలేయబడింది.
 	{n} questions	{n} ప్రశ్నలు
 	{n} questions more than asked for were left out.	అడిగిన దానికంటే ఎక్కువైన {n} ప్రశ్నలు వదిలేయబడ్డాయి.
+	{n} questions selected	{n} ప్రశ్నలు ఎంచుకోబడ్డాయి
 	{n} s	{n} సె
 	{n} scene	{n} సీన్
 	{n} scenes	{n} సీన్‌లు
@@ -6347,6 +6464,7 @@
 	{place} › Captions at {time}	{place} › {time} వద్ద క్యాప్షన్‌లు
 	{place} › {label}	{place} › {label}
 	{place} › {layer} › {label}	{place} › {layer} › {label}
+	{place}: {label}	{place}: {label}
 	{place}\n{sentence}	{place}\n{sentence}
 	{points} points	{points} పాయింట్‌లు
 	{prefix} {command}	{prefix} {command}
@@ -6375,6 +6493,8 @@
 	{text} on {background}	{background}పై {text}
 	{timeline} reaches {cue}	{timeline} {cue} కు చేరినప్పుడు
 	{timeline} reaches {time}	{timeline} {time} కు చేరినప్పుడు
+	{title}, {minutes}	{title}, {minutes}
+	{title}, {minutes}, done	{title}, {minutes}, పూర్తయింది
 	{title}: {reason} — needs a manual test	{title}: {reason} — మాన్యువల్‌గా టెస్ట్ చేయాలి
 	{translated} translated, {attention} need attention.	{translated} అనువదించాం, {attention} గమనించాల్సి ఉంది.
 	{type}. Uses: {n}	{type}. వాడకాలు: {n}
@@ -6445,6 +6565,7 @@
 @id	component.insert	కాంపోనెంట్ ఇన్‌సర్ట్ చేయి
 @id	component.rename	కాంపోనెంట్ పేరు మార్చు
 @id	component.reset	కాంపోనెంట్ లాగే చేయి
+@id	course.accept_finding	యాక్సెసిబిలిటీ సూచనను అంగీకరించు
 @id	course.add_finish_button	ముగించు బటన్ జోడించు
 @id	course.add_font	ఫాంట్ జోడించు
 @id	course.audit	యాక్సెసిబిలిటీ చెక్
@@ -6452,6 +6573,7 @@
 @id	course.export_player	ప్లేయర్ సెట్టింగ్‌లు ఎక్స్‌పోర్ట్ చేయి
 @id	course.export_xliff	అనువాదం ఎక్స్‌పోర్ట్ చేయి
 @id	course.find	ఫైండ్, రీప్లేస్
+@id	course.fix_accessibility	యాక్సెసిబిలిటీ సమస్యలు సరిచేయి
 @id	course.fix_contrast	చదవడం కష్టమైన రంగులు సరిచేయి
 @id	course.import_outline	అవుట్‌లైన్ నుండి స్లైడ్‌లు
 @id	course.import_player	ప్లేయర్ సెట్టింగ్‌లు ఇంపోర్ట్ చేయి
@@ -6557,6 +6679,7 @@
 @id	object.move_to_layer	లేయర్‌కు తరలించు
 @id	object.paste	పేస్ట్ చేయి
 @id	object.patch_state	స్టేట్ సవరించు
+@id	object.phone_move	ఫోన్‌లలో బ్లాక్ కదిలించు
 @id	object.regroup	మళ్లీ గ్రూప్ చేయి
 @id	object.remove_emphasis	ఎంఫసిస్ తీసేయి
 @id	object.remove_motion_path	మోషన్ పాత్ తీసేయి
@@ -6608,6 +6731,7 @@
 @id	panel.GridGuides	గ్రిడ్, గైడ్‌లు
 @id	panel.Layers	స్లైడ్ లేయర్‌లు
 @id	panel.Notes	నోట్స్
+@id	panel.Phone	ఫోన్ వ్యూ
 @id	panel.Properties	ప్రాపర్టీస్
 @id	panel.Question	ప్రశ్న
 @id	panel.Slides	స్లైడ్‌లు
@@ -6652,6 +6776,7 @@
 @id	question.set_feedback_mode	ఫీడ్‌బ్యాక్ మోడ్ సెట్ చేయి
 @id	question.set_hotspot_image	హాట్‌స్పాట్ చిత్రం సెట్ చేయి
 @id	question.set_kind	ప్రశ్న రకం సెట్ చేయి
+@id	question.set_many	పలు ప్రశ్నలు సెట్ చేయి
 @id	question.set_markers	హాట్‌స్పాట్ మార్కర్‌లు సెట్ చేయి
 @id	question.set_options	ప్రశ్న ఎంపికలు సెట్ చేయి
 @id	question.set_prompt_frame	ప్రశ్న టెక్స్ట్ పెట్టు
@@ -6740,6 +6865,7 @@
 @id	theme.set_color_slot	థీమ్ రంగు స్లాట్ సెట్ చేయి
 @id	theme.set_palette	థీమ్ ప్యాలెట్ సెట్ చేయి
 @id	theme.set_palette_color	ప్యాలెట్ రంగు మార్చు
+@id	timing.stagger	ఒకదాని తర్వాత ఒకటి
 @id	transcript.to_webvtt	నరేషన్ క్యాప్షన్‌లు
 @id	trigger.add	కొత్త ట్రిగ్గర్
 @id	trigger.delete	ట్రిగ్గర్ తొలగించు
@@ -7139,4 +7265,4 @@ timeline target	this layer	ఈ లేయర్ టైమ్‌లైన్
 timeline target	timeline	టైమ్‌లైన్
 verb	Format	ఫార్మాట్ చేయి
 verb	Open…	తెరువు…
-# end-of-catalog 7128
+# end-of-catalog 7254

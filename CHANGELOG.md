@@ -4,7 +4,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
-- **The interface in every language:** the texts that 0.24.0 added, and the notes of the accessibility check, **Test course** and **Why?**, are now translated in all 26 languages. Before, 25 of them showed these 266 texts in English.
+- **The interface in every language:** the texts that 0.24.0 added, and the notes of the accessibility check, **Test course** and **Why?**, are now translated in all 26 languages, and so is everything new in this version. Before, 25 of them showed these 266 texts in English.
 - **Fix buttons in the accessibility check:** many findings in **Check course** now have a button that repairs them, and **Fix all** does the safe ones in one go. Where a person has to decide, the button opens the right field or window. **This is fine** takes a finding off the list; it comes back if you change what it is about. These answers are kept in your project file, but an older CourseCraft that saves the file drops them.
 - **Many questions at once:** select several question slides, and the Question panel sets points, points off, attempts, shuffle and the time limit for all of them. Only what you change is changed.
 - **One after another:** select objects, choose Animations › One after another… (or right-click a row of the timeline), set the time between them, and they start in turn. It can also give a fade to those without an entrance.

@@ -126,6 +126,7 @@
 	A bar or ring bound to a variable.	Ein Balken oder Ring, der an eine Variable gekoppelt ist.
 	A bold technical look: near black, one vivid accent, thick bars and square corners.	Markanter technischer Look: fast Schwarz, ein leuchtender Akzent, kräftige Balken und gerade Ecken.
 	A built-in look for the whole table. It replaces the cells' own fills and borders.	Ein fertiges Aussehen für die ganze Tabelle. Ersetzt eigene Füllungen und Rahmen der Zellen.
+	A button that opens a layer	Eine Schaltfläche, die eine Ebene öffnet
 	A calm corporate look: deep blue green, a slim side rail and quiet panels.	Ruhiger Business-Look: tiefes Blaugrün, schmale Seitenleiste und zurückhaltende Flächen.
 	A calm look for long courses. 	Ein ruhiger Look für lange Kurse. 
 	A calm look for short courses.	Ein ruhiger Look für kurze Kurse.
@@ -232,6 +233,8 @@
 	Accent 6	Akzent 6
 	Accent colour	Akzentfarbe
 	Accents	Akzente
+	Accept accessibility finding	Hinweis zur Barrierefreiheit akzeptieren
+	Accepted ({n})	Akzeptiert ({n})
 	Accepted answer	Gültige Antwort
 	Accepted answers	Gültige Antworten
 	Accepted answers, one per line:	Gültige Antworten, eine pro Zeile:
@@ -262,7 +265,9 @@
 	Add Submit button	Schaltfläche „Senden“ hinzufügen
 	Add Try Again layer	Ebene „Erneut versuchen“ hinzufügen
 	Add a button	Schaltfläche hinzufügen
+	Add a button below, then show a layer when it is clicked.	Fügen Sie unten eine Schaltfläche hinzu und zeigen Sie eine Ebene an, wenn darauf geklickt wird.
 	Add a button to the last slide that completes the course	Fügt auf der letzten Folie eine Schaltfläche hinzu, die den Kurs abschließt
+	Add a button, make a layer with a message, connect them with a trigger, and preview it.	Fügen Sie eine Schaltfläche hinzu, erstellen Sie eine Ebene mit einer Nachricht, verbinden Sie beide mit einem Trigger und testen Sie das in der Vorschau.
 	Add a clickable link to open a web address or jump to a slide.	Einen anklickbaren Link hinzufügen, der eine Webadresse öffnet oder zu einer Folie springt.
 	Add a cue at the playhead that doesn't pause (for triggers)	Einen Cuepoint an der Abspielposition hinzufügen, der nicht anhält (für Trigger)
 	Add a cue at the playhead that pauses the video there	Einen Cuepoint an der Abspielposition hinzufügen, der das Video dort anhält
@@ -277,6 +282,8 @@
 	Add a link	Link hinzufügen
 	Add a menu entry	Menüeintrag hinzufügen
 	Add a motion path on the Animations tab.	Fügen Sie auf der Registerkarte „Animationen“ einen Bewegungspfad hinzu.
+	Add a multiple choice question after this slide.	Fügen Sie nach dieser Folie eine Einfachauswahl-Frage hinzu.
+	Add a multiple choice question, mark the answer, check feedback, and add a results slide.	Fügen Sie eine Einfachauswahl-Frage hinzu, markieren Sie die richtige Antwort, prüfen Sie das Feedback und fügen Sie eine Ergebnisfolie hinzu.
 	Add a new, empty slide master.	Einen neuen, leeren Folienmaster hinzufügen.
 	Add a picture or a video to the question slide	Fügen Sie der Fragenfolie ein Bild oder Video hinzu
 	Add a picture or an audio clip to this feedback layer	Fügen Sie dieser Feedbackebene ein Bild oder einen Audioclip hinzu
@@ -298,10 +305,12 @@
 	Add a slide first	Fügen Sie zuerst eine Folie hinzu
 	Add a slide first.	Fügen Sie zuerst eine Folie hinzu.
 	Add a text box or button to the slide first. An answer can then take its text and look from it (it must have no click trigger)	Fügen Sie der Folie zuerst ein Textfeld oder eine Schaltfläche hinzu. Eine Antwort kann dann Text und Aussehen davon übernehmen (ohne Klick-Trigger)
+	Add a title, insert a shape or picture, animate it, and preview it.	Fügen Sie einen Titel hinzu, fügen Sie eine Form oder ein Bild ein, animieren Sie es und testen Sie das in der Vorschau.
 	Add a trigger that runs when this button is clicked.	Einen Trigger hinzufügen, der beim Klicken auf diese Schaltfläche läuft.
 	Add a trigger to the selected object or the slide.	Dem ausgewählten Objekt oder der Folie einen Trigger hinzufügen.
 	Add a variable first	Fügen Sie zuerst eine Variable hinzu
 	Add accepted answer	Gültige Antwort hinzufügen
+	Add alt text…	Alternativtext hinzufügen…
 	Add an action	Aktion hinzufügen
 	Add an audio clip that plays when the question slide shows	Einen Audioclip hinzufügen, der beim Anzeigen der Fragenfolie läuft
 	Add an emphasis to the selected objects, at the playhead.	Den ausgewählten Objekten an der Abspielposition eine Betonung hinzufügen.
@@ -311,6 +320,7 @@
 	Add at least one slide to the outline	Fügen Sie der Gliederung mindestens eine Folie hinzu
 	Add at least two terms to sort	Fügen Sie mindestens zwei Begriffe zum Sortieren hinzu
 	Add captions from a WebVTT or SRT file.	Untertitel aus einer WebVTT- oder SRT-Datei hinzufügen.
+	Add captions…	Untertitel hinzufügen…
 	Add category	Kategorie hinzufügen
 	Add colour	Farbe hinzufügen
 	Add comment	Kommentar hinzufügen
@@ -319,6 +329,7 @@
 	Add cue point	Cuepoint hinzufügen
 	Add cue point on focused timeline	Cuepoint in der aktiven Zeitleiste hinzufügen
 	Add current colours as a variant	Aktuelle Farben als Variante hinzufügen
+	Add description	Beschreibung hinzufügen
 	Add drag item	Ziehelement hinzufügen
 	Add emphasis	Betonung hinzufügen
 	Add feedback layers	Feedbackebenen hinzufügen
@@ -464,14 +475,17 @@
 	Already at minimum zoom	Schon maximal verkleinert
 	Already at the back	Schon ganz hinten
 	Already at the bottom	Schon ganz unten
+	Already at the bottom of the column	Schon ganz unten in der Spalte
 	Already at the first level	Bereits auf der ersten Stufe
 	Already at the front	Schon ganz vorne
 	Already at the top	Schon ganz oben
+	Already at the top of the column	Schon ganz oben in der Spalte
 	Already automatic	Ist schon automatisch
 	Already first	Schon ganz vorne
 	Already first colour	Schon erste Farbe
 	Already first custom state	Schon erster eigener Zustand
 	Already first option	Ist schon die erste Option
+	Already hidden on phones	Auf Smartphones bereits ausgeblendet
 	Already in front	Schon ganz vorne
 	Already last	Schon ganz hinten
 	Already last colour	Schon letzte Farbe
@@ -536,6 +550,7 @@
 	Applies to the selected object.	Gilt für das ausgewählte Objekt.
 	Applies to the transcription models below and the Kokoro voice. Takes effect the next time a model is loaded.	Gilt für die Transkriptionsmodelle unten und die Kokoro-Stimme. Wirkt beim nächsten Laden eines Modells.
 	Applies to {count} selected objects. A field left empty keeps each object's own value.	Gilt für {count} ausgewählte Objekte. Ein leeres Feld behält den Wert jedes Objekts.
+	Applies to {n} of {m}	Gilt für {n} von {m}
 	Apply	Anwenden
 	Apply Layout	Layout anwenden
 	Apply To All	Auf alle anwenden
@@ -656,6 +671,7 @@
 	Back	Zurück
 	Back action button	Schaltfläche Zurück
 	Back to course	Zurück zum Kurs
+	Back to front	Von hinten nach vorn
 	Back to the slide canvas	Zurück zur Arbeitsfläche
 	Back to the slide canvas.	Zurück zur Arbeitsfläche.
 	Backdrop blur	Hintergrundunschärfe
@@ -991,6 +1007,7 @@
 	Choose whether the video plays automatically or when clicked.	Wählen, ob das Video automatisch oder beim Klicken abgespielt wird.
 	Choose whether the video starts by itself.	Festlegen, ob das Video von selbst startet.
 	Choose which results slide scores this question.	Wählen, welche Ergebnisfolie diese Frage bewertet.
+	Choose {web} or {lms} (SCORM) in the side list. When you click {publish}, CourseCraft asks where to save the zip file or downloads it in your browser.	Wählen Sie links „{web}“ oder „{lms}“ (SCORM). Wenn Sie auf „{publish}“ klicken, fragt CourseCraft, wo die ZIP-Datei gespeichert werden soll, oder lädt sie im Browser herunter.
 	Choose…	Wählen…
 	Chord	Kreissegment
 	Circle	Kreis
@@ -1005,6 +1022,7 @@
 	Clear background	Hintergrund entfernen
 	Clear filter	Filter zurücksetzen
 	Clear filters	Filter zurücksetzen
+	Clear phone place	Smartphone-Position entfernen
 	Clear text formatting	Textformatierung entfernen
 	Click Play to preview captions alongside the media.	Klicken Sie auf „Wiedergeben“, um die Untertitel zusammen mit den Medien zu sehen.
 	Click a cell to edit its text and fill	Klicken Sie auf eine Zelle, um Text und Füllung zu bearbeiten
@@ -1016,6 +1034,9 @@
 	Click on the slide to add a single-line label, or drag to draw a fixed-width text box.	Für eine einzeilige Beschriftung auf die Folie klicken oder ziehen für ein Textfeld mit fester Breite.
 	Click on “{name}”	Klick auf „{name}“
 	Click one or more target regions on an image or slide.	Auf einen oder mehrere Zielbereiche in Bild oder Folie klicken.
+	Click the arrow beside {preview} at the top of the window and choose {whole_course} to try your question and see your score.	Klicken Sie auf den Pfeil neben „{preview}“ oben im Fenster und wählen Sie „{whole_course}“, um Ihre Frage auszuprobieren und Ihre Punktzahl zu sehen.
+	Click the button to see a note.	Klicken Sie auf die Schaltfläche, um einen Hinweis zu sehen.
+	Click the check button at the bottom of the window to open {dialog}.	Klicken Sie unten im Fenster auf die Prüf-Schaltfläche, um „{dialog}“ zu öffnen.
 	Click the picture to place the hotspot, or type its position in pixels.	Klicken Sie auf das Bild, um den Klickpunkt zu setzen, oder geben Sie seine Position in Pixeln ein.
 	Click to add content	Klicken, um Inhalt hinzuzufügen
 	Click to add media	Klicken, um Medien hinzuzufügen
@@ -1030,6 +1051,11 @@
 	Click to select the referenced slide and object	Klicken, um die genannte Folie und das Objekt auszuwählen
 	Click to show it, double-click to edit it	Klicken zum Anzeigen, Doppelklick zum Bearbeiten
 	Click to view error history	Klicken für den Fehlerverlauf
+	Click {base} in {panel}, select your button, open {tab}, click {action}, choose {show_layer}, and click {add}.	Klicken Sie im Bereich „{panel}“ auf „{base}“, wählen Sie Ihre Schaltfläche, öffnen Sie „{tab}“, klicken Sie auf „{action}“, wählen Sie „{show_layer}“ und klicken Sie auf „{add}“.
+	Click {close} in {dialog} to go back to your slide.	Klicken Sie in „{dialog}“ auf „{close}“, um zu Ihrer Folie zurückzukehren.
+	Click {preview} at the top of the window to see how your slide looks and moves.	Klicken Sie oben im Fenster auf „{preview}“, um zu sehen, wie Ihre Folie aussieht und sich bewegt.
+	Click {preview} at the top of the window, then click your button to open the layer.	Klicken Sie oben im Fenster auf „{preview}“ und dann auf Ihre Schaltfläche, um die Ebene zu öffnen.
+	Click {publish} at the top of the window to open {dialog}.	Klicken Sie oben im Fenster auf „{publish}“, um „{dialog}“ zu öffnen.
 	Clicked Next: Next is locked until all videos on this slide are watched.	Auf „Weiter“ geklickt: „Weiter“ ist gesperrt, bis alle Videos auf dieser Folie angesehen wurden.
 	Clicked Next: Next is locked.	Auf „Weiter“ geklickt: „Weiter“ ist gesperrt.
 	Clicked Previous: Previous is locked.	„Zurück“ geklickt: Zurück ist gesperrt.
@@ -1059,6 +1085,7 @@
 	Close the trigger editor to duplicate triggers	Schließen Sie den Trigger-Editor, um Trigger zu duplizieren
 	Close the trigger editor to reorder triggers	Schließen Sie den Trigger-Editor, um Trigger umzusortieren
 	Close this slide's tab	Tab dieser Folie schließen
+	Close tutorial	Tutorial schließen
 	Close window	Fenster schließen
 	Closed	Geschlossen
 	Closed Captions	Untertitel
@@ -1625,6 +1652,7 @@
 	Drag on the slide to place a button.	Auf der Folie ziehen, um eine Schaltfläche zu platzieren.
 	Drag over	Darüberziehen
 	Drag the crop handles on the canvas; Enter applies.	Die Zuschneidegriffe auf der Arbeitsfläche ziehen; Enter übernimmt.
+	Drag the shape or picture to a new spot on the slide.	Ziehen Sie die Form oder das Bild an eine neue Stelle auf der Folie.
 	Drag to draw the {tool}	Ziehen Sie zum Zeichnen ({tool})
 	Draggable	Ziehbar
 	Draggable object	Ziehbares Objekt
@@ -1670,6 +1698,7 @@
 	Duplicates skipped: {n}	Übersprungene Duplikate: {n}
 	Duration	Dauer
 	Each accepted answer can be at most 500 characters.	Jede gültige Antwort darf höchstens 500 Zeichen lang sein.
+	Each lesson opens a new practice course and walks you through the steps.	Jede Lektion öffnet einen neuen Übungskurs und führt Sie Schritt für Schritt durch die Aufgabe.
 	Each one scores its own questions and has its own passing score.	Jedes wertet seine eigenen Fragen aus und hat eine eigene Bestehensgrenze.
 	Each save keeps the file it replaced. 0 turns versions off.	Beim Speichern bleibt die ersetzte Datei erhalten. 0 schaltet Versionen aus.
 	Each save keeps the file it replaced. Open as copy never changes your project.	Beim Speichern bleibt die ersetzte Datei erhalten. „Als Kopie öffnen“ ändert Ihr Projekt nie.
@@ -1819,6 +1848,7 @@
 	Every text setting: font, paragraph, text box, in Properties › Object › Text. Opens by itself when you edit text.	Alle Texteinstellungen: Schrift, Absatz, Textfeld, unter „Eigenschaften › Objekt › Text“. Öffnet sich beim Textbearbeiten von selbst.
 	Every trigger of the course in one list: find, open, turn off or delete many at once.	Alle Trigger des Kurses in einer Liste: viele auf einmal finden, öffnen, ausschalten oder löschen.
 	Everything	Alles
+	Everything is ready to check and publish.	Alles ist bereit zum Prüfen und Veröffentlichen.
 	Everything on the slides can be kept. Colours, fonts, positions and the player are up to the LMS.	Alles auf den Folien kann erhalten bleiben. Farben, Schriftarten, Positionen und der Player sind Sache des LMS.
 	Exactly	Genau
 	Exceeds course slide count ({total}); completes when all slides are viewed.	Mehr als die Folienzahl des Kurses ({total}); abgeschlossen, wenn alle Folien angesehen wurden.
@@ -1952,6 +1982,7 @@
 	Find and replace…	Suchen und ersetzen…
 	Find text in the course and replace it.	Text im Kurs suchen und ersetzen.
 	Find the narration whose slide notes changed and make it again with the same voice.	Die Vertonungen finden, deren Foliennotizen sich geändert haben, und mit derselben Stimme neu erzeugen.
+	Finish	Fertigstellen
 	Finish editing the trigger first	Schließen Sie zuerst die Bearbeitung des Triggers ab
 	Finish the inline suggestion first	Schließen Sie zuerst den laufenden Einzelvorschlag ab
 	Finishing video…	Video wird fertiggestellt…
@@ -1970,10 +2001,13 @@
 	Fits width to text. Turn on wrap or drag a side handle for fixed width.	Passt die Breite an den Text an. Aktivieren Sie den Umbruch oder ziehen Sie einen Seitengriff für eine feste Breite.
 	Five dated points open details.	Fünf Punkte mit Datum öffnen Details.
 	Fix Spelling and Grammar	Rechtschreibung und Grammatik korrigieren
+	Fix accessibility issues	Probleme bei der Barrierefreiheit beheben
+	Fix all ({n})	Alle beheben ({n})
 	Fix colours…	Farben korrigieren…
 	Fix hard-to-read colours	Schwer lesbare Farben korrigieren
 	Fix hard-to-read colours…	Schwer lesbare Farben korrigieren…
 	Fix invalid numbers before applying	Ungültige Zahlen vor dem Anwenden korrigieren
+	Fix tab order	Tabreihenfolge korrigieren
 	Fix the first one	Den ersten beheben
 	Fix the problems above first	Beheben Sie zuerst die Probleme oben
 	Fix the problems listed above first	Beheben Sie zuerst die oben genannten Probleme
@@ -1985,6 +2019,8 @@
 	Fixed scale	Feste Skalierung
 	Fixed scale: a second is as long on every slide. Ctrl + wheel zooms in and out. Off, the whole slide always fits (Alt+0).	Feste Skalierung: Eine Sekunde ist auf jeder Folie gleich lang. Ctrl + Rad zoomt hinein und hinaus. Ausgeschaltet passt immer die ganze Folie (Alt+0).
 	Fixed side menu	Festes Seitenmenü
+	Fixed {n} things. {m} still need you.	{n} behoben. {m} brauchen noch Ihre Hilfe.
+	Fixes repeated tab order numbers, invalid phone places, decorative controls that already have a name, and empty slide titles in one step.	Behebt in einem Schritt doppelte Nummern in der Tabreihenfolge, ungültige Smartphone-Positionen, dekorative Steuerelemente mit vorhandenem Namen und leere Folientitel.
 	Flag	Fahne
 	Flashes off and on	Blinkt aus und wieder an
 	Flat	Flach
@@ -2106,6 +2142,7 @@
 	Give the selected objects a fill, an outline and a text colour from the theme.	Den ausgewählten Objekten Füllung, Kontur und Textfarbe aus dem Design geben.
 	Give the selected shape another geometry; fill, outline, effects and text stay.	Der ausgewählten Form eine andere Geometrie geben; Füllung, Kontur, Effekte und Text bleiben.
 	Give the selected slides a design, keeping their content.	Den ausgewählten Folien ein Design geben, der Inhalt bleibt.
+	Give those without one an entrance: Fade	Objekten ohne Eingangsanimation „Verblassen“ geben
 	Glossary	Glossar
 	Glossary is already sorted A–Z	Das Glossar ist schon von A–Z sortiert
 	Glow	Leuchten
@@ -2115,6 +2152,8 @@
 	Go to	Gehe zu
 	Go to a time on the timeline	Zu einem Zeitpunkt auf der Zeitleiste springen
 	Go to comment by {reviewer}	Zum Kommentar von {reviewer} springen
+	Go to question	Zur Frage gehen
+	Go to slide	Zur Folie gehen
 	Go to slide "{title}" — {reason}	Zur Folie „{title}“ — {reason}
 	Go to the object	Zum Objekt
 	Go to the slide	Zur Folie
@@ -2133,6 +2172,7 @@
 	Grid	Raster
 	Grid and Guides	Raster und Hilfslinien
 	Group	Gruppieren
+	Group ({count})	Gruppe ({count})
 	Group ({member_count})	Gruppe ({member_count})
 	Group animation	Gruppenanimation
 	Group name	Gruppenname
@@ -2184,6 +2224,7 @@
 	Hexagon	Sechseck
 	Hidden	Ausgeblendet
 	Hidden is built in — choose it in Initial or a trigger	„Ausgeblendet“ ist integriert – wählen Sie es beim Startzustand oder in einem Trigger
+	Hidden on phones	Auf Smartphones ausgeblendet
 	Hide	Ausblenden
 	Hide (editor and player)	Ausblenden (Editor und Player)
 	Hide Background Graphics	Hintergrundgrafiken ausblenden
@@ -2309,6 +2350,7 @@
 	In the player bar when there is room.	In der Player-Leiste, wenn Platz ist.
 	In this course	In diesem Kurs
 	In use	In Verwendung
+	In {panel}, click the {correct} or {incorrect} layer to see the feedback learners get.	Klicken Sie im Bereich „{panel}“ auf die Ebene „{correct}“ oder „{incorrect}“, um das Feedback zu sehen, das Lernende bekommen.
 	Include current slide or selected text	Aktuelle Folie oder markierten Text mitsenden
 	Include microphone audio	Mikrofonton mit aufnehmen
 	Include question {n}	Frage {n} übernehmen
@@ -2643,6 +2685,7 @@
 	Less	Weniger
 	Less than	Kleiner als
 	Less than or equal to	Kleiner oder gleich
+	Lesson complete	Lektion abgeschlossen
 	Letters	Buchstaben
 	Level {n}	Stufe {n}
 	Library	Bibliothek
@@ -2662,6 +2705,7 @@
 	Lightens and back	Wird heller und zurück
 	Lightning bolt	Blitz
 	Likert scale	Likert-Skala
+	Limit the time	Zeit begrenzen
 	Limit the time for this question	Zeit für diese Frage begrenzen
 	Limit the time to answer	Antwortzeit begrenzen
 	Line	Linie
@@ -2709,6 +2753,7 @@
 	Locked	Gesperrt
 	Locked objects cannot be moved or resized. Unlock the object to change it.	Gesperrte Objekte können nicht verschoben oder skaliert werden. Entsperren Sie das Objekt, um es zu ändern.
 	Locked objects cannot be synced. Unlock the object to change it.	Gesperrte Objekte können nicht synchronisiert werden. Entsperren Sie das Objekt, um es zu ändern.
+	Locked objects stay where they are.	Gesperrte Objekte bleiben, wo sie sind.
 	Locked until timeline ends	Gesperrt, bis die Zeitleiste endet
 	Logo	Logo
 	Longest side	Längste Seite
@@ -2740,6 +2785,7 @@
 	Make button from group	Schaltfläche aus Gruppe machen
 	Make everything the same as the component again: the objects deleted from this copy come back, and so do the component's triggers	Alles wieder an die Komponente angleichen: Aus dieser Kopie gelöschte Objekte kommen zurück, ebenso die Trigger der Komponente
 	Make it again from the objects on the Insert tab.	Erstellen Sie es mit den Objekten auf der Registerkarte „Einfügen“ neu.
+	Make it larger	Vergrößern
 	Make narration again	Vertonung neu erzeugen
 	Make text and bullets appear when the narration says them.	Text und Aufzählungspunkte erscheinen lassen, sobald die Vertonung sie spricht.
 	Make the bank again with Question Banks on the Slides tab.	Erstellen Sie den Pool mit „Fragenpools“ auf der Registerkarte „Folien“ neu.
@@ -2749,6 +2795,7 @@
 	Make the question again with Question on the Slides tab.	Erstellen Sie die Frage mit „Frage“ auf der Registerkarte „Folien“ neu.
 	Make the selected buttons a group where choosing one deselects the others.	Die ausgewählten Schaltflächen zu einer Gruppe verbinden, in der immer nur eine gewählt sein kann.
 	Make the slide longer if a bar passes its end	Die Folie verlängern, wenn ein Balken über ihr Ende hinausgeht
+	Make the text 16 px	Text auf 16 px setzen
 	Make the trigger again in the Triggers panel.	Erstellen Sie den Trigger im Bereich „Trigger“ neu.
 	Make this copy ordinary objects that no longer follow the component	Diese Kopie in gewöhnliche Objekte umwandeln, die der Komponente nicht mehr folgen
 	Making audio… part {done} of {total}	Audio wird erstellt… Teil {done} von {total}
@@ -2909,6 +2956,7 @@
 	Move back to start	Zurück zum Start bewegen
 	Move backward	Weiter nach hinten
 	Move before the jump	Vor den Sprung verschieben
+	Move block on phones	Block auf Smartphones verschieben
 	Move category down	Kategorie nach unten
 	Move category up	Kategorie nach oben
 	Move colour down	Farbe nach unten
@@ -3108,6 +3156,7 @@
 	No layers on this slide	Keine Ebenen auf dieser Folie
 	No linked objects	Keine verknüpften Objekte
 	No locked objects on this slide	Keine gesperrten Objekte auf dieser Folie
+	No longer decorative	Nicht mehr dekorativ
 	No masters yet.	Noch keine Master.
 	No matches	Keine Treffer
 	No matching commands	Keine passenden Befehle
@@ -3121,6 +3170,7 @@
 	No microphone found	Kein Mikrofon gefunden
 	No microphone found; recording video only.	Kein Mikrofon gefunden; nur das Video wird aufgenommen.
 	No object on this timeline has an end	Kein Objekt auf dieser Zeitleiste hat ein Ende
+	No objects can move.	Es können keine Objekte verschoben werden.
 	No other slides in this course	Keine anderen Folien in diesem Kurs
 	No overrides to reset	Keine Abweichungen zum Zurücksetzen
 	No palette colours yet	Noch keine Palettenfarben
@@ -3205,6 +3255,7 @@
 	Not supported: 	Nicht unterstützt: 
 	Not supported: {detail}	Nicht unterstützt: {detail}
 	Notched right arrow	Gekerbter Pfeil rechts
+	Note	Hinweis
 	Notes	Notizen
 	Notes added to View › Comments: {n}	Zu Ansicht › Kommentare hinzugefügte Notizen: {n}
 	Nothing copied yet	Noch nichts kopiert
@@ -3288,6 +3339,8 @@
 	On touch screens, swipe left for Next and right for Previous.	Auf Touchscreens nach links wischen für Weiter und nach rechts für Zurück.
 	Once completed, the course stays completed; a failed quiz still records its score.	Einmal abgeschlossen, bleibt der Kurs abgeschlossen; ein nicht bestandenes Quiz speichert trotzdem die Punktzahl.
 	Once open, the course plays on without a connection. It cannot be opened from the LMS without one.	Einmal geöffnet, läuft der Kurs auch ohne Verbindung weiter. Ohne Verbindung kann er nicht aus dem LMS geöffnet werden.
+	One after another	Nacheinander
+	One after another…	Nacheinander…
 	One clean slide ready to author	Eine leere Folie, bereit zum Loslegen
 	One colour	Einfarbig
 	One column	Eine Spalte
@@ -3312,6 +3365,7 @@
 	Open	Offen
 	Open AI provider and model settings.	Einstellungen für KI-Anbieter und Modell öffnen.
 	Open AI settings	KI-Einstellungen öffnen
+	Open Check course, fix a warning, open Publish, and choose Web or LMS (SCORM).	Öffnen Sie „Kurs prüfen“, beheben Sie eine Warnung, öffnen Sie „Veröffentlichen“ und wählen Sie „Web“ oder „LMS“ (SCORM).
 	Open Feedback Layouts first	Öffnen Sie zuerst die Feedback-Layouts
 	Open Folder…	Ordner öffnen…
 	Open Preferences › Transcription	„Voreinstellungen › Transkription“ öffnen
@@ -3357,7 +3411,14 @@
 	Open the start screen and recent projects.	Den Startbildschirm und zuletzt geöffnete Projekte anzeigen.
 	Open the translation guide on GitHub	Übersetzungsanleitung auf GitHub öffnen
 	Open the version from {when} as a new copy	Version vom {when} als neue Kopie öffnen
+	Open the {panel} panel and type your question under {field}.	Öffnen Sie den Bereich „{panel}“ und geben Sie Ihre Frage unter „{field}“ ein.
 	Open the {panel} panel.	Den Bereich „{panel}“ öffnen.
+	Open the {tab} tab and choose {shape} or {picture} to add something visual to the slide.	Öffnen Sie die Registerkarte „{tab}“ und wählen Sie „{shape}“ oder „{picture}“, um etwas Visuelles auf die Folie zu setzen.
+	Open the {tab} tab and click {button} to add a layer on top of the slide.	Öffnen Sie die Registerkarte „{tab}“ und klicken Sie auf „{button}“, um eine Ebene über der Folie hinzuzufügen.
+	Open the {tab} tab and click {button} to add a slide that shows the learner's score.	Öffnen Sie die Registerkarte „{tab}“ und klicken Sie auf „{button}“, um eine Folie hinzuzufügen, die die Punktzahl der Lernenden zeigt.
+	Open the {tab} tab, click the arrow beside {button}, and choose {kind}.	Öffnen Sie die Registerkarte „{tab}“, klicken Sie auf den Pfeil neben „{button}“ und wählen Sie „{kind}“.
+	Open the {tab} tab, click {button}, then click near the top of the slide.	Öffnen Sie die Registerkarte „{tab}“, klicken Sie auf „{button}“ und klicken Sie dann oben auf die Folie.
+	Open the {tab} tab, click {button}, then drag on the slide to place it.	Öffnen Sie die Registerkarte „{tab}“, klicken Sie auf „{button}“ und ziehen Sie dann auf der Folie, um das Objekt zu platzieren.
 	Open theme pack…	Designpaket öffnen…
 	Open trigger	Trigger öffnen
 	Open {group} in Properties.	{group} in den Eigenschaften öffnen.
@@ -3387,7 +3448,9 @@
 	Orange	Orange
 	Orchard	Orchard
 	Order	Reihenfolge
+	Order I selected them	In der Reihenfolge meiner Auswahl
 	Order and group	Reihenfolge und Gruppe
+	Order and start times	Reihenfolge und Startzeiten
 	Order, align and distribute the selected objects.	Die ausgewählten Objekte ordnen, ausrichten und verteilen.
 	Orient to Path	Am Pfad ausrichten
 	Orient to path	Am Pfad ausrichten
@@ -3545,6 +3608,11 @@
 	Phone (Landscape)	Smartphone (Querformat)
 	Phone (Portrait)	Smartphone (Hochformat)
 	Phone layout	Smartphone-Layout
+	Phone layout is off, so this slide shows whole on a phone.	Das Smartphone-Layout ist aus, daher wird diese Folie auf einem Smartphone ganz angezeigt.
+	Phone view	Smartphone-Ansicht
+	Phone view shows slides, not components. Select a slide to see it on a phone.	Die Smartphone-Ansicht zeigt Folien, keine Komponenten. Wählen Sie eine Folie, um sie auf einem Smartphone zu sehen.
+	Phone view shows slides, not feedback layouts. Leave Feedback Master to see a slide on a phone.	Die Smartphone-Ansicht zeigt Folien, keine Feedback-Layouts. Verlassen Sie die Feedback-Layouts, um eine Folie auf einem Smartphone zu sehen.
+	Phone view shows slides, not slide masters. Leave Master View to see a slide on a phone.	Die Smartphone-Ansicht zeigt Folien, keine Folienmaster. Verlassen Sie die Masteransicht, um eine Folie auf einem Smartphone zu sehen.
 	Photo stack	Fotostapel
 	Photos	Fotos
 	Pick a background from the theme colours.	Einen Hintergrund aus den Designfarben wählen.
@@ -3678,6 +3746,7 @@
 	PowerPoint Presentation (*.pptx)	PowerPoint-Präsentation (*.pptx)
 	PowerPoint…	PowerPoint…
 	Practice (not scored)	Übung (ohne Punkte)
+	Practice: {lesson}	Übung: {lesson}
 	Predefined process	Vordefinierter Prozess
 	Preferences	Voreinstellungen
 	Preferences…	Voreinstellungen…
@@ -3729,6 +3798,7 @@
 	Publish settings	Veröffentlichungseinstellungen
 	Publish the course for the web or an LMS.	Den Kurs für das Web oder ein LMS veröffentlichen.
 	Publish this folder to the CourseCraft LTI server, then launch it from your platform.	Veröffentlichen Sie diesen Ordner auf dem CourseCraft-LTI-Server und starten Sie ihn dann von Ihrer Plattform.
+	Publish your course	Ihren Kurs veröffentlichen
 	Published to {file_name}	Veröffentlicht unter {file_name}
 	Publishing is not available in this build	Veröffentlichen ist in dieser Version nicht verfügbar
 	Publishing stopped unexpectedly. Try again.	Das Veröffentlichen wurde unerwartet abgebrochen. Versuchen Sie es erneut.
@@ -3757,6 +3827,7 @@
 	Question banks	Fragenpools
 	Question circle	Fragezeichen im Kreis
 	Question prompt	Fragetext
+	Question settings…	Frageneinstellungen…
 	Question slides from a spreadsheet.	Fragenfolien aus einer Tabelle.
 	Question text	Fragetext
 	Question type	Fragetyp
@@ -3772,6 +3843,7 @@
 	Quick Access Toolbar is full	Die Symbolleiste für den Schnellzugriff ist voll
 	Quick Knowledge Check	Kurzer Wissenstest
 	Quick Styles	Schnellstile
+	Quick check	Kurztest
 	Quiet studio for long compliance courses	Ruhiges Studio für lange Compliance-Kurse
 	Quit	Beenden
 	Quit is desktop-only — close the browser tab to quit	Beenden geht nur in der Desktop-App – schließen Sie den Browser-Tab
@@ -3801,6 +3873,7 @@
 	Re-encoding media…	Medien werden neu kodiert…
 	Re-record	Neu aufnehmen
 	Re-transcribe…	Neu transkribieren…
+	Read more	Mehr lesen
 	Read-only variables the player keeps up to date	Schreibgeschützte Variablen, die der Player aktuell hält
 	Reading direction	Leserichtung
 	Reading part {part} of {total}	Teil {part} von {total} wird gelesen
@@ -4325,6 +4398,7 @@
 	Select a slide to edit tab order.	Wählen Sie eine Folie, um die Tabreihenfolge zu bearbeiten.
 	Select a slide to insert text	Wählen Sie eine Folie, um Text einzufügen
 	Select a slide to paste into	Wählen Sie eine Folie, um dort einzufügen
+	Select a slide to see it on a phone.	Wählen Sie eine Folie, um sie auf einem Smartphone zu sehen.
 	Select a slide to write its notes.	Wählen Sie eine Folie, um ihre Notizen zu schreiben.
 	Select a symbol first	Wählen Sie zuerst ein Sonderzeichen
 	Select a table cell first	Wählen Sie zuerst eine Tabellenzelle
@@ -4381,6 +4455,7 @@
 	Select one object	Wählen Sie ein Objekt
 	Select one object or group first	Wählen Sie zuerst ein Objekt oder eine Gruppe aus
 	Select one object or group to copy its animations	Wählen Sie ein Objekt oder eine Gruppe, um die Animationen zu kopieren
+	Select one object to move it	Wählen Sie genau ein Objekt, um es zu verschieben
 	Select one or more pictures	Wählen Sie ein oder mehrere Bilder
 	Select one picture	Wählen Sie ein Bild
 	Select one picture, video or audio	Wählen Sie ein Bild, Video oder Audio
@@ -4403,6 +4478,8 @@
 	Select triggers first	Wählen Sie zuerst Trigger aus
 	Select two or more cells first	Wählen Sie zuerst mindestens zwei Zellen
 	Select two or more slides to preview them	Wählen Sie zwei oder mehr Folien für die Vorschau
+	Select your new layer in {panel}, add a {text_box} or {shape}, and write a short message on it.	Wählen Sie Ihre neue Ebene im Bereich „{panel}“, fügen Sie „{text_box}“ oder „{shape}“ hinzu und schreiben Sie eine kurze Nachricht darauf.
+	Select your shape or picture, open the {tab} tab, and pick an effect under {group}.	Wählen Sie Ihre Form oder Ihr Bild, öffnen Sie die Registerkarte „{tab}“ und wählen Sie einen Effekt unter „{group}“.
 	Selected	Ausgewählt
 	Selected cell: click an edge to add or remove it	Ausgewählte Zelle: Klicken Sie auf eine Kante, um sie hinzuzufügen oder zu entfernen
 	Selected results slide no longer exists.	Die ausgewählte Ergebnisfolie gibt es nicht mehr.
@@ -4462,6 +4539,7 @@
 	Set how many tries learners get on this question.	Festlegen, wie viele Versuche Lernende bei dieser Frage haben.
 	Set input	Eingabe festlegen
 	Set link	Link festlegen
+	Set many questions	Mehrere Fragen einstellen
 	Set marker	Marker festlegen
 	Set media options	Medienoptionen festlegen
 	Set menu options	Menüoptionen festlegen
@@ -4613,6 +4691,7 @@
 	Show layer {layer} and hide the other layers	Ebene {layer} einblenden und die anderen Ebenen ausblenden
 	Show layer {layer} and keep the other layers	Ebene {layer} einblenden und die anderen Ebenen beibehalten
 	Show objects off the slide	Objekte außerhalb der Folie anzeigen
+	Show on phones	Auf Smartphones anzeigen
 	Show only the wrong answers	Nur die falschen Antworten anzeigen
 	Show only those needing attention	Nur zu prüfende anzeigen
 	Show or hide draggable alignment guides.	Verschiebbare Hilfslinien ein- oder ausblenden.
@@ -4651,6 +4730,7 @@
 	Shrink & turn	Schrumpfen und drehen
 	Shrink Font	Schrift verkleinern
 	Shrink text on overflow	Text bei Überlauf verkleinern
+	Shuffle	Mischen
 	Shuffle Answers	Antworten mischen
 	Shuffle choices	Antworten mischen
 	Shuffled each attempt	Bei jedem Versuch neu gemischt
@@ -4668,6 +4748,7 @@
 	Size and Position…	Größe und Position…
 	Size and position match Normal	Größe und Position wie bei „Normal“
 	Skip	Überspringen
+	Skip step	Schritt überspringen
 	Skipped 1 file (reached the {max} state limit).	1 Datei übersprungen (Grenze von {max} Zuständen erreicht).
 	Skipped {n} image that changed or no longer exists.	{n} Bild übersprungen, das sich geändert hat oder nicht mehr vorhanden ist.
 	Skipped {n} images that changed or no longer exist.	{n} Bilder übersprungen, die sich geändert haben oder nicht mehr da sind.
@@ -4857,6 +4938,8 @@
 	Start over	Von vorn beginnen
 	Start screen	Startbildschirm
 	Start selected objects here	Ausgewählte Objekte hier starten
+	Start the selected objects one after another, with a gap between them.	Die ausgewählten Objekte nacheinander starten, mit einem Abstand dazwischen.
+	Start the selected objects one after another.	Die ausgewählten Objekte nacheinander starten.
 	Start this bullet here	Diesen Punkt hier starten
 	Start time for {name}	Startzeit für {name}
 	Start timer	Timer starten
@@ -4887,6 +4970,8 @@
 	Step {num} never ran: an earlier step left the slide, opened a lightbox or ended the course.	Schritt {num} wurde nie ausgeführt: Ein früherer Schritt hat die Folie verlassen, eine Lightbox geöffnet oder den Kurs beendet.
 	Step {num} ran: {action}.	Schritt {num} wurde ausgeführt: {action}.
 	Step {num} was skipped: {detail}.	Schritt {num} wurde übersprungen: {detail}.
+	Step {step} of {total}	Schritt {step} von {total}
+	Step {step} of {total}: {text}	Schritt {step} von {total}: {text}
 	Stepped	Gestuft
 	Steps	Schritte
 	Steps to reproduce	Schritte zum Nachstellen
@@ -4990,6 +5075,7 @@
 	Taken off the quiz score for a wrong answer. The score never goes below zero.	Wird bei einer falschen Antwort von der Quizpunktzahl abgezogen. Die Punktzahl sinkt nie unter null.
 	Takes effect the next time CourseCraft starts. Try OpenGL if the window flickers.	Gilt ab dem nächsten Start von CourseCraft. Probieren Sie OpenGL, wenn das Fenster flackert.
 	Takes the place of Previous and Next until the question is answered.	Ersetzt Zurück und Weiter, bis die Frage beantwortet ist.
+	Takes this off the list. It comes back if you change what it is about.	Nimmt diesen Hinweis aus der Liste. Er erscheint wieder, wenn Sie das betreffende Element ändern.
 	Tall reflection	Hohe Spiegelung
 	Taped corners	Angeklebte Ecken
 	Target	Ziel
@@ -5127,6 +5213,7 @@
 	The course's languages and translation files.	Die Sprachen des Kurses und die Übersetzungsdateien.
 	The current scene's position in the course (1 is the first scene).	Die Position der aktuellen Szene im Kurs (1 ist die erste Szene).
 	The current scene's title.	Der Titel der aktuellen Szene.
+	The current slide as a phone shows it, beside the slide.	Die aktuelle Folie, wie sie auf einem Smartphone aussieht, neben der Folie.
 	The current slide's identifier.	Die Kennung der aktuellen Folie.
 	The current slide's number in the menu (0 when it is hidden from the menu).	Die Nummer der aktuellen Folie im Menü (0, wenn sie im Menü ausgeblendet ist).
 	The current slide's position in its scene.	Die Position der aktuellen Folie in ihrer Szene.
@@ -5337,6 +5424,7 @@
 	This is already the first scene	Das ist bereits die erste Szene
 	This is already the last scene	Das ist bereits die letzte Szene
 	This is everything that would be shared besides your text.	Das ist alles, was außer Ihrem Text geteilt würde.
+	This is fine	Ist in Ordnung
 	This is the end of the preview	Das ist das Ende der Vorschau
 	This label is too long	Diese Beschriftung ist zu lang
 	This language has no texts to translate	Diese Sprache hat keine Texte zum Übersetzen
@@ -5346,9 +5434,11 @@
 	This look has a problem that stops it being saved as a pack.	Dieser Look hat ein Problem und kann nicht als Paket gespeichert werden.
 	This model follows the course's language ({language}).	Dieses Modell folgt der Kurssprache ({language}).
 	This model understands English only.	Dieses Modell versteht nur Englisch.
+	This note blocks clicks until it is fixed.	Dieser Hinweis blockiert Klicks, bis das behoben ist.
 	This object already has the maximum of {max} states. Skipped 1 file.	Dieses Objekt hat schon die Höchstzahl von {max} Zuständen. 1 Datei übersprungen.
 	This object already has the maximum of {max} states. Skipped {skipped} files.	Dieses Objekt hat schon die Höchstzahl von {max} Zuständen. {skipped} Dateien übersprungen.
 	This object already has the maximum of {n} states.	Dieses Objekt hat schon die Höchstzahl von {n} Zuständen.
+	This object is not in the phone column	Dieses Objekt ist nicht in der Smartphone-Spalte
 	This object isn't in a group	Dieses Objekt ist in keiner Gruppe
 	This opens GitHub in your browser. Nothing is sent until you submit it there. You need a free GitHub account; if you don't have one, use Copy.	Dabei wird GitHub in Ihrem Browser geöffnet. Nichts wird gesendet, bis Sie es dort abschicken. Sie brauchen ein kostenloses GitHub-Konto; ohne Konto nutzen Sie „Kopieren“.
 	This pack has no slide designs.	Dieses Paket hat keine Foliendesigns.
@@ -5381,6 +5471,7 @@
 	This slide already has a question	Diese Folie hat schon eine Frage
 	This slide already uses the theme background	Diese Folie nutzt bereits den Designhintergrund
 	This slide draws questions from a bank. Edit the draw in Properties.	Diese Folie zieht Fragen aus einem Pool. Bearbeiten Sie die Auswahl in den Eigenschaften.
+	This slide draws questions from a question bank. Select a slide in the bank to see it on a phone.	Diese Folie zieht Fragen aus einem Fragenpool. Wählen Sie eine Folie im Pool, um sie auf einem Smartphone zu sehen.
 	This slide has no master	Diese Folie hat keinen Master
 	This slide has no notes. Text written in its notes shows here, to read while recording.	Diese Folie hat keine Notizen. Text aus den Notizen erscheint hier, damit Sie ihn beim Aufnehmen ablesen können.
 	This slide has no picture to use.	Auf dieser Folie gibt es kein passendes Bild.
@@ -5391,6 +5482,12 @@
 	This slide is already the start slide of its scene	Diese Folie ist schon die Startfolie ihrer Szene
 	This slide only	Nur diese Folie
 	This slide requires videos to be watched before Next, but has no video objects; Next will be unlocked immediately.	Auf dieser Folie müssen Videos angesehen werden, bevor „Weiter“ freigeschaltet wird – sie enthält aber keine Videos. „Weiter“ wird sofort freigeschaltet.
+	This slide shows whole on a phone	Diese Folie wird auf einem Smartphone ganz angezeigt
+	This slide shows whole on a phone because an object can be dragged anywhere on it.	Diese Folie wird auf einem Smartphone ganz angezeigt, weil ein Objekt darauf überall hingezogen werden kann.
+	This slide shows whole on a phone because everything on it overlaps or belongs together.	Diese Folie wird auf einem Smartphone ganz angezeigt, weil sich alles darauf überlappt oder zusammengehört.
+	This slide shows whole on a phone because it has a spotlight.	Diese Folie wird auf einem Smartphone ganz angezeigt, weil sie ein Spotlight hat.
+	This slide shows whole on a phone because nothing but a background shows on it.	Diese Folie wird auf einem Smartphone ganz angezeigt, weil darauf nur ein Hintergrund zu sehen ist.
+	This slide shows whole on a phone because what stands on its picture would be too small to touch.	Diese Folie wird auf einem Smartphone ganz angezeigt, weil das, was auf dem Bild liegt, zum Antippen zu klein wäre.
 	This slide's master does not exist	Den Master dieser Folie gibt es nicht
 	This slot already uses its automatic colour	Dieser Platz nutzt schon seine automatische Farbe
 	This slot requires a colour	Dieser Platz braucht eine Farbe
@@ -5426,6 +5523,7 @@
 	Tick the objects that are answers, then mark the correct one.	Haken Sie die Antwortobjekte an und markieren Sie dann das richtige.
 	Tile	Nebeneinander
 	Time	Zeit
+	Time between them	Zeit dazwischen
 	Time limit	Zeitlimit
 	Timed by	Zeitvorgabe durch
 	Timeline	Zeitleiste
@@ -5470,6 +5568,7 @@
 	Top left	Oben links
 	Top left corner	Ecke oben links
 	Top right	Oben rechts
+	Top to bottom, as you read	Von oben nach unten, wie man liest
 	Torn paper	Abgerissenes Papier
 	Total row	Ergebniszeile
 	Total {size}	Gesamt {size}
@@ -5550,18 +5649,24 @@
 	Trust this content	Diesem Inhalt vertrauen
 	Try Again	Erneut versuchen
 	Try Again layer	Ebene „Erneut versuchen“
+	Try a button	Eine Schaltfläche testen
 	Try again	Erneut versuchen
 	Turn	Drehen
 	Turn off	Ausschalten
+	Turn off autoplay	Automatische Wiedergabe ausschalten
 	Turn on	Einschalten
 	Turn on Docked Panels first	Aktivieren Sie zuerst „Angedockte Bereiche“
+	Turn on Phone layout	Smartphone-Layout einschalten
 	Turn on Phone layout in the Player window first	Aktivieren Sie zuerst das Smartphone-Layout im Player-Fenster
+	Turn on Phone layout to move blocks	Schalten Sie das Smartphone-Layout ein, um Blöcke zu verschieben
 	Turn on Show the player bar first	Schalten Sie zuerst „Player-Leiste anzeigen“ ein
 	Turn on Slide menu first	Schalten Sie zuerst „Folienmenü“ ein
 	Turn the player bar on to use this	Aktivieren Sie die Player-Leiste, um das zu nutzen
 	Turn this slide into a graded question. Your objects stay where they are.	Machen Sie aus dieser Folie eine bewertete Frage. Ihre Objekte bleiben, wo sie sind.
 	Turn this slide's own objects into a graded question.	Die eigenen Objekte dieser Folie in eine bewertete Frage umwandeln.
 	Turquoise	Türkis
+	Tutorial complete: {title}	Tutorial abgeschlossen: {title}
+	Tutorials	Tutorials
 	Two cards	Zwei Karten
 	Two columns	Zwei Spalten
 	Two decimals (3.50)	Zwei Nachkommastellen (3.50)
@@ -5573,8 +5678,10 @@
 	Type a message first	Geben Sie zuerst eine Nachricht ein
 	Type a name first	Geben Sie zuerst einen Namen ein
 	Type a name for the group	Geben Sie einen Gruppennamen ein
+	Type a number of seconds for the time between objects	Geben Sie die Zeit zwischen den Objekten in Sekunden ein
 	Type a number of seconds in each field	Geben Sie in jedes Feld eine Zahl in Sekunden ein
 	Type a replacement	Ersatz eingeben
+	Type a title for your slide, then click an empty part of the slide when you are done.	Geben Sie einen Titel für Ihre Folie ein und klicken Sie dann auf eine leere Stelle der Folie, wenn Sie fertig sind.
 	Type at least one accepted answer.	Geben Sie mindestens eine gültige Antwort ein.
 	Type at most 50 accepted answers.	Geben Sie höchstens 50 gültige Antworten ein.
 	Type cover	Typografie-Titel
@@ -5589,6 +5696,8 @@
 	UPPERCASE	GROSSBUCHSTABEN
 	URL	URL
 	Uncover	Aufdecken
+	Under {panel}, click the circle beside another choice to mark it as the right answer.	Klicken Sie unter „{panel}“ auf den Kreis neben einer anderen Antwort, um sie als richtig zu markieren.
+	Under {section}, click {fix} to fix the warning.	Klicken Sie unter „{section}“ auf „{fix}“, um die Warnung zu beheben.
 	Underline	Unterstrichen
 	Undo	Rückgängig
 	Undo History…	Rückgängig-Verlauf…
@@ -5672,6 +5781,7 @@
 	Use recording	Aufnahme verwenden
 	Use rounded strokes for the selected icon.	Abgerundete Linien für das ausgewählte Symbol verwenden.
 	Use sharp corners for the selected icon.	Gerade Ecken für das ausgewählte Symbol verwenden.
+	Use slide text as title	Folientext als Titel verwenden
 	Use text box…	Textfeld verwenden…
 	Use text box… (add one first)	Textfeld verwenden… (fügen Sie zuerst eines hinzu)
 	Use the dark editor appearance.	Den Editor dunkel darstellen.
@@ -5789,6 +5899,7 @@
 	Wait for the suggestions to finish	Warten Sie, bis die Vorschläge fertig sind
 	Wait for the transcription to finish	Warten Sie, bis die Transkription fertig ist
 	Wait for translation to finish	Warten Sie, bis die Übersetzung fertig ist
+	Walk through guided lessons in a practice course.	Lernen Sie mit geführten Lektionen in einem Übungskurs.
 	Warm paper	Warmes Papier
 	Warning	Warnung
 	Warnings about this pack	Warnungen zu diesem Paket
@@ -5810,6 +5921,7 @@
 	Webcam recording needs the desktop app	Für Webcam-Aufnahmen brauchen Sie die Desktop-App
 	Webcam video added	Webcam-Video hinzugefügt
 	Weight	Stärke
+	Welcome	Willkommen
 	Welcome Screen	Willkommensbildschirm
 	Welcome screen	Willkommensbildschirm
 	What CourseCraft sends to the LMS when the learner finishes. Match what your LMS expects.	Was CourseCraft an das LMS sendet, wenn Lernende fertig sind. Passen Sie es an das an, was Ihr LMS erwartet.
@@ -5931,6 +6043,7 @@
 	You clicked {name}.	Sie haben auf {name} geklickt.
 	You double-clicked {name}	Sie haben auf {name} doppelgeklickt
 	You double-clicked {name}.	Sie haben auf {name} doppelgeklickt.
+	You finished "{lesson}". This practice course stays open so you can keep exploring.	Sie haben „{lesson}“ abgeschlossen. Dieser Übungskurs bleibt offen, damit Sie weiter ausprobieren können.
 	You have no theme packs yet. Open a pack file, or save the course's theme as a pack.	Sie haben noch keine Designpakete. Öffnen Sie eine Paketdatei oder speichern Sie das Kursdesign als Paket.
 	You hovered over {name}	Sie sind mit der Maus über {name} gefahren
 	You hovered over {name}.	Sie sind mit der Maus über {name} gefahren.
@@ -5945,6 +6058,8 @@
 	You swiped to Next.	Sie haben zu „Weiter“ gewischt.
 	You swiped to Previous.	Sie haben zu „Zurück“ gewischt.
 	Your changes will be lost if you don't save them.	Ihre Änderungen gehen verloren, wenn Sie sie nicht speichern.
+	Your first quiz	Ihr erstes Quiz
+	Your first slide	Ihre erste Folie
 	Your name	Ihr Name
 	Your own buttons	Eigene Schaltflächen
 	Your own menu	Eigenes Menü
@@ -6220,6 +6335,7 @@
 	{matches} on {slides}	{matches} auf {slides}
 	{mb} MB	{mb} MB
 	{media} reaches {time}	{media} erreicht {time}
+	{minutes} min	{minutes} Min.
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (Schaltflächengruppe)
@@ -6287,6 +6403,7 @@
 	{n} question more than asked for was left out.	{n} Frage mehr als angefordert wurde weggelassen.
 	{n} questions	{n} Fragen
 	{n} questions more than asked for were left out.	{n} Fragen mehr als angefordert wurden weggelassen.
+	{n} questions selected	{n} Fragen ausgewählt
 	{n} s	{n} s
 	{n} scene	{n} Szene
 	{n} scenes	{n} Szenen
@@ -6347,6 +6464,7 @@
 	{place} › Captions at {time}	{place} › Untertitel bei {time}
 	{place} › {label}	{place} › {label}
 	{place} › {layer} › {label}	{place} › {layer} › {label}
+	{place}: {label}	{place}: {label}
 	{place}\n{sentence}	{place}\n{sentence}
 	{points} points	{points} Punkte
 	{prefix} {command}	{prefix}: {command}
@@ -6375,6 +6493,8 @@
 	{text} on {background}	{text} auf {background}
 	{timeline} reaches {cue}	die {timeline} {cue} erreicht
 	{timeline} reaches {time}	die {timeline} {time} erreicht
+	{title}, {minutes}	{title}, {minutes}
+	{title}, {minutes}, done	{title}, {minutes}, fertig
 	{title}: {reason} — needs a manual test	{title}: {reason} — muss von Hand getestet werden
 	{translated} translated, {attention} need attention.	{translated} übersetzt, {attention} zur Prüfung.
 	{type}. Uses: {n}	{type}. Verwendungen: {n}
@@ -6445,6 +6565,7 @@
 @id	component.insert	Komponente einfügen
 @id	component.rename	Komponente umbenennen
 @id	component.reset	Wie die Komponente
+@id	course.accept_finding	Hinweis zur Barrierefreiheit akzeptieren
 @id	course.add_finish_button	Schaltfläche „Beenden“ hinzufügen
 @id	course.add_font	Schriftart hinzufügen
 @id	course.audit	Barrierefreiheitsprüfung
@@ -6452,6 +6573,7 @@
 @id	course.export_player	Player-Einstellungen exportieren
 @id	course.export_xliff	Übersetzung exportieren
 @id	course.find	Suchen und ersetzen
+@id	course.fix_accessibility	Probleme bei der Barrierefreiheit beheben
 @id	course.fix_contrast	Schwer lesbare Farben korrigieren
 @id	course.import_outline	Folien aus Gliederung
 @id	course.import_player	Player-Einstellungen importieren
@@ -6557,6 +6679,7 @@
 @id	object.move_to_layer	Auf Ebene verschieben
 @id	object.paste	Einfügen
 @id	object.patch_state	Zustand bearbeiten
+@id	object.phone_move	Block auf Smartphones verschieben
 @id	object.regroup	Neu gruppieren
 @id	object.remove_emphasis	Betonung entfernen
 @id	object.remove_motion_path	Bewegungspfad entfernen
@@ -6608,6 +6731,7 @@
 @id	panel.GridGuides	Raster und Hilfslinien
 @id	panel.Layers	Folienebenen
 @id	panel.Notes	Notizen
+@id	panel.Phone	Smartphone-Ansicht
 @id	panel.Properties	Eigenschaften
 @id	panel.Question	Frage
 @id	panel.Slides	Folien
@@ -6652,6 +6776,7 @@
 @id	question.set_feedback_mode	Feedbackmodus festlegen
 @id	question.set_hotspot_image	Hotspot-Bild festlegen
 @id	question.set_kind	Fragetyp festlegen
+@id	question.set_many	Mehrere Fragen einstellen
 @id	question.set_markers	Hotspot-Marker festlegen
 @id	question.set_options	Frageoptionen festlegen
 @id	question.set_prompt_frame	Fragetext platzieren
@@ -6740,6 +6865,7 @@
 @id	theme.set_color_slot	Farbplatz des Designs festlegen
 @id	theme.set_palette	Designpalette festlegen
 @id	theme.set_palette_color	Palettenfarbe ändern
+@id	timing.stagger	Nacheinander
 @id	transcript.to_webvtt	Vertonungsuntertitel
 @id	trigger.add	Neuer Trigger
 @id	trigger.delete	Trigger löschen
@@ -7139,4 +7265,4 @@ timeline target	this layer	Zeitleiste dieser Ebene
 timeline target	timeline	Zeitleiste
 verb	Format	Formatieren
 verb	Open…	Öffnen…
-# end-of-catalog 7128
+# end-of-catalog 7254

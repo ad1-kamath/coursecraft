@@ -18,6 +18,12 @@ pub(crate) const MAX_ALLOWLIST_ENTRIES: usize = 20;
 /// Specific, reviewed exceptions. Keep this list as close to empty as possible.
 pub(crate) const ALLOWLIST: &[AllowlistEntry] = &[
     AllowlistEntry {
+        rule: "UX-05",
+        surface: "window-phone-view",
+        needle: "Button \"Hide\" [",
+        reason: "egui's own fold arrow in the title bar of every floating panel; a double-click on the whole title bar does the same.",
+    },
+    AllowlistEntry {
         rule: "UX-04",
         surface: "long_names_course",
         needle: "Object 00 OOOOO",
