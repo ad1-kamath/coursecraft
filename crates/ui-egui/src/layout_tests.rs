@@ -350,6 +350,10 @@ fn layout_sweep_sees_dialogs_as_windows() {
                 | "themes-list"
                 // The Question panel for several slides.
                 | "many-questions"
+                // The card of a lesson, not a dialog window.
+                | "tutorial-first-slide"
+                | "tutorial-first-quiz"
+                | "tutorial-publish"
                 | "coach-1"
                 | "coach-2"
                 | "coach-3"

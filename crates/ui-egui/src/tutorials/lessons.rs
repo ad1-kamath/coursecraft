@@ -3,7 +3,9 @@
 //! Texts reference exact interface names through the same `tl!` keys as the
 //! ribbon and panels, so they match in every language.
 
-use coursecraft_course::{Action, Course, Event, ObjectKind, PublishSettings, QuestionKind, Slide};
+use coursecraft_course::{
+    Action, Course, Event, ObjectKind, PlaceholderKind, PublishSettings, QuestionKind, Slide,
+};
 use serde_json::json;
 
 use super::{ActiveLesson, Lesson, ObjectMatcher, Step, Target, current_slide};
@@ -62,26 +64,48 @@ fn titled_practice_course(heading: &str, body: &str) -> Course {
             "slide.update",
             &json!({ "slide": slide_id, "title": heading }),
         );
-        let _ = session.execute(
-            "object.add",
-            &json!({
-                "slide": slide_id,
-                "kind": { "type": "text", "text": heading },
-                "frame": { "x": 96.0, "y": 140.0, "w": 1088.0, "h": 92.0 },
-                "name": "Title"
-            }),
-        );
-        let _ = session.execute(
-            "object.add",
-            &json!({
-                "slide": slide_id,
-                "kind": { "type": "text", "text": body },
-                "frame": { "x": 96.0, "y": 248.0, "w": 1088.0, "h": 64.0 },
-                "name": "Subtitle"
-            }),
-        );
+        fill_layout(&mut session, &slide_id, heading, body);
     }
     session.course
+}
+
+/// Write `heading` and `body` into the title and text places of the slide's layout, so
+/// a practice slide looks like one a person filled in, with no empty place left over it.
+fn fill_layout(
+    session: &mut coursecraft_engine::Session,
+    slide_id: &str,
+    heading: &str,
+    body: &str,
+) {
+    let places: Vec<(String, bool)> = session
+        .course
+        .slide(slide_id)
+        .map(|slide| {
+            session
+                .course
+                .slide_placeholders(slide)
+                .into_iter()
+                .map(|o| {
+                    let title = o.placeholder == Some(PlaceholderKind::Title);
+                    (o.id.clone(), title)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let title = places.iter().find(|(_, title)| *title);
+    let text = places.iter().find(|(_, title)| !*title);
+    for (place, words) in [(title, heading), (text, body)] {
+        if let Some((id, _)) = place {
+            let _ = session.execute(
+                "slide.fill_placeholder",
+                &json!({
+                    "slide": slide_id,
+                    "placeholder": id,
+                    "kind": { "type": "text", "text": words }
+                }),
+            );
+        }
+    }
 }
 
 fn publish_practice_course() -> Course {
@@ -96,14 +120,11 @@ fn publish_practice_course() -> Course {
             "slide.update",
             &json!({ "slide": slide_id, "title": tl!("Welcome") }),
         );
-        let _ = session.execute(
-            "object.add",
-            &json!({
-                "slide": slide_id,
-                "kind": { "type": "text", "text": tl!("Welcome") },
-                "frame": { "x": 96.0, "y": 120.0, "w": 1088.0, "h": 92.0 },
-                "name": "Title"
-            }),
+        fill_layout(
+            &mut session,
+            &slide_id,
+            tl!("Welcome"),
+            tl!("Click the button to see a note."),
         );
         let btn_id = session
             .execute(
@@ -111,8 +132,8 @@ fn publish_practice_course() -> Course {
                 &json!({
                     "slide": slide_id,
                     "kind": { "type": "button", "label": tl!("Read more") },
-                    "frame": { "x": 96.0, "y": 260.0, "w": 220.0, "h": 54.0 },
-                    "name": "Read more"
+                    "frame": { "x": 530.0, "y": 540.0, "w": 220.0, "h": 54.0 },
+                    "name": tl!("Read more")
                 }),
             )
             .ok()
@@ -132,7 +153,7 @@ fn publish_practice_course() -> Course {
                     "layer": lid,
                     "kind": { "type": "text", "text": tl!("This note blocks clicks until it is fixed.") },
                     "frame": { "x": 160.0, "y": 200.0, "w": 960.0, "h": 88.0 },
-                    "name": "Note text"
+                    "name": tl!("Note")
                 }),
             );
             let _ = session.execute(
@@ -164,23 +185,19 @@ fn publish_practice_course() -> Course {
         )
         && let Some(slide2) = v["id"].as_str()
     {
-        let _ = session.execute(
-            "object.add",
-            &json!({
-                "slide": slide2,
-                "kind": { "type": "text", "text": tl!("Summary") },
-                "frame": { "x": 96.0, "y": 140.0, "w": 1088.0, "h": 92.0 },
-                "name": "Summary title"
-            }),
-        );
-        let _ = session.execute(
-            "object.add",
-            &json!({
-                "slide": slide2,
-                "kind": { "type": "text", "text": tl!("Everything is ready to check and publish.") },
-                "frame": { "x": 96.0, "y": 248.0, "w": 1088.0, "h": 64.0 },
-                "name": "Summary text"
-            }),
+        let layout = session
+            .course
+            .slides()
+            .next()
+            .and_then(|s| s.master.clone());
+        if let Some(slide) = session.course.slide_mut(slide2) {
+            slide.master = layout;
+        }
+        fill_layout(
+            &mut session,
+            slide2,
+            tl!("Summary"),
+            tl!("Everything is ready to check and publish."),
         );
         let finish_id = session
             .execute(
@@ -188,8 +205,8 @@ fn publish_practice_course() -> Course {
                 &json!({
                     "slide": slide2,
                     "kind": { "type": "button", "label": tl!("Finish") },
-                    "frame": { "x": 96.0, "y": 340.0, "w": 180.0, "h": 54.0 },
-                    "name": "Finish"
+                    "frame": { "x": 550.0, "y": 540.0, "w": 180.0, "h": 54.0 },
+                    "name": tl!("Finish")
                 }),
             )
             .ok()

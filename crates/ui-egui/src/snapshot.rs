@@ -473,6 +473,20 @@ pub const WINDOWS: &[WindowSpec] = &[
         select_whole_slide(e);
         crate::timeline_stagger::open_stagger_dialog(e);
     }),
+    window!(
+        "tutorials",
+        "Your first slide",
+        Editor::open_tutorials_picker
+    ),
+    window!("tutorial-first-slide", "Skip step", |e| {
+        crate::tutorials::start_lesson(e, "first-slide");
+    }),
+    window!("tutorial-first-quiz", "Skip step", |e| {
+        crate::tutorials::start_lesson(e, "first-quiz");
+    }),
+    window!("tutorial-publish", "Skip step", |e| {
+        crate::tutorials::start_lesson(e, "publish-course");
+    }),
     window!("many-questions", "questions selected", |e| {
         select_question_slides(e);
         crate::panels::open_at(e, crate::dock::Panel::Question, None);

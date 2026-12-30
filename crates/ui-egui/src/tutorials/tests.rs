@@ -909,6 +909,18 @@ fn assert_target_valid(lesson_id: &str, step_id: &str, target: super::Target) {
 
 fn assert_lesson_practice_course_valid(lesson: &super::Lesson) {
     let course = super::practice_course(lesson);
+    for slide in course.slides() {
+        assert!(
+            slide.objects.is_empty()
+                || course
+                    .slide_placeholders(slide)
+                    .iter()
+                    .all(|place| slide.place_claimants(&place.id).next().is_some()),
+            "{}: an empty place is left on {}",
+            lesson.id,
+            slide.id
+        );
+    }
     let issues = course.validate();
     let errors: Vec<_> = issues
         .iter()
