@@ -1327,7 +1327,7 @@ pub fn show_command_search(
         return;
     }
 
-    if !editor.ui.ribbon.visible {
+    if !editor.ribbon_shown() {
         crate::ribbon::refresh_text_state(editor);
     }
 

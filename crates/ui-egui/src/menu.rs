@@ -1078,7 +1078,7 @@ fn show_menu_bar_items(
     // 2. Other categories from the registry. Insert lives on the ribbon's
     // Insert and Slides tabs while the ribbon is on.
     for &category in categories {
-        if category == "File" || (category == "Insert" && editor.ui.ribbon.visible) {
+        if category == "File" || (category == "Insert" && editor.ribbon_shown()) {
             continue;
         }
         if category == "Edit" {

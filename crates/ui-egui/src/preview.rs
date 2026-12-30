@@ -362,6 +362,8 @@ pub struct Preview {
     initial_start_slide: Option<String>,
     /// Player state machine, re-instantiated into a transient [`Player`] each frame.
     pub state: Option<PlayerState>,
+    /// ID of the slide currently shown by `state`, updated whenever `state` changes.
+    current_slide_id: Option<String>,
     /// Validation errors encountered when initializing or resuming the course.
     pub errors: Vec<Issue>,
     /// Compositor and pointer input handler.
@@ -995,6 +997,7 @@ impl Preview {
                 course_start,
                 initial_start_slide,
                 state: None,
+                current_slide_id: None,
                 errors,
                 view: SlideView::new(),
                 frame: PlayerFrame::new(),
@@ -1086,6 +1089,7 @@ impl Preview {
                     None
                 };
                 let plan = player.play_plan();
+                let current_slide_id = player.current_slide().map(|s| s.id.clone());
                 let state = player.into_state();
                 let last_var_values = state.variables.clone();
                 let mut preview = Self {
@@ -1093,6 +1097,7 @@ impl Preview {
                     course_start,
                     initial_start_slide,
                     state: Some(state),
+                    current_slide_id,
                     errors: Vec::new(),
                     view: SlideView::new(),
                     frame: PlayerFrame::new(),
@@ -1145,6 +1150,7 @@ impl Preview {
                 course_start,
                 initial_start_slide,
                 state: None,
+                current_slide_id: None,
                 errors: issues,
                 view: SlideView::new(),
                 frame: PlayerFrame::new(),
@@ -1251,6 +1257,12 @@ impl Preview {
     #[must_use]
     pub fn is_partial_preview(&self) -> bool {
         self.preview_subset.is_some()
+    }
+
+    /// ID of the slide currently shown in Preview, if initialized.
+    #[must_use]
+    pub fn current_slide_id(&self) -> Option<&str> {
+        self.current_slide_id.as_deref()
     }
 
     /// Actual slide IDs in play order for a partial preview (test hook).
@@ -1427,10 +1439,12 @@ impl Preview {
             } else {
                 self.lms_session = None;
             }
+            let current_slide_id = player.current_slide().map(|s| s.id.clone());
             let state = player.into_state();
             self.last_var_values = state.variables.clone();
             self.var_changed_at.clear();
             self.state = Some(state);
+            self.current_slide_id = current_slide_id;
             self.ticker = Ticker::new();
             self.last_frame_time = None;
             self.frame.restart();
@@ -1515,6 +1529,7 @@ impl Preview {
             self.preview_subset = Some(player.play_order().iter().map(|s| s.id.clone()).collect());
         }
         self.play_plan = Some(player.play_plan());
+        self.current_slide_id = player.current_slide().map(|s| s.id.clone());
         self.state = Some(player.into_state());
         effects
     }
@@ -1590,7 +1605,8 @@ impl Preview {
         let mut dialog_was_open = false;
         let text_edit_was_focused = self.had_text_focus || ctx.egui_wants_keyboard_input();
         let screen_rect = ctx.content_rect();
-        let bounds = preview_bounds(screen_rect);
+        let top_reserve = crate::tutorials::preview_top_reserve(ctx);
+        let bounds = preview_bounds_with_top(screen_rect, top_reserve);
         let (min_size, max_size) = preview_size_limits(bounds);
 
         if self.non_fullscreen_rect.is_none() {
@@ -1613,11 +1629,15 @@ impl Preview {
             );
             let rect = Rect::from_center_size(bounds.center(), initial);
             self.non_fullscreen_rect = Some(rect);
-            self.remembered_size = Some(rect.size());
+            if top_reserve <= 0.0 {
+                self.remembered_size = Some(rect.size());
+            }
         } else if let Some(rect) = self.non_fullscreen_rect {
             let clamped = clamp_preview_rect(rect, bounds, min_size, max_size);
             self.non_fullscreen_rect = Some(clamped);
-            self.remembered_size = Some(clamped.size());
+            if top_reserve <= 0.0 {
+                self.remembered_size = Some(clamped.size());
+            }
         }
 
         let toggle_fullscreen_key = self.has_focus
@@ -2440,14 +2460,20 @@ impl Preview {
                                                 frame_effects.extend(effects);
                                             }
                                             self.play_plan = Some(resumed_player.play_plan());
+                                            self.current_slide_id = resumed_player
+                                                .current_slide()
+                                                .map(|s| s.id.clone());
                                             self.state = Some(resumed_player.into_state());
                                         }
                                         Err(_) => {
                                             self.play_plan = None;
+                                            self.current_slide_id = None;
                                             self.state = Some(resumed_state);
                                         }
                                     }
                                 } else {
+                                    self.current_slide_id =
+                                        player.current_slide().map(|s| s.id.clone());
                                     self.state = Some(player.into_state());
                                 }
                             },
@@ -2755,6 +2781,7 @@ impl Preview {
                         }
                         wake = w;
                     }
+                    self.current_slide_id = player.current_slide().map(|s| s.id.clone());
                     self.state = Some(player.into_state());
                 }
                 Err(issues) => {
@@ -2770,6 +2797,7 @@ impl Preview {
 
         if *should_show_errors {
             self.state = None;
+            self.current_slide_id = None;
         }
 
         if open {
@@ -2799,13 +2827,19 @@ impl Preview {
     }
 }
 
-fn preview_bounds(screen_rect: Rect) -> Rect {
+fn preview_bounds_with_top(screen_rect: Rect, top_reserve: f32) -> Rect {
     let shrunk = screen_rect.shrink(PREVIEW_MARGIN);
-    if shrunk.is_positive() {
+    let mut bounds = if shrunk.is_positive() {
         shrunk
     } else {
         screen_rect
+    };
+    if top_reserve > 0.0 {
+        let min_y = (screen_rect.min.y + top_reserve)
+            .min((bounds.max.y - PREVIEW_MIN_HEIGHT).max(bounds.min.y));
+        bounds.min.y = bounds.min.y.max(min_y);
     }
+    bounds
 }
 
 fn preview_size_limits(bounds: Rect) -> (egui::Vec2, egui::Vec2) {

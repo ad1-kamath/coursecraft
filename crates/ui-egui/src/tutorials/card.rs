@@ -13,11 +13,16 @@ use super::{LESSONS, Lesson};
 use crate::{Editor, EditorRequest, dialog, i18n};
 
 const CARD_WIDTH_DEFAULT: f32 = 300.0;
+const CARD_WIDTH_BANNER_MAX: f32 = 760.0;
 const CARD_MIN_WIDTH: f32 = 200.0;
 const CARD_EST_HEIGHT: f32 = 148.0;
 const SCREEN_PAD: f32 = 12.0;
+const BANNER_PAD: f32 = 8.0;
 const TARGET_GAP: f32 = 14.0;
+const BANNER_GAP: f32 = 6.0;
 const ARROW_SIZE: f32 = 8.0;
+/// Top room reserved in Preview when a tutorial card must stay visible alongside it.
+pub(crate) const PREVIEW_TUTORIAL_RESERVE: f32 = 116.0;
 
 /// Side of the card where the pointer arrow sits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -223,24 +228,216 @@ fn card_height_id() -> Id {
     Id::unique("coursecraft_tutorial_card_height")
 }
 
+fn banner_height_id() -> Id {
+    Id::unique("coursecraft_tutorial_banner_height")
+}
+
+/// Remove cached card measurement temp values when a tutorial closes.
+pub(crate) fn clear_temp_state(ctx: &Context) {
+    ctx.data_mut(|d| {
+        d.remove::<(u16, usize, usize, f32)>(card_height_id());
+        d.remove::<(u16, usize, usize, f32)>(banner_height_id());
+        d.remove::<f32>(card_height_id());
+    });
+}
+
+fn measure_wrapped_text_height(ctx: &Context, text: &str, max_width: f32) -> f32 {
+    let wrap_w = max_width.max(120.0);
+    ctx.fonts_mut(|fonts| {
+        fonts
+            .layout(
+                text.to_owned(),
+                FontId::proportional(SIZE_BODY),
+                Color32::PLACEHOLDER,
+                wrap_w,
+            )
+            .size()
+            .y
+    })
+}
+
+fn estimate_normal_height(ctx: &Context, width: f32, step_number: usize, text: &str) -> f32 {
+    let key_w = width.round().clamp(0.0, f32::from(u16::MAX)) as u16;
+    if let Some((w, step, len, h)) =
+        ctx.data(|d| d.get_temp::<(u16, usize, usize, f32)>(card_height_id()))
+        && w == key_w
+        && step == step_number
+        && len == text.len()
+        && h.is_finite()
+        && h > 0.0
+    {
+        return h;
+    }
+    let item_gap = ctx.global_style().spacing.item_spacing.y;
+    let text_h = measure_wrapped_text_height(ctx, text, (width - 28.0).max(140.0));
+    28.0 + 3.0 + 22.0 + 6.0 + text_h + 12.0 + CONTROL_COMPACT + 4.0 * item_gap
+}
+
+fn estimate_banner_height(ctx: &Context, width: f32, step_number: usize, text: &str) -> f32 {
+    let key_w = width.round().clamp(0.0, f32::from(u16::MAX)) as u16;
+    if let Some((w, step, len, h)) =
+        ctx.data(|d| d.get_temp::<(u16, usize, usize, f32)>(banner_height_id()))
+        && w == key_w
+        && step == step_number
+        && len == text.len()
+        && h.is_finite()
+        && h > 0.0
+    {
+        return h;
+    }
+    let text_h = measure_wrapped_text_height(ctx, text, (width - 20.0).max(140.0));
+    20.0 + 3.0 + CONTROL_COMPACT.max(22.0) + 4.0 + text_h
+}
+
+fn total_obstacle_overlap(rect: Rect, target: Option<Rect>, avoid: &[Rect]) -> f32 {
+    let target_ov = target.map_or(0.0, |t| overlap_area(rect, t));
+    let avoid_ov: f32 = avoid.iter().map(|a| overlap_area(rect, *a)).sum();
+    target_ov + avoid_ov
+}
+
+fn verify_arrow_side(card_rect: Rect, target: Option<Rect>, side: ArrowSide) -> ArrowSide {
+    let Some(t) = target else {
+        return ArrowSide::None;
+    };
+    if card_rect.intersects(t) {
+        ArrowSide::None
+    } else if matches!(side, ArrowSide::Top) && card_rect.min.y >= t.max.y - 2.0 {
+        ArrowSide::Top
+    } else if matches!(side, ArrowSide::Bottom) && card_rect.max.y <= t.min.y + 2.0 {
+        ArrowSide::Bottom
+    } else if matches!(side, ArrowSide::Left) && card_rect.min.x >= t.max.x - 2.0 {
+        ArrowSide::Left
+    } else if matches!(side, ArrowSide::Right) && card_rect.max.x <= t.min.x + 2.0 {
+        ArrowSide::Right
+    } else {
+        ArrowSide::None
+    }
+}
+
+struct CardLayout {
+    pos: Pos2,
+    width: f32,
+    est_h: f32,
+    arrow_side: ArrowSide,
+    compact: bool,
+}
+
+fn choose_step_card_layout(
+    ctx: &Context,
+    screen: Rect,
+    step_number: usize,
+    text: &str,
+    target: Option<Rect>,
+    avoid: &[Rect],
+    rtl: bool,
+) -> CardLayout {
+    let max_h = (screen.height() - BANNER_PAD * 2.0).max(64.0);
+    let normal_w = card_width(screen);
+    let normal_h = estimate_normal_height(ctx, normal_w, step_number, text).clamp(64.0, max_h);
+    let (normal_pos, normal_arrow) =
+        place_card(screen, vec2(normal_w, normal_h), target, avoid, rtl);
+    let normal_rect = Rect::from_min_size(normal_pos, vec2(normal_w, normal_h));
+    let normal_ov = total_obstacle_overlap(normal_rect, target, avoid);
+
+    let mut best = CardLayout {
+        pos: normal_pos,
+        width: normal_w,
+        est_h: normal_h,
+        arrow_side: normal_arrow,
+        compact: false,
+    };
+    if normal_ov <= 0.0 {
+        return best;
+    }
+
+    let mut best_ov = normal_ov;
+    let mut best_dist = target.map_or(0.0, |t| normal_rect.center().distance(t.center()));
+
+    // Find the top and bottom obstacle edges so we can place a compact wide banner
+    // in the free horizontal strip above or below an open dialog or Preview.
+    let mut obs_min_y = f32::INFINITY;
+    let mut obs_max_y = f32::NEG_INFINITY;
+    for r in avoid.iter().copied().chain(target) {
+        obs_min_y = obs_min_y.min(r.min.y);
+        obs_max_y = obs_max_y.max(r.max.y);
+    }
+
+    let full_w = (screen.width() - BANNER_PAD * 2.0).max(CARD_MIN_WIDTH);
+    let preferred_w = full_w.min(CARD_WIDTH_BANNER_MAX);
+    let widths = if (full_w - preferred_w).abs() > 8.0 {
+        [preferred_w, full_w]
+    } else {
+        [preferred_w, preferred_w]
+    };
+
+    for &banner_w in &widths {
+        let banner_h = estimate_banner_height(ctx, banner_w, step_number, text).clamp(56.0, max_h);
+        let min_x = screen.min.x + BANNER_PAD;
+        let max_x = (screen.max.x - banner_w - BANNER_PAD).max(min_x);
+        let center_x = target.map_or(screen.center().x, |t| t.center().x) - banner_w * 0.5;
+        let x = coursecraft_course::safe_clamp(center_x, min_x, max_x);
+        let min_y = screen.min.y + BANNER_PAD;
+        let max_y = (screen.max.y - banner_h - BANNER_PAD).max(min_y);
+
+        let mut candidates: Vec<(Pos2, ArrowSide)> = Vec::with_capacity(4);
+        if obs_min_y.is_finite() {
+            let y_above =
+                coursecraft_course::safe_clamp(obs_min_y - BANNER_GAP - banner_h, min_y, max_y);
+            candidates.push((pos2(x, y_above), ArrowSide::Bottom));
+            candidates.push((pos2(x, min_y), ArrowSide::Bottom));
+        }
+        if obs_max_y.is_finite() {
+            let y_below = coursecraft_course::safe_clamp(obs_max_y + BANNER_GAP, min_y, max_y);
+            candidates.push((pos2(x, y_below), ArrowSide::Top));
+        }
+        let (placed_pos, placed_side) =
+            place_card(screen, vec2(banner_w, banner_h), target, avoid, rtl);
+        candidates.push((placed_pos, placed_side));
+
+        for (pos, raw_side) in candidates {
+            let rect = Rect::from_min_size(pos, vec2(banner_w, banner_h));
+            let ov = total_obstacle_overlap(rect, target, avoid);
+            let dist = target.map_or(0.0, |t| rect.center().distance(t.center()));
+            if ov < best_ov - 0.5 || ((ov - best_ov).abs() <= 0.5 && dist < best_dist) {
+                best_ov = ov;
+                best_dist = dist;
+                best = CardLayout {
+                    pos,
+                    width: banner_w,
+                    est_h: banner_h,
+                    arrow_side: verify_arrow_side(rect, target, raw_side),
+                    compact: true,
+                };
+            }
+        }
+        if best_ov <= 0.0 {
+            break;
+        }
+    }
+
+    best
+}
+
 /// Draw the active tutorial step card and highlight ring around its target.
 pub fn show_step_card(ctx: &Context, params: StepCardParams<'_>) -> CardAction {
     let p = palette(ctx);
     let mode = theme_mode(ctx);
     let screen = ctx.content_rect();
     let rtl = i18n::is_rtl();
-    let width = card_width(screen);
-    let est_h = ctx
-        .data(|d| d.get_temp::<f32>(card_height_id()))
-        .unwrap_or(CARD_EST_HEIGHT)
-        .clamp(96.0, (screen.height() - SCREEN_PAD * 2.0).max(96.0));
-    let (card_pos, arrow_side) = place_card(
+    let layout = choose_step_card_layout(
+        ctx,
         screen,
-        vec2(width, est_h),
+        params.step_number,
+        params.text,
         params.target_rect,
         params.avoid_rects,
         rtl,
     );
+    let width = layout.width;
+    let est_h = layout.est_h;
+    let card_pos = layout.pos;
+    let arrow_side = layout.arrow_side;
+    let compact = layout.compact;
 
     let order = if params.above_foreground {
         egui::Order::Foreground
@@ -271,6 +468,7 @@ pub fn show_step_card(ctx: &Context, params: StepCardParams<'_>) -> CardAction {
     );
     let live_announcement = format!("{step_label}: {}", params.text);
 
+    let inner_pad = if compact { 10.0 } else { 14.0 };
     let area_resp = Area::new(Id::unique("coursecraft_tutorial_card"))
         .order(order)
         .fade_in(false)
@@ -282,92 +480,167 @@ pub fn show_step_card(ctx: &Context, params: StepCardParams<'_>) -> CardAction {
                 .corner_radius(RADIUS_LG as u8)
                 .stroke(Stroke::new(1.5, p.accent))
                 .shadow(popover_shadow(mode))
-                .inner_margin(14.0);
+                .inner_margin(inner_pad);
 
             let resp = frame.show(ui, |ui| {
-                ui.set_width((width - 28.0).max(140.0));
-                if rtl {
-                    ui.set_max_width((width - 28.0).max(140.0));
+                let inner_w = (width - inner_pad * 2.0).max(140.0);
+                ui.set_width(inner_w);
+                if rtl || compact {
+                    ui.set_max_width(inner_w);
                 }
 
-                // Header row: "Step x of y" + close button
-                ui.allocate_ui_with_layout(
-                    vec2(ui.available_width(), 22.0),
-                    i18n::row_layout(),
-                    |ui| {
-                        ui.label(
-                            RichText::new(&step_label)
-                                .size(SIZE_SMALL)
-                                .strong()
-                                .color(p.accent_text),
-                        );
-                        ui.with_layout(i18n::trailing_layout(), |ui| {
-                            let close_resp = crate::widgets::icon_button_enabled(
-                                ui,
-                                Icon::X,
-                                true,
-                                tl!("Close tutorial"),
+                if compact {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    // Compact banner: header + actions share row 1 so the card fits cleanly
+                    // above open dialogs and Preview on 900x600 and 1024x600 screens.
+                    ui.allocate_ui_with_layout(
+                        vec2(ui.available_width(), CONTROL_COMPACT.max(22.0)),
+                        i18n::row_layout(),
+                        |ui| {
+                            ui.label(
+                                RichText::new(&step_label)
+                                    .size(SIZE_SMALL)
+                                    .strong()
+                                    .color(p.accent_text),
                             );
-                            if close_resp.clicked() {
-                                action.close = true;
-                            }
-                        });
-                    },
-                );
-
-                ui.add_space(6.0);
-
-                // Step instruction text, announced politely to screen readers without stealing focus.
-                let text_resp = ui.add(
-                    egui::Label::new(RichText::new(params.text).size(SIZE_BODY).color(p.text))
-                        .wrap(),
-                );
-                ctx.accesskit_node_builder(text_resp.id, |node| {
-                    node.set_live(egui::accesskit::Live::Polite);
-                    node.set_label(live_announcement.clone());
-                });
-
-                ui.add_space(12.0);
-
-                // Actions: Back | Skip step (or Next when reviewing a completed step)
-                ui.allocate_ui_with_layout(
-                    vec2(ui.available_width(), CONTROL_COMPACT),
-                    i18n::row_layout(),
-                    |ui| {
-                        if crate::quiet_button(
-                            ui,
-                            tl!("Back"),
-                            crate::QuietTone::Secondary,
-                            params.can_go_back,
-                        )
-                        .clicked()
-                        {
-                            action.back = true;
-                        }
-                        ui.with_layout(i18n::trailing_layout(), |ui| {
-                            let label = if params.is_reviewing_done {
-                                tl!("Next")
-                            } else {
-                                tl!("Skip step")
-                            };
-                            if crate::quiet_button(ui, label, crate::QuietTone::Secondary, true)
+                            ui.with_layout(i18n::trailing_layout(), |ui| {
+                                if crate::widgets::icon_button_enabled(
+                                    ui,
+                                    Icon::X,
+                                    true,
+                                    tl!("Close tutorial"),
+                                )
                                 .clicked()
+                                {
+                                    action.close = true;
+                                }
+                                let label = if params.is_reviewing_done {
+                                    tl!("Next")
+                                } else {
+                                    tl!("Skip step")
+                                };
+                                if crate::quiet_button(ui, label, crate::QuietTone::Secondary, true)
+                                    .clicked()
+                                {
+                                    action.skip = true;
+                                }
+                                if crate::quiet_button(
+                                    ui,
+                                    tl!("Back"),
+                                    crate::QuietTone::Secondary,
+                                    params.can_go_back,
+                                )
+                                .clicked()
+                                {
+                                    action.back = true;
+                                }
+                            });
+                        },
+                    );
+
+                    let text_resp = ui.add(
+                        egui::Label::new(RichText::new(params.text).size(SIZE_BODY).color(p.text))
+                            .wrap(),
+                    );
+                    ctx.accesskit_node_builder(text_resp.id, |node| {
+                        node.set_live(egui::accesskit::Live::Polite);
+                        node.set_label(live_announcement.clone());
+                    });
+                } else {
+                    // Header row: "Step x of y" + close button
+                    ui.allocate_ui_with_layout(
+                        vec2(ui.available_width(), 22.0),
+                        i18n::row_layout(),
+                        |ui| {
+                            ui.label(
+                                RichText::new(&step_label)
+                                    .size(SIZE_SMALL)
+                                    .strong()
+                                    .color(p.accent_text),
+                            );
+                            ui.with_layout(i18n::trailing_layout(), |ui| {
+                                let close_resp = crate::widgets::icon_button_enabled(
+                                    ui,
+                                    Icon::X,
+                                    true,
+                                    tl!("Close tutorial"),
+                                );
+                                if close_resp.clicked() {
+                                    action.close = true;
+                                }
+                            });
+                        },
+                    );
+
+                    ui.add_space(6.0);
+
+                    // Step instruction text, announced politely to screen readers without stealing focus.
+                    let text_resp = ui.add(
+                        egui::Label::new(RichText::new(params.text).size(SIZE_BODY).color(p.text))
+                            .wrap(),
+                    );
+                    ctx.accesskit_node_builder(text_resp.id, |node| {
+                        node.set_live(egui::accesskit::Live::Polite);
+                        node.set_label(live_announcement.clone());
+                    });
+
+                    ui.add_space(12.0);
+
+                    // Actions: Back | Skip step (or Next when reviewing a completed step)
+                    ui.allocate_ui_with_layout(
+                        vec2(ui.available_width(), CONTROL_COMPACT),
+                        i18n::row_layout(),
+                        |ui| {
+                            if crate::quiet_button(
+                                ui,
+                                tl!("Back"),
+                                crate::QuietTone::Secondary,
+                                params.can_go_back,
+                            )
+                            .clicked()
                             {
-                                action.skip = true;
+                                action.back = true;
                             }
-                        });
-                    },
-                );
+                            ui.with_layout(i18n::trailing_layout(), |ui| {
+                                let label = if params.is_reviewing_done {
+                                    tl!("Next")
+                                } else {
+                                    tl!("Skip step")
+                                };
+                                if crate::quiet_button(ui, label, crate::QuietTone::Secondary, true)
+                                    .clicked()
+                                {
+                                    action.skip = true;
+                                }
+                            });
+                        },
+                    );
+                }
             });
 
             let actual_rect = resp.response.rect;
             // Draw the arrow after the frame using the actual card rect so it attaches
             // cleanly with no border line cutting across its base.
             if let Some(target) = params.target_rect {
-                draw_arrow(ui, actual_rect, target, arrow_side, p.raised, p.accent);
+                let verified = verify_arrow_side(actual_rect, Some(target), arrow_side);
+                draw_arrow(ui, actual_rect, target, verified, p.raised, p.accent);
             }
+            let key_w = width.round().clamp(0.0, f32::from(u16::MAX)) as u16;
+            let cache_id = if compact {
+                banner_height_id()
+            } else {
+                card_height_id()
+            };
             ctx.data_mut(|d| {
-                d.insert_temp(card_height_id(), actual_rect.height());
+                d.insert_temp(
+                    cache_id,
+                    (
+                        key_w,
+                        params.step_number,
+                        params.text.len(),
+                        actual_rect.height(),
+                    ),
+                );
             });
             if (actual_rect.height() - est_h).abs() > 1.0 {
                 ctx.request_repaint();
@@ -381,7 +654,14 @@ pub fn show_step_card(ctx: &Context, params: StepCardParams<'_>) -> CardAction {
 }
 
 /// Draw the lesson completion card.
-pub fn show_complete_card(ctx: &Context, lesson: &Lesson, avoid: &[Rect]) -> CardAction {
+///
+/// `earned_checkmark` is true only when every step was really completed (none skipped).
+pub fn show_complete_card(
+    ctx: &Context,
+    lesson: &Lesson,
+    avoid: &[Rect],
+    earned_checkmark: bool,
+) -> CardAction {
     let p = palette(ctx);
     let mode = theme_mode(ctx);
     let screen = ctx.content_rect();
@@ -419,11 +699,13 @@ pub fn show_complete_card(ctx: &Context, lesson: &Lesson, avoid: &[Rect]) -> Car
                     vec2(ui.available_width(), 22.0),
                     i18n::row_layout(),
                     |ui| {
-                        ui.label(
-                            RichText::new(Icon::CheckCircle.codepoint().to_string())
-                                .font(FontId::new(15.0, FontFamily::Name("phosphor".into())))
-                                .color(p.accent),
-                        );
+                        if earned_checkmark {
+                            ui.label(
+                                RichText::new(Icon::CheckCircle.codepoint().to_string())
+                                    .font(FontId::new(15.0, FontFamily::Name("phosphor".into())))
+                                    .color(p.accent),
+                            );
+                        }
                         ui.label(
                             RichText::new(heading)
                                 .size(SIZE_BODY_STRONG)

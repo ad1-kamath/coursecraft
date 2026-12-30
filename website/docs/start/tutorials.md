@@ -18,7 +18,7 @@ You can start a lesson from two places:
 
 If your open course has unsaved changes, CourseCraft asks before opening the practice course.
 
-Lessons you have finished show a checkmark beside their name.
+Lessons you have finished show a checkmark beside their name. A lesson earns its checkmark only when every step is completed without skipping.
 
 ## The four lessons
 
@@ -35,7 +35,8 @@ The **Publish your course** lesson finishes as soon as the Publish window shows 
 
 - **Automatic progress.** Each step watches the slide and moves on as soon as you finish it. If you do steps in a different order, completed steps are skipped.
 - **Undo and edits stay safe.** If you undo a change or delete something the lesson asked for, the card goes back to that step so you never get stuck.
-- **Back and Skip step.** Use **Back** to re-read an earlier step, or **Skip step** to move past one.
+- **Back and Skip step.** Use **Back** to re-read an earlier step, or **Skip step** to move past one. Skipping to the end shows the last card without a checkmark; complete every step to earn the checkmark.
+- **Ribbon during lessons.** If you turned the ribbon off in Preferences, CourseCraft shows the ribbon while a lesson runs (because the steps refer to its tabs) and switches back to the toolbar when the lesson ends or is closed. Your saved preference is not changed.
 - **Close at any time.** Click the close button (**×**) on the card to leave the lesson. The practice course stays open.
 - **Stays out of the way.** The card waits while unrelated windows are open, and moves around dialogs such as **Check course**, **Publish course**, and **Preview**.
 

@@ -332,14 +332,7 @@ const FIRST_SLIDE_STEPS: &[Step] = &[
             Target::CanvasObject(ObjectMatcher::FirstShapeOrImage),
         ],
         expected_dialog: None,
-        done: |editor, _| {
-            current_slide(editor).is_some_and(|s| {
-                s.objects.iter().any(|o| {
-                    matches!(o.kind, ObjectKind::Shape { .. } | ObjectKind::Image { .. })
-                        && o.entrance.is_some()
-                })
-            })
-        },
+        done: |editor, _| current_slide(editor).is_some_and(slide_has_animated_visual),
     },
     Step {
         id: "preview-slide",
@@ -349,10 +342,27 @@ const FIRST_SLIDE_STEPS: &[Step] = &[
                 &[("preview", tl!("Preview"))],
             )
         },
-        target: |_| Target::TopBarButton("strip.preview"),
-        spec_targets: &[Target::TopBarButton("strip.preview")],
+        target: |editor| {
+            if editor.preview.is_some() {
+                Target::Dialog("preview")
+            } else {
+                Target::TopBarButton("strip.preview")
+            }
+        },
+        spec_targets: &[
+            Target::Dialog("preview"),
+            Target::TopBarButton("strip.preview"),
+        ],
         expected_dialog: Some("preview"),
-        done: |editor, _| editor.preview.is_some(),
+        done: |editor, active| {
+            current_slide(editor).is_some_and(|s| {
+                slide_has_animated_visual(s)
+                    && (active.previewed_animated_slides.contains(&s.id)
+                        || editor.preview.as_ref().is_some_and(|p| {
+                            p.is_valid() && p.current_slide_id() == Some(s.id.as_str())
+                        }))
+            })
+        },
     },
 ];
 
@@ -501,10 +511,25 @@ const FIRST_QUIZ_STEPS: &[Step] = &[
                 ],
             )
         },
-        target: |_| Target::TopBarButton("strip.preview"),
-        spec_targets: &[Target::TopBarButton("strip.preview")],
+        target: |editor| {
+            if editor.preview.is_some() {
+                Target::Dialog("preview")
+            } else {
+                Target::TopBarButton("strip.preview")
+            }
+        },
+        spec_targets: &[
+            Target::Dialog("preview"),
+            Target::TopBarButton("strip.preview"),
+        ],
         expected_dialog: Some("preview"),
-        done: |editor, _| editor.preview.is_some(),
+        done: |editor, active| {
+            active.previewed_whole_course
+                || editor
+                    .preview
+                    .as_ref()
+                    .is_some_and(|p| p.is_valid() && !p.is_partial_preview())
+        },
     },
 ];
 
@@ -619,10 +644,30 @@ const BUTTON_OPENS_LAYER_STEPS: &[Step] = &[
                 &[("preview", tl!("Preview"))],
             )
         },
-        target: |_| Target::TopBarButton("strip.preview"),
-        spec_targets: &[Target::TopBarButton("strip.preview")],
+        target: |editor| {
+            if editor.preview.is_some() {
+                Target::Dialog("preview")
+            } else {
+                Target::TopBarButton("strip.preview")
+            }
+        },
+        spec_targets: &[
+            Target::Dialog("preview"),
+            Target::TopBarButton("strip.preview"),
+        ],
         expected_dialog: Some("preview"),
-        done: |editor, _| editor.preview.is_some(),
+        done: |editor, active| {
+            current_slide(editor).is_some_and(|s| {
+                active.previewed_layer_slides.contains(&s.id)
+                    || editor.preview.as_ref().is_some_and(|p| {
+                        p.is_valid()
+                            && p.current_slide_id() == Some(s.id.as_str())
+                            && p.state.as_ref().is_some_and(|st| {
+                                st.visible_layers.iter().any(|lid| s.layer(lid).is_some())
+                            })
+                    })
+            })
+        },
     },
 ];
 
@@ -701,7 +746,7 @@ const PUBLISH_COURSE_STEPS: &[Step] = &[
         target: |_| Target::TopBarButton("strip.publish"),
         spec_targets: &[Target::TopBarButton("strip.publish")],
         expected_dialog: Some("Publish course"),
-        done: |editor, _| editor.ui.publish.open,
+        done: |editor, active| editor.ui.publish.open || active.chose_publish_destination,
     },
     Step {
         id: "choose-destination",
@@ -727,12 +772,13 @@ const PUBLISH_COURSE_STEPS: &[Step] = &[
             Target::TopBarButton("strip.publish"),
         ],
         expected_dialog: Some("Publish course"),
-        done: |editor, _| {
-            editor.ui.publish.open
-                && matches!(
-                    editor.ui.publish.destination,
-                    PublishDestination::Web | PublishDestination::Lms
-                )
+        done: |editor, active| {
+            active.chose_publish_destination
+                || (editor.ui.publish.open
+                    && matches!(
+                        editor.ui.publish.destination,
+                        PublishDestination::Web | PublishDestination::Lms
+                    ))
         },
     },
 ];
@@ -763,6 +809,21 @@ fn has_moved_shape_or_image(editor: &Editor, active: &ActiveLesson) -> bool {
     })
 }
 
+pub(super) fn slide_has_animated_visual(slide: &Slide) -> bool {
+    slide.objects.iter().any(|o| {
+        if !matches!(o.kind, ObjectKind::Shape { .. } | ObjectKind::Image { .. }) {
+            return false;
+        }
+        o.entrance.is_some()
+            || o.group.as_deref().is_some_and(|gid| {
+                slide
+                    .groups
+                    .iter()
+                    .any(|g| g.id == gid && g.entrance.is_some())
+            })
+    })
+}
+
 fn visual_is_selected(editor: &Editor) -> bool {
     let Some(slide) = current_slide(editor) else {
         return false;
@@ -770,6 +831,9 @@ fn visual_is_selected(editor: &Editor) -> bool {
     let is_visual = |id: &str| {
         slide.object(id).is_some_and(|(o, _)| {
             matches!(o.kind, ObjectKind::Shape { .. } | ObjectKind::Image { .. })
+        }) || slide.objects.iter().any(|o| {
+            o.group.as_deref() == Some(id)
+                && matches!(o.kind, ObjectKind::Shape { .. } | ObjectKind::Image { .. })
         })
     };
     editor.selection.object.as_deref().is_some_and(is_visual)
@@ -826,11 +890,10 @@ fn has_text_on_layer(editor: &Editor) -> bool {
         return false;
     };
     let committed = slide.layers.iter().any(|layer| {
-        layer.objects.iter().any(|obj| match &obj.kind {
-            ObjectKind::Button { label, .. } => !label.trim().is_empty(),
-            other => other
+        layer.objects.iter().any(|obj| {
+            obj.kind
                 .paragraph_animation_text()
-                .is_some_and(|text| !text.trim().is_empty()),
+                .is_some_and(|text| !text.trim().is_empty())
         })
     });
     if committed {
@@ -838,12 +901,15 @@ fn has_text_on_layer(editor: &Editor) -> bool {
     }
     editor.ui.inline_edit.as_ref().is_some_and(|edit| {
         edit.slide == slide.id
+            && !edit.is_button
             && edit.cell.is_none()
             && !edit.buffer.trim().is_empty()
-            && slide
-                .layers
-                .iter()
-                .any(|layer| layer.objects.iter().any(|obj| obj.id == edit.object))
+            && slide.layers.iter().any(|layer| {
+                layer.objects.iter().any(|obj| {
+                    obj.id == edit.object
+                        && matches!(obj.kind, ObjectKind::Text { .. } | ObjectKind::Shape { .. })
+                })
+            })
     })
 }
 
