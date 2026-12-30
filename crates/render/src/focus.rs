@@ -1233,6 +1233,9 @@ pub struct FocusManager {
     /// The learner hasn't moved focus on this slide yet, so it tracks the first
     /// item: an earlier object can appear later through its timing window.
     auto_first: bool,
+    /// A layer that opened with nothing to focus yet. Its first item takes the focus when it
+    /// appears, unless the learner has moved the focus meanwhile.
+    awaiting_layer: Option<String>,
     keyboard_mode: bool,
     hovered: Option<String>,
     drag: Option<KeyboardDrag>,
@@ -1618,6 +1621,18 @@ impl FocusManager {
         }
     }
 
+    /// Take the text typed outside the canvas into the focused entry, for an act of the
+    /// learner that `keeps` does not name as the entry's own.
+    pub(crate) fn take_pending_text(&mut self, keeps: impl Fn(&str) -> bool) -> Vec<Input> {
+        let mut inputs = Vec::new();
+        if let Some(FocusTarget::Object(id)) = &self.focused
+            && !keeps(id)
+        {
+            self.commit_text_buffer(&mut inputs);
+        }
+        inputs
+    }
+
     /// Give the focus to the object a `set_focus` action named, once per request. An
     /// object that cannot take the focus now is left alone.
     fn follow_focus_request(&mut self, player: &Player<'_>, inputs: &mut Vec<Input>) {
@@ -1667,6 +1682,7 @@ impl FocusManager {
         self.focused = Some(target);
         self.keyboard_mode = true;
         self.auto_first = false;
+        self.awaiting_layer = None;
         if matches!(self.focused, Some(FocusTarget::Hotspot)) {
             self.reset_hotspot(player);
         } else {
@@ -2145,6 +2161,23 @@ impl FocusManager {
         }
     }
 
+    /// Focus the first item of the layer that opened with nothing to focus, once it is there.
+    fn focus_awaited_layer(
+        &mut self,
+        player: &Player<'_>,
+        layers: &[String],
+        list: &[FocusTarget],
+    ) {
+        if let Some(layer) = self.awaiting_layer.take()
+            && layers.contains(&layer)
+        {
+            match self.first_on(player, &layer, list) {
+                Some(target) if list.contains(&target) => self.focused = Some(target),
+                _ => self.awaiting_layer = Some(layer),
+            }
+        }
+    }
+
     /// Rebuild the list and move focus after a slide, layer or drawer change.
     ///
     /// Returns whether the slide changed this frame.
@@ -2296,6 +2329,9 @@ impl FocusManager {
                         .or_else(|| self.focused.clone());
                     self.dialog_returns.push((new_id.clone(), opener));
                     self.opened_dialog_this_frame = Some(new_id.clone());
+                    if matches!(new_list.first(), None | Some(FocusTarget::DialogLayer(_))) {
+                        self.awaiting_layer = Some(new_id.clone());
+                    }
                     self.focused = new_list.first().cloned();
                 } else {
                     self.focused = closed_return
@@ -2326,11 +2362,8 @@ impl FocusManager {
             }
         } else if !new_layers.is_empty() {
             self.auto_first = false;
-            if let Some(layer) = new_layers.last()
-                && let Some(target) = self.first_on(player, layer, &new_list)
-            {
-                self.focused = Some(target);
-            }
+            // With nothing to focus yet, the layer gets it below, when its first item appears.
+            self.awaiting_layer = new_layers.last().cloned();
         } else if !hidden_layers.is_empty() {
             self.auto_first = false;
             self.focused = new_list.first().cloned();
@@ -2339,6 +2372,10 @@ impl FocusManager {
         {
             self.focused = self.fallback_target(&focused, &new_list);
         }
+        if slide_changed || drawer_changed {
+            self.awaiting_layer = None;
+        }
+        self.focus_awaited_layer(player, &layers, &new_list);
         if self.focused.is_none() && !new_list.is_empty() {
             self.focused = new_list.first().cloned();
         }
@@ -2479,6 +2516,7 @@ impl FocusManager {
 
     fn move_focus(&mut self, backwards: bool, player: &Player<'_>) {
         self.auto_first = false;
+        self.awaiting_layer = None;
         if self.list.is_empty() {
             self.focused = None;
             return;

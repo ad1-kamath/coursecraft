@@ -1581,7 +1581,7 @@ fn has_matching_button(
         | "Text Direction options"
         | "Line Spacing"
         | "Align Left"
-        | "Center"
+        | "Centre"
         | "Align Right"
         | "Justify"
         | "Align Text"

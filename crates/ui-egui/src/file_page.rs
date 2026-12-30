@@ -673,7 +673,7 @@ fn section_detail(
             if choice(
                 ui,
                 "Course from Document…",
-                "Slides from a text or Markdown document.",
+                "Slides from a Word, text or Markdown document.",
                 true,
                 "",
             ) {

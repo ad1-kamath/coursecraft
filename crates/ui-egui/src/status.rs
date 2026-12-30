@@ -431,7 +431,9 @@ pub(crate) fn is_unfinished_advice(course: &Course, issue: &crate::ValidationIss
     }
 }
 
-/// How many things the chip says there are to check.
+/// How many things the chip says there are to check: the problems and the accessibility
+/// errors and warnings Check course lists, without the advice about unfinished work and the
+/// accessibility notes, which only ask for a look.
 pub(crate) fn things_to_check(editor: &Editor) -> usize {
     let advice = editor
         .ui
@@ -443,6 +445,14 @@ pub(crate) fn things_to_check(editor: &Editor) -> usize {
         .ui
         .validation_errors
         .saturating_add(editor.ui.validation_warnings.saturating_sub(advice))
+        .saturating_add(
+            editor
+                .ui
+                .audit_findings
+                .iter()
+                .filter(|finding| finding.severity != "note")
+                .count(),
+        )
 }
 
 /// The chip's words.
@@ -761,6 +771,51 @@ struct AccessibilityPicks {
     fix_contrast: bool,
 }
 
+/// The findings slide by slide, the slides with errors first, and in each the errors
+/// before the warnings and the notes.
+fn accessibility_order(editor: &Editor) -> Vec<usize> {
+    let findings = &editor.ui.audit_findings;
+    let rank = |severity: &str| match severity {
+        "error" => 0_u8,
+        "warning" => 1,
+        _ => 2,
+    };
+    // Per slide: its worst finding and where it first comes.
+    let mut slides: std::collections::HashMap<Option<&str>, (u8, usize)> =
+        std::collections::HashMap::new();
+    for (index, finding) in findings.iter().enumerate() {
+        let worst = rank(&finding.severity);
+        slides
+            .entry(finding.slide.as_deref())
+            .and_modify(|(known, _)| *known = worst.min(*known))
+            .or_insert((worst, index));
+    }
+    let mut order: Vec<usize> = (0..findings.len()).collect();
+    order.sort_by_key(|index| {
+        findings.get(*index).map(|finding| {
+            (
+                slides.get(&finding.slide.as_deref()).copied(),
+                rank(&finding.severity),
+                *index,
+            )
+        })
+    });
+    order
+}
+
+/// The heading over the findings of one slide.
+fn finding_place(editor: &Editor, slide: Option<&str>) -> String {
+    let Some(id) = slide else {
+        return tl!("Whole course").to_owned();
+    };
+    let title = crate::triggers::slide_title_or_id(&editor.session.course, id);
+    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    match crate::doc_tabs::slide_number(&editor.session.course, id) {
+        Some(number) => format!("{} {title}", crate::i18n::ltr(&number)),
+        None => title,
+    }
+}
+
 fn accessibility_tab(
     editor: &Editor,
     ui: &mut Ui,
@@ -786,7 +841,18 @@ fn accessibility_tab(
                 .color(p.text_secondary),
         );
     } else {
-        for (idx, finding) in editor.ui.audit_findings.iter().enumerate() {
+        let mut shown: Option<Option<&str>> = None;
+        for idx in accessibility_order(editor) {
+            let Some(finding) = editor.ui.audit_findings.get(idx) else {
+                continue;
+            };
+            if shown != Some(finding.slide.as_deref()) {
+                if shown.is_some() {
+                    ui.add_space(coursecraft_render::SPACE_SM);
+                }
+                shown = Some(finding.slide.as_deref());
+                ui.label(RichText::new(finding_place(editor, finding.slide.as_deref())).strong());
+            }
             let color = match finding.severity.as_str() {
                 "error" => p.danger,
                 "warning" => p.warning,
@@ -803,12 +869,18 @@ fn accessibility_tab(
                 );
                 format!(" {name}")
             });
-            let message = crate::issue_text::message_for_people(slide, &finding.message);
+            let message = crate::i18n::t_msg(&crate::issue_text::message_for_people(
+                slide,
+                &finding.message,
+            ));
             let label = crate::i18n::translate_with(
                 "{severity} [{criterion}]{object} — {message}",
                 &[
-                    ("severity", &finding.severity),
-                    ("criterion", &crate::i18n::ltr(&finding.criterion)),
+                    ("severity", &crate::i18n::t_msg(&finding.severity)),
+                    (
+                        "criterion",
+                        &crate::i18n::ltr(&crate::i18n::t_msg(&finding.criterion)),
+                    ),
                     ("object", &object),
                     ("message", &message),
                 ],
@@ -840,7 +912,7 @@ fn accessibility_tab(
             ui.label(
                 coursecraft_render::small(crate::i18n::translate_with(
                     "Fix: {fix}",
-                    &[("fix", &finding.fix)],
+                    &[("fix", &crate::i18n::t_msg(&finding.fix))],
                 ))
                 .color(p.text_secondary),
             );
@@ -920,6 +992,7 @@ fn check_window(editor: &mut Editor, ui: &mut Ui) {
                                             .and_then(|id| editor.session.course.slide(id)),
                                         &issue.message,
                                     );
+                                    let message = crate::i18n::t_msg(&message);
                                     let label = crate::i18n::translate_with(
                                         "{path} — {message}",
                                         &[("path", &path_label), ("message", &message)],

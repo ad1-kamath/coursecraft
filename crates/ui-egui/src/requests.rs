@@ -471,6 +471,8 @@ pub enum EditorRequest {
     /// Show or hide the slide-flow arrows in the Scenes panel (saved in the preferences).
     SetFlowArrows(bool),
     SetShowOffSlideObjects(bool),
+    /// Persist the timeline's scale: the fixed scale on or off, and its points per second.
+    SetTimelineScale(crate::TimelineScale),
     /// Persist the unit font sizes are shown in.
     SetTextUnit(crate::text_units::TextUnit),
     /// Persist the graphics renderer used the next time the desktop app starts.

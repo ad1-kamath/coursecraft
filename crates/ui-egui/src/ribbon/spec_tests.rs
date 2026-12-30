@@ -1314,7 +1314,7 @@ fn m90_t6_quick_access_add_run_remove_and_reset() {
     let customize_pos = h
         .last_widgets
         .iter()
-        .find(|w| w.label.as_deref() == Some("Customize Quick Access Toolbar"))
+        .find(|w| w.label.as_deref() == Some("Customise Quick Access Toolbar"))
         .map(|w| w.bounds.center())
         .expect("Customize button in QAT");
     h.click_at(customize_pos);
@@ -1328,7 +1328,7 @@ fn m90_t6_quick_access_add_run_remove_and_reset() {
     let customize_pos = h
         .last_widgets
         .iter()
-        .find(|w| w.label.as_deref() == Some("Customize Quick Access Toolbar"))
+        .find(|w| w.label.as_deref() == Some("Customise Quick Access Toolbar"))
         .map(|w| w.bounds.center())
         .expect("Customize button in QAT after pin");
     h.click_at(customize_pos);
@@ -1409,7 +1409,7 @@ fn m90_t6_quick_access_ignores_unknown_and_non_pinnable_ids() {
     let customize_pos = h
         .last_widgets
         .iter()
-        .find(|w| w.label.as_deref() == Some("Customize Quick Access Toolbar"))
+        .find(|w| w.label.as_deref() == Some("Customise Quick Access Toolbar"))
         .map(|w| w.bounds.center())
         .expect("Customize button in QAT");
     h.click_at(customize_pos);

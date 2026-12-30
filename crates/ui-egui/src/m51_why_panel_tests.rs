@@ -246,7 +246,7 @@ fn m51_s2_clicking_object_with_no_triggers_or_modal_layer_adds_line() {
 }
 
 #[test]
-fn m51_s2_trigger_link_selects_slide_object_and_opens_triggers_tab_keeping_preview_open() {
+fn m51_s2_trigger_link_selects_slide_object_and_opens_triggers_tab_and_closes_the_preview() {
     let mut harness = TestHarness::new_with_size(why_test_course(), (1280.0, 800.0));
     // Start editor on Slide 2 with Timeline tab active, then open Preview from Slide 1.
     harness.editor.selection.slide = "s-2".to_owned();
@@ -272,7 +272,7 @@ fn m51_s2_trigger_link_selects_slide_object_and_opens_triggers_tab_keeping_previ
     harness.click_at(open_btn);
     harness.idle_frame();
 
-    assert!(harness.editor.preview.is_some());
+    assert!(harness.editor.preview.is_none());
     assert_eq!(harness.editor.selection.slide, "s-1");
     assert_eq!(harness.editor.selection.object.as_deref(), Some("btn-go"));
     assert_eq!(harness.editor.ui.bottom_tab, BottomTab::Triggers);

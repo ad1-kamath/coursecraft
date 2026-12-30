@@ -430,6 +430,19 @@ fn filter_row(state: &mut AllTriggersState, rows: &[TriggerRow], ui: &mut Ui) {
     });
 }
 
+/// One cell of a row, `width` wide, with its text at the start of the line.
+fn cell(ui: &mut Ui, width: f32, label: Label) -> egui::Response {
+    ui.allocate_ui_with_layout(
+        vec2(width, CONTROL_COMPACT),
+        crate::i18n::row_layout(),
+        |ui| {
+            ui.set_min_width(width);
+            ui.add(label)
+        },
+    )
+    .inner
+}
+
 fn trigger_row(
     state: &mut AllTriggersState,
     shown: &[&TriggerRow],
@@ -452,8 +465,9 @@ fn trigger_row(
                 let range = ui.input(|i| i.modifiers.shift);
                 select(state, shown, at, on, range);
             }
-            ui.add_sized(
-                [PLACE_WIDTH, CONTROL_COMPACT],
+            cell(
+                ui,
+                PLACE_WIDTH,
                 Label::new(
                     RichText::new(&row.place)
                         .size(SIZE_SMALL)
@@ -467,15 +481,15 @@ fn trigger_row(
                 p.text
             };
             let width = (ui.available_width() - MARKS_WIDTH).max(80.0);
-            let sentence = ui
-                .add_sized(
-                    [width, CONTROL_COMPACT],
-                    Label::new(RichText::new(&row.sentence).color(color))
-                        .truncate()
-                        .sense(Sense::click()),
-                )
-                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text(tl!("Click to show it, double-click to edit it"));
+            let sentence = cell(
+                ui,
+                width,
+                Label::new(RichText::new(&row.sentence).color(color))
+                    .truncate()
+                    .sense(Sense::click()),
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(tl!("Click to show it, double-click to edit it"));
             if sentence.double_clicked() {
                 request = Some(Request::Open {
                     key: row.key.clone(),
@@ -589,6 +603,10 @@ pub(crate) fn open_trigger(editor: &mut Editor, (slide_id, layer_id, index): &Ke
     }
     editor.ui.story_view = false;
     crate::dock::request_bottom_tab(editor, crate::BottomTab::Triggers);
+    reveal_row(editor, slide_id, layer_id.as_deref(), *index);
+    if !edit {
+        return;
+    }
 
     let course = &editor.session.course;
     let Some(slide) = course.slide(slide_id) else {
@@ -598,18 +616,7 @@ pub(crate) fn open_trigger(editor: &mut Editor, (slide_id, layer_id, index): &Ke
         Some(id) => slide.layer(id).map(|layer| layer.triggers.as_slice()),
         None => Some(slide.triggers.as_slice()),
     };
-    let Some((list, trigger)) = list.and_then(|list| Some((list, list.get(*index)?))) else {
-        return;
-    };
-    let panel = &mut editor.ui.triggers;
-    panel.filter.clear();
-    let owner = format!("{slide_id}/{}", layer_id.as_deref().unwrap_or(""));
-    panel.sync_selection(&owner, list.len());
-    panel.selected_rows = BTreeSet::from([*index]);
-    panel.selection_anchor = Some(*index);
-    panel.selection_cursor = Some(*index);
-    panel.focus_cursor_row = true;
-    if edit {
+    if let Some(trigger) = list.and_then(|list| list.get(*index)) {
         editor.ui.trigger_form = Some(TriggerFormState::from_existing(
             *index,
             trigger,
@@ -618,4 +625,31 @@ pub(crate) fn open_trigger(editor: &mut Editor, (slide_id, layer_id, index): &Ke
             course,
         ));
     }
+}
+
+/// Select one row of the Triggers panel, which shows this slide or layer, and scroll to it.
+pub(crate) fn reveal_row(
+    editor: &mut Editor,
+    slide_id: &str,
+    layer_id: Option<&str>,
+    index: usize,
+) {
+    let Some(slide) = editor.session.course.slide(slide_id) else {
+        return;
+    };
+    let count = match layer_id {
+        Some(id) => slide.layer(id).map_or(0, |layer| layer.triggers.len()),
+        None => slide.triggers.len(),
+    };
+    if index >= count {
+        return;
+    }
+    let panel = &mut editor.ui.triggers;
+    panel.filter.clear();
+    panel.sync_selection(&format!("{slide_id}/{}", layer_id.unwrap_or("")), count);
+    panel.selected_rows = BTreeSet::from([index]);
+    panel.selection_anchor = Some(index);
+    panel.selection_cursor = Some(index);
+    panel.focus_cursor_row = true;
+    panel.reveal_cursor_row = true;
 }

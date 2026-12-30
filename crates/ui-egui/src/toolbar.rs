@@ -178,6 +178,9 @@ pub fn insert_table_sized(editor: &mut Editor, row_count: usize, column_count: u
     {
         editor.selection.set_many([id.to_owned()]);
         editor.ui.set_table_cell(Some((0, 0)));
+        // Typing fills the highlighted cell.
+        editor.ui.last_active_area = crate::ActiveArea::Canvas;
+        editor.ui.timeline.focused = false;
     }
 }
 
@@ -1030,7 +1033,14 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
             insert_lottie(editor, requests);
             ui.close();
         }
-        if ui.button(tl!("Record narration…")).clicked() {
+        if ui
+            .add_enabled(
+                !editor.audio_window_open(),
+                egui::Button::new(tl!("Record narration…")),
+            )
+            .on_disabled_hover_text(tl!(crate::audio_ai::AUDIO_WINDOW_OPEN))
+            .clicked()
+        {
             editor.open_record_narration();
             ui.close();
         }

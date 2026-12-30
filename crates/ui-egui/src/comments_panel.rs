@@ -681,6 +681,41 @@ pub fn iso8601_utc(unix_seconds: u64) -> String {
     )
 }
 
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+/// A comment's date in the reader's own time: "21 Dec 2026, 10:00".
+fn shown_date(date: &str) -> String {
+    let Ok(at) = chrono::DateTime::parse_from_rfc3339(date.trim()) else {
+        // Not a timestamp: show it as the file has it.
+        return date.to_owned();
+    };
+    let unix = at.timestamp();
+    readable_date(unix.saturating_add(crate::clock::utc_offset_seconds(unix)))
+}
+
+/// Seconds since 1970, in the time zone to show, as "21 Dec 2026, 10:00".
+#[must_use]
+pub(crate) fn readable_date(local_seconds: i64) -> String {
+    let (year, month, day) = civil_from_days(local_seconds.div_euclid(86_400));
+    let minutes = local_seconds.rem_euclid(86_400) / 60;
+    let month = usize::try_from(month)
+        .ok()
+        .and_then(|m| MONTHS.get(m.checked_sub(1)?))
+        .copied()
+        .unwrap_or_default();
+    crate::i18n::translate_with(
+        "{day} {month} {year}, {time}",
+        &[
+            ("day", &day.to_string()),
+            ("month", tl!(month)),
+            ("year", &year.to_string()),
+            ("time", &format!("{:02}:{:02}", minutes / 60, minutes % 60)),
+        ],
+    )
+}
+
 /// The current time as an ISO 8601 UTC timestamp, for a new reply.
 #[must_use]
 pub fn now_iso8601() -> String {
@@ -1246,7 +1281,7 @@ fn comment_body(
         }
         if !comment.date.is_empty() {
             ui.label(
-                egui::RichText::new(comment.date.clone())
+                egui::RichText::new(shown_date(&comment.date))
                     .small()
                     .color(palette.text_secondary),
             );

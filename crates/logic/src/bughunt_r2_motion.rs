@@ -305,6 +305,7 @@ fn c11_motion_path_overshoot_and_elastic_run_past_the_end() {
         h: 10.0,
     };
     let path = |easing, points: Vec<Point>| MotionPath {
+        clock: Default::default(),
         start_ms: None,
         id: "p".into(),
         points,

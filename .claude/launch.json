@@ -72,6 +72,16 @@
         "target/media-demo-pkg"
       ],
       "port": 8092
+    },
+    {
+      "name": "website",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--dir",
+        "website",
+        "dev"
+      ],
+      "port": 5180
     }
   ]
 }

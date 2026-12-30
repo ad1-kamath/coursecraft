@@ -161,7 +161,10 @@ fn u06_compact_format_row_and_context_menu_edit_states() {
     // Scroll Format inspector to the States section.
     let mut open_btn = None;
     for _ in 0..15 {
-        if let Some(pos) = h.find_text("Open States tab (2)") {
+        if let Some(pos) = h
+            .find_text("Open States tab (2)")
+            .filter(|pos| pos.y < 400.0)
+        {
             open_btn = Some(pos);
             break;
         }

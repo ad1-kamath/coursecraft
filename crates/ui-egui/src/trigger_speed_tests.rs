@@ -743,7 +743,7 @@ fn m90_t4_trigger_dialog_layer_pause_timeline_owner_and_slide_target() {
 
     // On a layer trigger, `timeline: None` targets the layer (owner), not the base slide.
     let owner_combo = harness
-        .find_text("This layer (owner)")
+        .find_text("This layer")
         .expect("layer timeline owner label");
     assert!(
         harness.find_text("This slide").is_none(),

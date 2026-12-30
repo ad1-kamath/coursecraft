@@ -5,6 +5,10 @@ use coursecraft_course::{
     Object, ObjectKind, Outline, Rect, RevisitMode, SeekMode, ShapeKind, ShapeText, Slide,
     StateDef, TextStyle, Theme, Timing, Trigger, VAlign, Value, VarOp, VariableDef,
 };
+use coursecraft_course::{
+    Course, Rgba, button_label_color, contrast_passes, contrast_ratio, effective_slide_background,
+    parse_color,
+};
 use serde_json::{Value as Json, json};
 
 use super::{bad, fresh_explored_variable, fresh_id, keep_valid, req, slide_mut};
@@ -78,8 +82,8 @@ pub(super) fn interaction_button(
     selected: bool,
     theme: &Theme,
 ) -> Object {
-    // Button labels are white, so the unselected fill must stay dark enough to read.
-    let normal = tint(theme.text.clone(), 0x88);
+    // Solid and well away from mid grey, so the label's own white or dark ink reads on it.
+    let normal = soft(&theme.text, 0xBB, theme);
     Object {
         former_group: None,
         place: None,
@@ -135,16 +139,57 @@ pub(super) fn interaction_button(
     }
 }
 
-/// A theme colour with its alpha replaced, so normal states stay readable on
-/// any background without inventing a new palette.
-fn tint(color: Color, alpha: u8) -> Color {
-    let hex = color.0.strip_prefix('#').unwrap_or("");
-    let first_six: String = hex.chars().take(6).collect();
-    if first_six.len() == 6 && first_six.chars().all(|c| c.is_ascii_hexdigit()) {
-        Color(format!("#{first_six}{alpha:02X}"))
-    } else {
-        color
+/// A theme colour softened towards the slide's background, always solid, so nothing
+/// behind an inserted object shows through it.
+fn soft(color: &Color, alpha: u8, theme: &Theme) -> Color {
+    let Some(mut rgba) = parse_color(color) else {
+        return color.clone();
+    };
+    rgba.a = alpha;
+    let mixed = rgba.over(backdrop(theme));
+    Color(format!("#{:02X}{:02X}{:02X}", mixed.r, mixed.g, mixed.b))
+}
+
+/// The solid colour behind the inserted objects.
+fn backdrop(theme: &Theme) -> Rgba {
+    effective_slide_background(None, Some(&theme.background)).unwrap_or(Rgba {
+        r: 255,
+        g: 255,
+        b: 255,
+        a: 255,
+    })
+}
+
+/// The theme's text colour where it reads on `fill`, else white or dark ink.
+fn ink_on(fill: &Color, theme: &Theme) -> Color {
+    let Some(fill) = parse_color(fill).map(|fill| fill.over(backdrop(theme))) else {
+        return theme.text.clone();
+    };
+    if parse_color(&theme.text)
+        .is_some_and(|text| contrast_passes(contrast_ratio(text.over(fill), fill), false))
+    {
+        return theme.text.clone();
     }
+    let ink = button_label_color(fill, None);
+    Color(format!("#{:02X}{:02X}{:02X}", ink.r, ink.g, ink.b))
+}
+
+/// The bottom of what stands at the top of the slide (its title, as a rule), when it
+/// leaves room for an interaction below it.
+fn heading_bottom(course: &Course, slide: &Slide, h: f32) -> Option<f32> {
+    let title = course
+        .slide_title_object(slide)
+        .or_else(|| course.slide_title_placeholder(slide))
+        .into_iter();
+    let texts = slide
+        .objects
+        .iter()
+        .filter(|object| !object.editor_hidden && matches!(object.kind, ObjectKind::Text { .. }));
+    title
+        .chain(texts)
+        .map(|object| object.frame.y + object.frame.h)
+        .filter(|bottom| bottom.is_finite() && *bottom <= h * 0.35)
+        .reduce(f32::max)
 }
 
 pub(super) fn interaction_trigger(action: Action, when: Event) -> Trigger {
@@ -175,10 +220,32 @@ fn interaction_shape(
     fill: Color,
     outline: Option<Outline>,
     text: Option<(String, f32, bool)>,
-    states: Vec<StateDef>,
+    mut states: Vec<StateDef>,
     frame: Rect,
     theme: &Theme,
 ) -> Object {
+    let style = text.as_ref().map(|(_, size, bold)| TextStyle {
+        font: theme.font.clone(),
+        size: *size,
+        color: ink_on(&fill, theme),
+        bold: *bold,
+        align: Align::Center,
+        valign: VAlign::Middle,
+        ..TextStyle::default()
+    });
+    // A state with another fill gets the ink that reads on that fill.
+    if let Some(style) = &style {
+        for state in &mut states {
+            if let Some(ink) = state.fill.as_ref().map(|fill| ink_on(fill, theme))
+                && ink != style.color
+            {
+                state.text_style = Some(TextStyle {
+                    color: ink,
+                    ..style.clone()
+                });
+            }
+        }
+    }
     Object {
         former_group: None,
         place: None,
@@ -194,17 +261,9 @@ fn interaction_shape(
             fill,
             fill_style: None,
             outline,
-            text: text.map(|(text, size, bold)| ShapeText {
+            text: text.zip(style).map(|((text, ..), style)| ShapeText {
                 text,
-                style: TextStyle {
-                    font: theme.font.clone(),
-                    size,
-                    color: theme.text.clone(),
-                    bold,
-                    align: Align::Center,
-                    valign: VAlign::Middle,
-                    ..TextStyle::default()
-                },
+                style,
                 runs: Vec::new(),
                 paragraphs: Vec::new(),
                 autofit: Autofit::None,
@@ -310,7 +369,7 @@ fn interaction_panel_objects(
         panel_id,
         format!("{label} panel"),
         ShapeKind::RoundedRectangle,
-        tint(theme.accent.clone(), 0x22),
+        soft(&theme.accent, 0x22, theme),
         Some(Outline {
             color: theme.accent.clone(),
             width: 2.0,
@@ -412,9 +471,15 @@ pub(super) fn interaction_insert(s: &mut Session, p: &Json) -> Result<Json> {
         )));
     }
     let kind: String = req(C, p, "kind")?;
-    let theme = s.course.theme.clone();
     let size = s.course.slide_size;
     let (w, h) = (size.w as f32, size.h as f32);
+    let mut theme = s.course.theme.clone();
+    let mut heading = None;
+    if let Some(slide) = s.course.play_slide(&sid) {
+        theme.background = s.course.slide_background(slide).clone();
+        theme.text = ink_on(&theme.background, &theme);
+        heading = heading_bottom(&s.course, slide, h);
+    }
     if !w.is_finite() || !h.is_finite() || w <= 0.0 || h <= 0.0 {
         return Err(bad(C, "slide size is invalid"));
     }
@@ -478,6 +543,8 @@ pub(super) fn interaction_insert(s: &mut Session, p: &Json) -> Result<Json> {
         }
     }
 
+    let top = (h * 0.12).max(20.0).min(h * 0.2);
+    let gap = (w * 0.012).clamp(6.0, 20.0).min(w * 0.02);
     let slide = slide_mut(s, &sid)?;
     let mut ctx = InteractionCtx {
         slide,
@@ -487,8 +554,8 @@ pub(super) fn interaction_insert(s: &mut Session, p: &Json) -> Result<Json> {
         // The floors keep a normal slide readable; the caps keep a tiny slide
         // (a side of a few pixels) from getting negative widths.
         margin: (w * 0.06).clamp(20.0, 120.0).min(w * 0.2),
-        top: (h * 0.12).max(20.0).min(h * 0.2),
-        gap: (w * 0.012).clamp(6.0, 20.0).min(w * 0.02),
+        top: heading.map_or(top, |bottom| top.max(bottom + gap)),
+        gap,
         base_ids: Vec::new(),
         layer_ids: Vec::new(),
         all_ids: Vec::new(),
@@ -559,7 +626,7 @@ fn insert_tabs(ctx: &mut InteractionCtx<'_>) {
     let tab_h = (h * 0.08).clamp(36.0, 64.0);
     let tab_w = ((w - 2.0 * margin - gap * (count as f32 - 1.0)) / count as f32).max(20.0);
     let content_y = top + tab_h + gap;
-    let content_h = (h - content_y - top).max(40.0);
+    let content_h = (h - content_y - margin.min(h * 0.12)).max(40.0);
     let mut tab_ids = Vec::new();
     for i in 0..count {
         let x = margin + (tab_w + gap) * i as f32;
@@ -673,7 +740,11 @@ fn insert_accordion(ctx: &mut InteractionCtx<'_>) {
     let count = 3usize;
     let header_h = (h * 0.08).clamp(36.0, 64.0);
     let header_w = (w - 2.0 * margin).max(20.0);
-    let content_h = (h * 0.18).clamp(70.0, 160.0);
+    // The open section's text takes what the three headers leave, within reason.
+    let headers_h = header_h * count as f32 + gap * (count as f32 + 1.0);
+    let content_h = (h * 0.18)
+        .clamp(70.0, 160.0)
+        .min((h - top - headers_h - margin.min(h * 0.04)).max(20.0));
     let base_headers: Vec<Rect> = (0..count)
         .map(|i| Rect {
             x: margin,
@@ -715,9 +786,10 @@ fn insert_accordion(ctx: &mut InteractionCtx<'_>) {
             triggers: Vec::new(),
             hide_other_layers: true,
             pause_base_timeline: false,
-            prevent_base_clicks: true,
-            hide_base_objects: true,
-            hidden_base_objects: Vec::new(),
+            prevent_base_clicks: false,
+            // Only the closed headers give way: the title and the rest of the slide stay.
+            hide_base_objects: false,
+            hidden_base_objects: header_ids.clone(),
             hide_when_timeline_ends: false,
             allow_seek: SeekMode::Auto,
             revisit: RevisitMode::Auto,
@@ -744,7 +816,7 @@ fn insert_accordion(ctx: &mut InteractionCtx<'_>) {
                 format!("Header {} button (section {} open)", i + 1, open + 1),
                 format!("Section {}", i + 1),
                 frame,
-                false,
+                i == open,
                 theme,
             ));
             all_ids.push(id);
@@ -814,7 +886,7 @@ fn insert_flip_cards(ctx: &mut InteractionCtx<'_>, flip_variables: &[String]) {
     let count = 3usize;
     let card_h = (h * 0.36).clamp(120.0, 260.0);
     let card_w = ((w - 2.0 * margin - gap * (count as f32 - 1.0)) / count as f32).max(20.0);
-    let card_y = top + ((h - top * 2.0 - card_h).max(0.0)) * 0.5;
+    let card_y = top + ((h - top - margin - card_h).max(0.0)) * 0.5;
     let mut card_ids = Vec::new();
     for i in 0..count {
         let id = fresh_id("flip_card", slide.local_ids());
@@ -840,7 +912,7 @@ fn insert_flip_cards(ctx: &mut InteractionCtx<'_>, flip_variables: &[String]) {
             Some(("Card title".to_owned(), 26.0, true)),
             vec![StateDef {
                 name: "Back".to_owned(),
-                fill: Some(tint(theme.accent.clone(), 0x55)),
+                fill: Some(soft(&theme.accent, 0x55, theme)),
                 text: Some("Add the detail here.".to_owned()),
                 ..Default::default()
             }],
@@ -916,7 +988,7 @@ fn insert_hotspot_reveal(ctx: &mut InteractionCtx<'_>) {
         placeholder_id.clone(),
         "Picture placeholder".to_owned(),
         ShapeKind::RoundedRectangle,
-        tint(theme.accent.clone(), 0x22),
+        soft(&theme.accent, 0x22, theme),
         Some(Outline {
             color: theme.accent.clone(),
             width: 2.0,
@@ -954,7 +1026,7 @@ fn insert_hotspot_reveal(ctx: &mut InteractionCtx<'_>) {
             Some(((i + 1).to_string(), 22.0, true)),
             vec![StateDef {
                 name: "Visited".to_owned(),
-                fill: Some(tint(theme.accent.clone(), 0x99)),
+                fill: Some(soft(&theme.accent, 0x99, theme)),
                 ..Default::default()
             }],
             Rect {
@@ -1077,7 +1149,7 @@ fn insert_process_steps(ctx: &mut InteractionCtx<'_>, step_variable: &str) {
             circle_id.clone(),
             format!("Step {} circle", i + 1),
             ShapeKind::Ellipse,
-            tint(theme.accent.clone(), 0x99),
+            soft(&theme.accent, 0x99, theme),
             None,
             Some(((i + 1).to_string(), 24.0, true)),
             vec![StateDef {
@@ -1326,7 +1398,7 @@ fn insert_timeline(ctx: &mut InteractionCtx<'_>) {
             point_id.clone(),
             format!("Point {}", i + 1),
             ShapeKind::Ellipse,
-            tint(theme.accent.clone(), 0x99),
+            soft(&theme.accent, 0x99, theme),
             None,
             None,
             vec![StateDef {
@@ -1469,7 +1541,7 @@ fn insert_reveal_grid(ctx: &mut InteractionCtx<'_>, reveal_variables: &[String])
             id.clone(),
             format!("Tile {}", i + 1),
             ShapeKind::RoundedRectangle,
-            tint(theme.accent.clone(), 0x22),
+            soft(&theme.accent, 0x22, theme),
             Some(Outline {
                 color: theme.accent.clone(),
                 width: 2.0,
@@ -1483,7 +1555,7 @@ fn insert_reveal_grid(ctx: &mut InteractionCtx<'_>, reveal_variables: &[String])
             Some(("Tap to reveal".to_owned(), 18.0, false)),
             vec![StateDef {
                 name: "Revealed".to_owned(),
-                fill: Some(tint(theme.accent.clone(), 0x77)),
+                fill: Some(soft(&theme.accent, 0x77, theme)),
                 text: Some(format!("Detail {}", i + 1)),
                 ..Default::default()
             }],
@@ -1616,7 +1688,7 @@ fn insert_scenario_choice(ctx: &mut InteractionCtx<'_>) {
         (
             fresh_id("scenario_panel", slide.local_ids()),
             "Situation panel".to_owned(),
-            tint(theme.accent.clone(), 0x22),
+            soft(&theme.accent, 0x22, theme),
             None,
             0.0,
             false,
@@ -1706,9 +1778,9 @@ fn insert_scenario_choice(ctx: &mut InteractionCtx<'_>) {
     }
 
     let panel = Rect {
-        x: situation.x + situation.w * 0.10,
+        x: situation.x,
         y: choice_y,
-        w: (situation.w * 0.80).max(20.0),
+        w: situation.w,
         h: (h - choice_y - margin).max(160.0),
     };
     let feedback = [
@@ -1763,7 +1835,7 @@ fn insert_scenario_choice(ctx: &mut InteractionCtx<'_>) {
                 fresh_id("scenario_feedback_panel", slide.local_ids()),
                 format!("Choice {} panel", i + 1),
                 ShapeKind::RoundedRectangle,
-                tint(theme.accent.clone(), 0x22),
+                soft(&theme.accent, 0x22, theme),
                 Some(Outline {
                     color: theme.accent.clone(),
                     width: 2.0,
@@ -1804,12 +1876,15 @@ fn insert_scenario_choice(ctx: &mut InteractionCtx<'_>) {
             )]
         };
         all_ids.extend(objects.iter().map(|o| o.id.clone()));
-        slide.layers.push(interaction_callout_layer(
+        let mut layer = interaction_callout_layer(
             layer_id.clone(),
             format!("Choice {}", i + 1),
             objects,
             layer_triggers,
-        ));
+        );
+        // The panel covers the choices, so they take no clicks or focus behind it.
+        layer.hidden_base_objects = choice_ids.clone();
+        slide.layers.push(layer);
         if let Some(choice_id) = choice_ids.get(i) {
             slide.triggers.push(interaction_trigger(
                 Action::ShowLayer {

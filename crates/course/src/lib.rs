@@ -144,7 +144,8 @@ pub use media_edit::{
 };
 pub use named_styles::{
     BUILTIN_TEXT_STYLES, StyleLink, all_text_styles, apply_named_style, builtin_text_style,
-    clear_run_look, is_builtin_text_style, style_link, style_of_text_box, text_style_by_id,
+    clear_run_look, fold_shared_run_look, is_builtin_text_style, style_link, style_of_text_box,
+    text_style_by_id,
 };
 pub use object_words::{
     ENGLISH as ENGLISH_NAME_WORDS, NameWords, group_name_in, kind_name, name_without_author_in,
@@ -169,6 +170,16 @@ pub use transcript::{
 pub use transcript_sync::{
     SyncProposal, SyncTarget, clip_transcript_segments, plan_sync, plan_sync_segmented,
 };
+/// The program version and course format this build reads and writes. The web player carries
+/// it, and publishing looks for it in the player's file.
+pub const FORMAT_STAMP: &str = concat!(
+    "coursecraft-format:",
+    env!("CARGO_PKG_VERSION"),
+    ":",
+    env!("COURSECRAFT_FORMAT"),
+    ";"
+);
+
 pub use trigger_words::{
     condition_sentence, custom_button_sentences, navigation_sentences, trigger_sentence,
 };
@@ -189,7 +200,7 @@ pub use language_media::{
     LanguageFileState, MediaSlot, apply_language_media, language_file_state, language_media_slots,
     media_slot_role, slide_media_slots,
 };
-pub use language_names::{known_languages, language_own_name};
+pub use language_names::{known_languages, language_english_name, language_own_name};
 pub use logic_guard::{LogicFix, suggest_logic_fix};
 pub use model::MAX_LANGUAGE_TAG_BYTES;
 pub use model::{
@@ -233,8 +244,8 @@ pub use model::{
     MIN_MARKER_LABEL_WIDTH, MIN_MEDIA_CUT_MS, MIN_MEDIA_KEPT_MS, MIN_QUIZ_TIME_LIMIT_S,
     MIN_RADIO_OPTIONS, MIN_SLIDER_HANDLE_SIZE, MIN_STATE_FRAME_SIZE, MIN_STATE_SCALE,
     MIN_TAB_INTERVAL, MOTION_CURVE_STEPS, MarkerIcon, MarkerLabelSide, MatchPair, MediaCompression,
-    MediaCut, MenuEntry, MenuNumbers, MeterStyle, MotionPath, MotionPathRestart, NamedTextStyle,
-    NavMode, NextRequirement, NumberScheme, NumericAnswer, NumericCondition,
+    MediaCut, MenuEntry, MenuNumbers, MeterStyle, MotionPath, MotionPathClock, MotionPathRestart,
+    NamedTextStyle, NavMode, NextRequirement, NumberScheme, NumericAnswer, NumericCondition,
     OPTIONAL_THEME_COLOR_SLOTS, Object, ObjectFeedback, ObjectKind, Orientation, Outline,
     PARAGRAPH_MARGIN_MAX, PATH_MAX_POINTS, PATH_MIN_POINTS, PICTURE_ADJUST_LIMIT, PaletteColor,
     Paragraph, ParagraphDirection, Path, PathPoint, PathStyle, PathSubpath, PictureAdjust,
@@ -329,7 +340,8 @@ pub use text::{
 };
 pub use uid::{SlideIdentities, stable_uid};
 pub use validate::{
-    Issue, MAX_CONDITION_DEPTH, Severity, ValidationCache, is_missing_slide_reference_issue,
+    Issue, MAX_CONDITION_DEPTH, NO_RESULT_WARNING, Severity, ValidationCache,
+    is_missing_slide_reference_issue,
 };
 
 /// Maximum characters taken from a slide's title placeholder when updating
@@ -1962,6 +1974,8 @@ mod m110_s3_tests;
 mod m110_s6_tests;
 #[cfg(test)]
 mod m112_s5_chart_tests;
+#[cfg(test)]
+mod m115_content_tests;
 #[cfg(test)]
 mod m29_state_validation_tests;
 #[cfg(test)]

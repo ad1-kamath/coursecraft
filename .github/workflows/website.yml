@@ -1,0 +1,111 @@
+name: Website
+
+# Builds website/ and commits the result to the gh-pages branch, which GitHub Pages serves at
+# getcoursecraft.org (Settings > Pages > Deploy from a branch > gh-pages, / (root)).
+#
+# The download page lists the releases as they are at build time, so a release that is published,
+# edited or removed builds the site again. A release event runs on its tag: it therefore starts a
+# new run on main instead of publishing the site as it was at that tag.
+on:
+  push:
+    branches: [main]
+    paths: ["website/**", ".github/workflows/website.yml"]
+  pull_request:
+    paths: ["website/**", ".github/workflows/website.yml"]
+  release:
+    types: [published, unpublished, edited, deleted]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  after-release:
+    if: github.event_name == 'release' && github.repository == 'ad1-kamath/coursecraft'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run website.yml --ref main --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  build:
+    if: github.event_name != 'release'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # Node 24 ships corepack, which installs the pnpm version named in website/package.json.
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+        working-directory: website
+      - run: pnpm build
+        working-directory: website
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: website
+          path: website/.vitepress/dist
+          if-no-files-found: error
+          retention-days: 7
+
+  # Apart from the build, so that no package from npm runs with a token that can write.
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'ad1-kamath/coursecraft'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pages: write
+    concurrency:
+      group: website
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: branch
+      - uses: actions/download-artifact@v8
+        with:
+          name: website
+          path: site
+      - name: Commit the site to gh-pages
+        working-directory: branch
+        run: |
+          # The site was built with packages from npm: it must not bring its own git settings or links.
+          if [ -n "$(find ../site \( -iname '.git*' -o -type l \) -print -quit)" ]; then
+            echo "::error::The built site holds a .git entry or a symbolic link. Nothing was published."
+            exit 1
+          fi
+          if git ls-remote --exit-code --heads origin gh-pages; then
+            git fetch --depth 1 origin gh-pages
+            git checkout --quiet -B gh-pages FETCH_HEAD
+          else
+            git checkout --quiet --orphan gh-pages
+          fi
+          git rm -r --force --quiet --ignore-unmatch .
+          cp -R ../site/. .
+          touch .nojekyll # Serve the files as they are, without Jekyll.
+          git add --all
+          if git diff --cached --quiet; then
+            echo "The site has not changed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet --message "Website from $GITHUB_SHA"
+          git push origin gh-pages
+      # A push made with the workflow's own token doesn't start a Pages build, so ask for one.
+      - name: Ask GitHub Pages to serve it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh api "repos/$GITHUB_REPOSITORY/pages" --silent; then
+            echo "::notice::gh-pages is up to date. To put it online, choose it in Settings > Pages."
+          elif ! gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent; then
+            echo "::warning::gh-pages is up to date, but the Pages build could not be requested. Check Settings > Pages."
+          fi

@@ -126,11 +126,11 @@ fn t9_2_media_library_kind_combo_long_filename_and_disabled_tooltips() {
     h.editor.ui.show_media_library = true;
     h.idle_frame();
 
-    // Kind combo must pass combo audit (explicit width & height).
-    let combo_findings = h.audit_combo("All");
+    // The order's combo must pass combo audit (explicit width & height).
+    let combo_findings = h.audit_combo("Name");
     assert!(
         combo_findings.is_empty(),
-        "Kind combo failed audit: {combo_findings:?}"
+        "Sort combo failed audit: {combo_findings:?}"
     );
 
     // Long filename should be truncated with full-name tooltip on hover, without clipping Size/Used by.
@@ -152,8 +152,10 @@ fn t9_2_media_library_kind_combo_long_filename_and_disabled_tooltips() {
         panic!("Expected truncated filename row to be painted");
     }
 
-    // Hover disabled buttons: Delete, Import…, Replace file….
-    for label in ["Delete", "Import…", "Replace file…"] {
+    // Hover disabled buttons: Import…, and Replace file… of the chosen file.
+    h.editor.ui.media_library.selected = Some(long_name.clone());
+    h.idle_frame();
+    for label in ["Import…", "Replace file…"] {
         let pos = h.find_text(label).expect(label);
         let tip = h.probe_tooltip(pos);
         assert!(
@@ -183,6 +185,13 @@ fn t9_2_media_library_kind_combo_long_filename_and_disabled_tooltips() {
     assert!(
         insert_tip.contains("slide masters"),
         "Expected slide masters tooltip, got: {insert_tip}"
+    );
+
+    let del_pos = h.find_text("Delete").expect("Delete");
+    let del_tip = h.probe_tooltip(del_pos);
+    assert!(
+        del_tip.as_deref().is_some_and(|t| !t.is_empty()),
+        "Disabled 'Delete' of a used file must show an explanatory tooltip"
     );
 
     let del_unused_pos = h.find_text("Delete unused").expect("Delete unused");

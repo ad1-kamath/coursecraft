@@ -140,6 +140,9 @@ fn a8_1_windows_iss_required_installer_directives() {
         "ArchitecturesInstallIn64BitMode={#InstallArch}",
         "#define InstallArch \"x64compatible\"",
         "nowait postinstall skipifsilent",
+        "CloseApplications=force",
+        "function PrepareToInstall",
+        "function InitializeUninstall",
     ] {
         assert!(
             iss.contains(required),

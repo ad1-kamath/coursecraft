@@ -1381,6 +1381,10 @@ mod m112_f4_chart_tests;
 #[cfg(test)]
 mod m112_s5_chart_tests;
 #[cfg(test)]
+mod m115_canvas_tests;
+#[cfg(test)]
+mod m115_content_tests;
+#[cfg(test)]
 mod m27_all_commands_undo_tests;
 #[cfg(test)]
 mod m29_state_commands_tests;

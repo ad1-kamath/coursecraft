@@ -652,6 +652,8 @@ pub struct CourseSettingsState {
     pub title: String,
     pub id: String,
     pub language: String,
+    /// What is typed in the list of languages to find one.
+    pub language_search: String,
     pub show_bar: bool,
     pub show_nav: bool,
     pub show_submit: bool,
@@ -899,35 +901,36 @@ fn show_course_id_language_rows(
         }
     });
 
-    let mut language_valid = true;
-    form.row(ui, crate::tl!("Language"), |ui, width| {
-        let lr = crate::widgets::text_field(
+    let mut problem = None;
+    form.row(ui, crate::tl!("Language"), |ui, _| {
+        let settings = &mut editor.ui.course_settings;
+        let course = &editor.session.course;
+        let (field, chosen) = crate::languages::language_field(
+            course,
             ui,
-            TextEdit::singleline(&mut editor.ui.course_settings.language)
-                .align(egui::Align2::LEFT_CENTER)
-                .desired_width(width),
+            &mut settings.language_search,
+            &mut settings.language,
         );
-        let enter = lr.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        let tag = editor.ui.course_settings.language.trim();
-        language_valid = tag.is_empty() || coursecraft_course::is_language_tag_valid(tag);
-        if (lr.lost_focus() || enter)
-            && language_valid
-            && (!tag.is_empty()).then_some(tag) != editor.session.course.language.as_deref()
+        let enter = field.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let tag = settings.language.trim();
+        if !tag.is_empty() {
+            problem = crate::languages::main_language_problem(course, tag);
+        }
+        if (field.lost_focus() || enter || chosen)
+            && problem.is_none()
+            && (!tag.is_empty()).then_some(tag) != course.language.as_deref()
         {
             outcome.update_course = true;
         }
     });
     // The note, or the error that replaces it, lines up with the fields.
-    if language_valid {
-        form.help(
-            ui,
-            crate::tl!("Used by screen readers. For example en, fr or pt-BR."),
-        );
-    } else {
+    if let Some(problem) = problem {
         form.row(ui, "", |ui, _| {
             let p = coursecraft_render::palette(ui.ctx());
-            ui.colored_label(p.danger, crate::tl!("Use a tag such as en, fr or pt-BR."));
+            ui.colored_label(p.danger, problem);
         });
+    } else {
+        form.help(ui, crate::languages::main_language_help());
     }
 }
 
@@ -979,15 +982,17 @@ fn show_cover_and_media_rows(
             }
         });
         form.row(ui, crate::tl!("Volume"), |ui, rem_w| {
-            let response = ui.add_sized(
-                [rem_w, coursecraft_render::CONTROL_COMPACT],
-                egui::Slider::new(
-                    &mut editor.ui.course_settings.background_volume,
-                    0.0..=100.0,
+            let response = crate::widgets::with_slider_rail(ui, |ui| {
+                ui.add_sized(
+                    [rem_w, coursecraft_render::CONTROL_COMPACT],
+                    egui::Slider::new(
+                        &mut editor.ui.course_settings.background_volume,
+                        0.0..=100.0,
+                    )
+                    .suffix("%")
+                    .max_decimals(0),
                 )
-                .suffix("%")
-                .max_decimals(0),
-            );
+            });
             editor.ui.course_settings.background_volume_rect = Some(response.rect);
             let enter = response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             if response.drag_stopped() || response.lost_focus() || enter {
@@ -1131,12 +1136,14 @@ fn show_duck_rows(editor: &mut crate::Editor, ui: &mut egui::Ui, form: &Form) ->
         return changed;
     }
     form.row(ui, crate::tl!("Lowered volume"), |ui, rem_w| {
-        let response = ui.add_sized(
-            [rem_w, coursecraft_render::CONTROL_COMPACT],
-            egui::Slider::new(&mut settings.background_duck_to, 0.0..=100.0)
-                .suffix("%")
-                .max_decimals(0),
-        );
+        let response = crate::widgets::with_slider_rail(ui, |ui| {
+            ui.add_sized(
+                [rem_w, coursecraft_render::CONTROL_COMPACT],
+                egui::Slider::new(&mut settings.background_duck_to, 0.0..=100.0)
+                    .suffix("%")
+                    .max_decimals(0),
+            )
+        });
         let enter = response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if response.drag_stopped() || response.lost_focus() || enter {
             let level = (settings.background_duck_to / 100.0).clamp(0.0, 1.0);

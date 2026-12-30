@@ -968,7 +968,7 @@ fn m66_format_inspector_shows_button_text_section_and_edits_insets() {
         "Font size",
         "Colour",
         "Align",
-        "VAlign",
+        "Vertical align",
         "Wrap",
         "Direction",
         "Insets",

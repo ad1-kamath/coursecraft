@@ -99,28 +99,29 @@ impl CachedTimelineObject {
             .collect()
     }
 
-    pub(crate) fn clamp_bullet(
+    /// `starts` with paragraph `part` moved to `offset`, kept inside the object's time on
+    /// screen. Paragraphs it reaches are pushed along with it, so the order stays; the others
+    /// stay where they are.
+    pub(crate) fn push_bullets(
         &self,
         starts: &[u32],
         part: usize,
         offset: u32,
         duration: u32,
-    ) -> u32 {
+    ) -> Vec<u32> {
         let len = self
             .bullet_end(duration)
             .saturating_sub(self.timing.start_ms);
-        let low = part
-            .checked_sub(1)
-            .and_then(|i| starts.get(i))
-            .copied()
-            .unwrap_or(0)
-            .min(len);
-        let high = starts
-            .get(part.saturating_add(1))
-            .copied()
-            .unwrap_or(len)
-            .min(len);
-        offset.clamp(low, high.max(low))
+        let offset = offset.min(len);
+        starts
+            .iter()
+            .enumerate()
+            .map(|(i, &start)| match i.cmp(&part) {
+                std::cmp::Ordering::Less => start.min(offset),
+                std::cmp::Ordering::Equal => offset,
+                std::cmp::Ordering::Greater => start.max(offset),
+            })
+            .collect()
     }
 }
 
@@ -128,8 +129,10 @@ impl CachedTimelineObject {
 pub(crate) struct BulletDragState {
     object_id: String,
     part: usize,
+    /// Every paragraph's start when the drag began.
     starts: Vec<u32>,
-    preview_ms: u32,
+    /// Every paragraph's start as the drag leaves them.
+    preview: Vec<u32>,
     pointer_x: f32,
 }
 
@@ -153,12 +156,10 @@ pub(crate) fn set_bullet(
     if locked {
         return;
     }
-    let mut starts = object.bounded_bullet_starts(editor.ui.timeline.duration_ms);
-    let offset = object.clamp_bullet(&starts, part, offset, editor.ui.timeline.duration_ms);
-    if let Some(start) = starts.get_mut(part)
-        && *start != offset
-    {
-        *start = offset;
+    let duration_ms = editor.ui.timeline.duration_ms;
+    let before = object.bounded_bullet_starts(duration_ms);
+    let starts = object.push_bullets(&before, part, offset, duration_ms);
+    if starts != before {
         editor.run(
             "object.set_paragraph_starts",
             command_params(&editor.selection.slide, &object.id, Some(&starts)),
@@ -314,18 +315,15 @@ pub(super) fn handle_drag(
         let offset = target
             .saturating_sub(i64::from(start))
             .clamp(0, i64::from(u32::MAX)) as u32;
-        drag.preview_ms = object.clamp_bullet(&drag.starts, drag.part, offset, ctx.duration_ms);
+        drag.preview = object.push_bullets(&drag.starts, drag.part, offset, ctx.duration_ms);
     }
     if down {
         ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
         editor.ui.timeline.bullet_drag = Some(drag);
-    } else if drag.preview_ms != original
-        && let Some(start) = drag.starts.get_mut(drag.part)
-    {
-        *start = drag.preview_ms;
+    } else if drag.preview != drag.starts {
         actions.push((
             "object.set_paragraph_starts",
-            command_params(ctx.slide_id, &drag.object_id, Some(&drag.starts)),
+            command_params(ctx.slide_id, &drag.object_id, Some(&drag.preview)),
         ));
     }
 }
@@ -449,8 +447,9 @@ pub(super) fn render_row(
     let offset = tl
         .bullet_drag
         .as_ref()
-        .filter(|drag| drag.object_id == object.id && drag.part == part)
-        .map_or(offset, |drag| drag.preview_ms);
+        .filter(|drag| drag.object_id == object.id)
+        .and_then(|drag| drag.preview.get(part).copied())
+        .unwrap_or(offset);
     let x = |ms: u32| g.track_rect.left() + ms as f32 / g.duration_ms as f32 * g.track_width;
     let end = end.min(g.duration_ms);
     let absolute = start.saturating_add(offset).min(end);
@@ -510,11 +509,12 @@ pub(super) fn render_row(
     if bar_response.drag_started()
         && let Some(origin) = ui.input(|i| i.pointer.press_origin())
     {
+        let starts = object.bounded_bullet_starts(g.duration_ms);
         tl.bullet_drag = Some(BulletDragState {
             object_id: object.id.clone(),
             part,
-            starts: object.bounded_bullet_starts(g.duration_ms),
-            preview_ms: absolute.saturating_sub(start),
+            preview: starts.clone(),
+            starts,
             pointer_x: origin.x,
         });
         ui.ctx().request_repaint();

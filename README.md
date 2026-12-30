@@ -46,7 +46,7 @@ Download the latest version from the **Releases** page of this repository: a `.d
 The first time you open it:
 - **macOS** says it can't check the app, because it isn't notarized with a paid Apple developer account. Follow the steps at the top of this page: Open Anyway in System Settings → Privacy & Security first, and the `xattr -cr` command only if macOS says the app is damaged.
 - **Windows** SmartScreen may warn about an unknown publisher. Choose More info → Run anyway.
-- **Linux:** make the `.AppImage` executable (`chmod +x coursecraft-*.AppImage`) and run it, or unpack the `.tar.gz` archive and run `bin/coursecraft` in its folder. Both need GTK 3, which most desktops already have.
+- **Linux:** make the `.AppImage` executable (`chmod +x coursecraft-*.AppImage`) and run it, or unpack the `.tar.gz` archive and run `bin/coursecraft` in its folder. Both need glibc 2.39 or later, as in Ubuntu 24.04, Fedora 40 or Debian 13.
 
 CourseCraft checks for a newer version when it starts (turn that off in Preferences), and Help → Check for Updates checks on demand. On macOS (`.app`) and Linux (`.AppImage` or unpacked `.tar.gz`), where your copy can update itself, it offers Update and Restart after verifying the release's `SHA256SUMS.txt`; on Windows it offers the `-setup.exe` installer for you to download and run, or the new `-portable.zip` if you use the portable copy. Nothing installs or restarts without your confirmation. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 

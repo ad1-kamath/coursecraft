@@ -153,7 +153,6 @@
 	A draw slide has no question of its own	Een vragenbankdia heeft geen eigen vraag
 	A draw slide has no question.	Een vragenbankdia heeft geen vraag.
 	A failed quiz shows as failed, even after the course was completed.	Een niet-gehaalde quiz wordt als gezakt getoond, ook nadat de cursus is voltooid.
-	A file is kept as it is when re-encoding would not make it smaller. Resources are never re-encoded.	Een bestand blijft ongewijzigd als opnieuw coderen het niet kleiner maakt. Bronnen worden nooit opnieuw gecodeerd.
 	A free, natural-sounding voice that runs on this computer, with no account and no internet once downloaded. It makes audio slower than real time.	Een gratis, natuurlijk klinkende stem die op deze computer draait, zonder account en zonder internet zodra deze is gedownload. Het aanmaken van audio duurt langer dan de afspeeltijd.
 	A friendly look: cream pages, soft rounded shapes and two warm accents.	Een vriendelijke stijl: crèmekleurige pagina's, zachte afgeronde vormen en twee warme accenten.
 	A labelled dot with a short note.	Een gelabelde stip met een korte toelichting.
@@ -411,7 +410,7 @@
 	Align bullets to cues	Opsommingspunten uitlijnen op cues
 	Align cell text to the bottom of the cell.	Celtekst onder in de cel uitlijnen.
 	Align cell text to the top of the cell.	Celtekst boven in de cel uitlijnen.
-	Align center	Centreren
+	Align centre	Centreren
 	Align left	Links uitlijnen
 	Align middle	Verticaal centreren
 	Align objects	Objecten uitlijnen
@@ -717,7 +716,6 @@
 	Body text sample	Voorbeeld van hoofdtekst
 	Bold	Vet
 	Book	Boek
-	Boolean	Boolean
 	Border diagram	Randdiagram
 	Borders	Randen
 	Bottom	Onder
@@ -768,7 +766,6 @@
 	Button Styles	Knopstijlen
 	Button Tools	Knopgereedschap
 	Button label	Knoplabel
-	Button set	Knoppenset
 	Button text style is shared by all states	De tekststijl van een knop wordt gedeeld door alle statussen
 	Buttons	Knoppen
 	Buttons with the same set name act as radio buttons: choosing one deselects the others.	Knoppen met dezelfde setnaam werken als keuzerondjes: als je er één kiest, worden de andere gedeselecteerd.
@@ -807,7 +804,7 @@
 	Cannot delete state	Kan status niet verwijderen
 	Cannot divide by zero	Kan niet delen door nul
 	Canvas	Canvas
-	Capitalize Each Word	Elk woord met hoofdletter
+	Capitalise Each Word	Elk woord met hoofdletter
 	Caps	Uiteinden
 	Caption	Bijschrift
 	Caption file not found in the media library.	Ondertitelbestand niet gevonden in de mediabibliotheek.
@@ -833,9 +830,8 @@
 	Cell Margins	Celmarges
 	Cell Size	Celgrootte
 	Cent	Cent
-	Center	Midden
-	Center Vertically	Verticaal centreren
 	Centre	Midden
+	Centre Vertically	Verticaal centreren
 	Centre X	Midden X
 	Centre Y	Midden Y
 	Centre cell text vertically within the cell.	Celtekst verticaal centreren in de cel.
@@ -1085,7 +1081,6 @@
 	Collapse section	Sectie inklappen
 	Collapse weights for {family}	Gewichten voor {family} inklappen
 	Collate	Verzamelen
-	Color	Kleur
 	Colour	Kleur
 	Colour pulse	Kleurpuls
 	Colour ring	Kleurring
@@ -1370,7 +1365,7 @@
 	Cue {n}: invalid end time.	Cue {n}: ongeldige eindtijd.
 	Cue {n}: invalid start time.	Cue {n}: ongeldige starttijd.
 	Cue: {name}	Cue: {name}
-	Cue: {name} ({ms} ms)	Cue: {name} ({ms} ms)
+	Cue: {name} ({time})	Cue: {name} ({time})
 	Cues	Cues
 	Currency sign	Valutateken
 	Current size (no change).	Huidige grootte (geen wijziging).
@@ -1388,7 +1383,7 @@
 	Custom	Aangepast
 	Custom interactive question graded by slide triggers.	Aangepaste interactieve vraag die door diatriggers wordt beoordeeld.
 	Custom question (graded by a condition)	Aangepaste vraag (beoordeeld via voorwaarde)
-	Customize Quick Access Toolbar	Sneltoegangslijst aanpassen
+	Customise Quick Access Toolbar	Sneltoegangslijst aanpassen
 	Custom…	Aangepast…
 	Cut	Knippen
 	Cut / Copy / Paste / Select all	Knippen / Kopiëren / Plakken / Alles selecteren
@@ -1747,7 +1742,6 @@
 	Enable quiz grading and passing percentage	Quizbeoordeling en slagingspercentage inschakelen
 	Enabled	Ingeschakeld
 	End	Einde
-	End (ms)	Einde (ms)
 	End action button	Actieknop Einde
 	End angle	Eindhoek
 	End empty = to the end of the file	Einde leeg = tot het einde van het bestand
@@ -1906,7 +1900,6 @@
 	Field notes	Veldnotities
 	Figure eight	Acht
 	File	Bestand
-	File name	Bestandsnaam
 	File not found: {path}	Bestand niet gevonden: {path}
 	File not in the course. Choose image…	Bestand staat niet in de cursus. Afbeelding kiezen…
 	File open is unavailable in this host	Bestanden openen is niet beschikbaar in deze omgeving
@@ -2205,7 +2198,6 @@
 	Home	Start
 	Home action button	Actieknop Start
 	Hops up and lands	Springt op en landt weer
-	Horiz	Horiz.
 	Horizontal	Horizontaal
 	Horizontal line	Horizontale lijn
 	Horizontal scroll	Horizontale boekrol
@@ -2260,7 +2252,6 @@
 	Image	Afbeelding
 	Image shape	Afbeeldingsvorm
 	Image {number} of {total}	Afbeelding {number} van {total}
-	Images	Afbeeldingen
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)	Afbeeldingen (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)	Afbeeldingen (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)
 	Import	Importeren
@@ -2638,7 +2629,7 @@
 	Light 1	Licht 1
 	Light 2	Licht 2
 	Light 3	Licht 3
-	Light Gray	Lichtgrijs
+	Light Grey	Lichtgrijs
 	Lightbox	Lightbox
 	Lightbox slide	Dia in lightbox tonen
 	Lightbox slide cannot be empty	Lightboxdia mag niet leeg zijn
@@ -2916,8 +2907,8 @@
 	Move the playhead over the selected clip first	Zet de afspeelkop eerst op de geselecteerde clip
 	Move the points of the selected freeform.	De punten van de geselecteerde vrije vorm verplaatsen.
 	Move the selected object along a path. The arrow lists shapes and Draw Path.	Het geselecteerde object langs een pad bewegen. De pijl toont vormen en Pad tekenen.
-	Move the timeline of layer {layer} to {ms}ms	De tijdlijn van laag {layer} naar {ms}ms verplaatsen
 	Move the timeline of layer {layer} to {point}	De tijdlijn van laag {layer} naar {point} verplaatsen
+	Move the timeline of layer {layer} to {time}	De tijdlijn van laag {layer} naar {time} verplaatsen
 	Move to Scene	Verplaatsen naar scène
 	Move to bank	Verplaatsen naar vragenbank
 	Move to layer	Naar laag verplaatsen
@@ -2927,8 +2918,8 @@
 	Move up	Omhoog verplaatsen
 	Move {object} along {path}	{object} verplaatsen over {path}
 	Move {object} back to start	{object} terug naar start verplaatsen
-	Move {timeline} to {ms}ms	{timeline} naar {ms}ms verplaatsen
 	Move {timeline} to {point}	{timeline} naar {point} verplaatsen
+	Move {timeline} to {time}	{timeline} naar {time} verplaatsen
 	Move, tab, float and close the panels. Off keeps them fixed.	Panelen verplaatsen, in tabbladen zetten, losmaken en sluiten. Uit houdt ze op hun plek.
 	Move/resize object	Object verplaatsen/schalen
 	Moved and resized objects line up with guides and other objects.	Verplaatste en geschaalde objecten lijnen uit op hulplijnen en andere objecten.
@@ -3122,12 +3113,11 @@
 	No slides yet	Nog geen dia's
 	No spelling dictionary was found for {lang}, so nothing is marked.	Er is geen spellingwoordenboek gevonden voor {lang}, dus er wordt niets gemarkeerd.
 	No style	Geen stijl
-	No styles yet	Nog geen stijlen
 	No suggestions	Geen suggesties
 	No symbol	Verbodsteken
 	No symbol matches the search.	Geen symbool gevonden voor deze zoekopdracht.
 	No target (distractor)	Geen doelgebied (afleider)
-	No text found to summarize.	Geen tekst gevonden om samen te vatten.
+	No text found to summarise.	Geen tekst gevonden om samen te vatten.
 	No text on this slide to sync.	Geen tekst op deze dia om te synchroniseren.
 	No title	Geen titel
 	No transcript is available for this clip.	Er is geen transcript beschikbaar voor deze clip.
@@ -3261,7 +3251,6 @@
 	On the slide	Op de dia
 	On this computer	Op deze computer
 	On this slide	Op deze dia
-	On timeline	Op tijdlijn
 	On touch screens, swipe left for Next and right for Previous.	Veeg op touchscreens naar links voor Volgende en naar rechts voor Vorige.
 	Once completed, the course stays completed; a failed quiz still records its score.	Zodra de cursus is voltooid, blijft deze voltooid; een niet-gehaalde quiz registreert nog wel de score.
 	Once open, the course plays on without a connection. It cannot be opened from the LMS without one.	Eenmaal geopend speelt de cursus verder zonder verbinding. Zonder verbinding kan hij niet vanuit het LMS worden geopend.
@@ -3273,7 +3262,6 @@
 	One per target	Eén per doelgebied
 	One quarter	Een kwart
 	One way takes {seconds} s	Eén richting duurt {seconds} s
-	Only a relative path can move on: turn Relative on	Alleen een relatief pad kan verder bewegen: zet Relatief aan
 	Only available for Tablet or Phone	Alleen beschikbaar voor tablet of telefoon
 	Only clips have captions in this language. Remove them in the clip's properties.	Alleen clips hebben ondertiteling in deze taal. Verwijder die in de eigenschappen van de clip.
 	Only if a condition is true	Alleen als een voorwaarde waar is
@@ -3412,8 +3400,6 @@
 	PDF for review…	PDF voor beoordeling…
 	PNG	PNG
 	PNG image (*.png)	PNG-afbeelding (*.png)
-	Package size: {before} → about {after}	Pakketgrootte: {before} → ongeveer {after}
-	Package size: {size}	Pakketgrootte: {size}
 	Padding	Binnenmarge
 	Pair left	Paar links
 	Pair prompts on the left with matching items on the right.	Koppel items links aan de bijbehorende items rechts.
@@ -3449,7 +3435,6 @@
 	Paste Special	Speciaal plakken
 	Paste Special…	Speciaal plakken…
 	Paste a document first	Plak eerst een document
-	Paste an outline: `#` starts a scene, `##` a slide, `-` a body line, `>` speaker notes, `?` a question and `[x]` / `[ ]` its choices.	Plak een opzet: `#` begint een scène, `##` een dia, `-` een tekstregel, `>` sprekersnotities, `?` een vraag en `[x]` / `[ ]` de keuzes.
 	Paste as	Plakken als
 	Paste chart data	Grafiekgegevens plakken
 	Paste clipboard items using the destination theme formatting.	Items van het klembord plakken met de opmaak van het doelthema.
@@ -3500,7 +3485,6 @@
 	Pause timer	Timer pauzeren
 	Pause timer {timer}	Timer {timer} pauzeren
 	Pause {timeline}	De {timeline} pauzeren
-	Peak resume data: {peak} / {limit} chars	Piek hervattingsgegevens: {peak} / {limit} tekens
 	Peek in	Opduiken
 	Peek out	Wegduiken
 	Pen	Pen
@@ -3824,8 +3808,6 @@
 	Regroup	Opnieuw groeperen
 	Regular	Standaard
 	Rejected rows: {n}	Afgewezen rijen: {n}
-	Relative	Relatief
-	Relative, orient, reverse and play back for the object's motion path.	Relatief, richten, omkeren en terug afspelen voor het bewegingspad van het object.
 	Remainder (modulo)	Rest (modulo)
 	Remove	Verwijderen
 	Remove All Cue Points	Alle cuepunten verwijderen
@@ -4258,8 +4240,6 @@
 	Select a clip on this timeline first	Selecteer eerst een clip op deze tijdlijn
 	Select a copy of a component to see what it follows	Selecteer een kopie van een component om te zien wat ze volgt
 	Select a draw slide to change its bank and count	Selecteer een vragenbankdia om de bank en het aantal te wijzigen
-	Select a file to replace	Selecteer een bestand om te vervangen
-	Select a file to save	Selecteer een bestand om op te slaan
 	Select a former group member with at least one other former member on this layer	Selecteer een voormalig groepslid samen met minstens één ander voormalig groepslid op deze laag
 	Select a group first	Selecteer eerst een groep
 	Select a layer first	Selecteer eerst een laag
@@ -4330,7 +4310,6 @@
 	Select an object to delete	Selecteer een object om te verwijderen
 	Select an object to duplicate	Selecteer een object om te dupliceren
 	Select an object with a motion path	Selecteer een object met een bewegingspad
-	Select an unused file to delete	Selecteer een ongebruikt bestand om te verwijderen
 	Select anything to edit it here.	Selecteer iets om het hier te bewerken.
 	Select at least one matched item to sync.	Selecteer minstens één gekoppeld item om te synchroniseren.
 	Select at least one question to insert.	Selecteer minstens één vraag om in te voegen.
@@ -4410,7 +4389,7 @@
 	Set case sensitive	Hoofdlettergevoeligheid instellen
 	Set chart data	Diagramgegevens instellen
 	Set chart options	Diagramopties instellen
-	Set chart series color	Kleur van diagramreeks instellen
+	Set chart series colour	Kleur van diagramreeks instellen
 	Set comment status	Opmerkingsstatus instellen
 	Set default shape	Standaardvorm instellen
 	Set drag	Slepen instellen
@@ -4704,7 +4683,6 @@
 	Slides can't be pasted as text	Dia's kunnen niet als tekst worden geplakt
 	Slides from Outline…	Dia's uit opzet…
 	Slides from a .pptx file.	Dia's uit een .pptx-bestand.
-	Slides from a text or Markdown document.	Dia's uit een tekst- of Markdown-document.
 	Slides from outline	Dia's uit opzet
 	Slides from outline…	Dia's uit opzet…
 	Slides in the menu	Dia's in het menu
@@ -4723,7 +4701,7 @@
 	Snap moved and resized objects to the grid.	Verplaatste en geschaalde objecten uitlijnen op het raster.
 	Snap to Grid	Uitlijnen op raster
 	Snap to Guides	Uitlijnen op hulplijnen
-	Snap to center	Vastklikken op midden
+	Snap to centre	Vastklikken op midden
 	Snap to grid	Uitlijnen op raster
 	Snap to guides	Uitlijnen op hulplijnen
 	Snip diagonal	Diagonale hoeken afgesneden
@@ -4772,7 +4750,7 @@
 	Speak its words again, with the same voice or another	De woorden opnieuw inspreken, met dezelfde of een andere stem
 	Special Text	Speciale tekst
 	Specific slide	Specifieke dia
-	Specific time (ms)	Specifieke tijd (ms)
+	Specific time	Specifieke tijd
 	Speech Models…	Spraakmodellen…
 	Speech bubble	Tekstballon
 	Speech models on this computer	Spraakmodellen op deze computer
@@ -4800,7 +4778,6 @@
 	Spotlight Tools	Spotlichtgereedschap
 	Spotlight style	Spotlichtstijl
 	Square	Vierkant
-	Src	Bron
 	Stack	Stapelen
 	Stacked	Gestapeld
 	Stacked bar chart	Gestapeld staafdiagram
@@ -4813,7 +4790,6 @@
 	Stars and Banners	Sterren en banieren
 	Start	Start
 	Start "{name}" here	"{name}" hier starten
-	Start (ms)	Start (ms)
 	Start Section	Sectie starten
 	Start and duration must be numbers.	Start en duur moeten getallen zijn.
 	Start angle	Starthoek
@@ -4824,7 +4800,6 @@
 	Start over	Opnieuw beginnen
 	Start screen	Startscherm
 	Start selected objects here	Geselecteerde objecten hier starten
-	Start the path by itself at its start time. Off: only a trigger starts it.	Start het pad vanzelf op de starttijd. Uit: alleen een trigger start het.
 	Start this bullet here	Dit opsommingspunt hier starten
 	Start time for {name}	Starttijd voor {name}
 	Start timer	Timer starten
@@ -5295,7 +5270,6 @@
 	This language has no texts to translate	Deze taal heeft geen teksten om te vertalen
 	This language uses a script the bundled font may not draw. The translation will still be saved.	Deze taal gebruikt een schrift dat het meegeleverde lettertype mogelijk niet kan weergeven. De vertaling wordt toch opgeslagen.
 	This layer	Deze laag
-	This layer (owner)	Deze laag (eigenaar)
 	This layer has no text box	Deze laag heeft geen tekstvak
 	This look has a problem that stops it being saved as a pack.	Deze stijl heeft een probleem waardoor deze niet als pakket kan worden opgeslagen.
 	This object already has the maximum of {max} states. Skipped 1 file.	Dit object heeft al het maximum van {max} statussen. 1 bestand overgeslagen.
@@ -5376,7 +5350,7 @@
 	Tick the drag items and choose the target each belongs on.	Vink de sleepitems aan en kies het doelgebied waar elk item bij hoort.
 	Tick the objects that are answers, then mark the correct one.	Vink de objecten aan die antwoorden zijn en geef het juiste antwoord aan.
 	Tile	Tegelen
-	Time (ms)	Tijd (ms)
+	Time	Tijd
 	Time limit	Tijdslimiet
 	Timed by	Timing volgens
 	Timeline	Tijdlijn
@@ -5608,7 +5582,6 @@
 	Use Destination Theme	Doelthema gebruiken
 	Use a rectangular cutout around each target object.	Een rechthoekige uitsnede rond elk doelobject gebruiken.
 	Use a rounded rectangular cutout around each target object.	Een afgeronde rechthoekige uitsnede rond elk doelobject gebruiken.
-	Use a tag such as en, fr or pt-BR.	Gebruik een taalcode zoals en, fr of pt-BR.
 	Use a tag such as fr, en-GB or pt-BR.	Gebruik een taalcode zoals fr, en-GB of pt-BR.
 	Use a text box for an answer	Gebruik een tekstvak voor een antwoord
 	Use an elliptical cutout around each target object.	Een ellipsvormige uitsnede rond elk doelobject gebruiken.
@@ -5639,7 +5612,6 @@
 	Use usual corners	Gewone hoeken gebruiken
 	Used as your name on replies in the Comments panel.	Wordt gebruikt als je naam bij reacties in het paneel Opmerkingen.
 	Used by	Gebruikt door
-	Used by screen readers. For example en, fr or pt-BR.	Gebruikt door schermlezers. Bijvoorbeeld en, fr of pt-BR.
 	Used by triggers, conditions or objects; remove those uses to change its type	Gebruikt door triggers, voorwaarden of objecten; verwijder die verwijzingen om het type te wijzigen
 	Used by {count}	Gebruikt door {count}
 	Used {n} times by triggers, conditions or objects; remove those uses first	{n} keer gebruikt door triggers, voorwaarden of objecten; verwijder die verwijzingen eerst
@@ -5653,7 +5625,6 @@
 	User submits	Gebruiker dient in
 	Uses	Gebruikt
 	Uses: {n}	Keer gebruikt: {n}
-	VAlign	V-uitlijning
 	VP9 (WebM)	VP9 (WebM)
 	Value	Waarde
 	Value Labels	Waardelabels
@@ -5676,14 +5647,12 @@
 	Variant name	Naam variant
 	Variant {n}	Variant {n}
 	Veil	Sluier
-	Veil Color	Sluierkleur
+	Veil Colour	Sluierkleur
 	Version History…	Versiegeschiedenis…
 	Version history	Versiegeschiedenis
 	Version history…	Versiegeschiedenis…
 	Version {version}	Versie {version}
 	Versions to keep	Te bewaren versies
-	Vert 270	Vert. 270
-	Vert 90	Vert. 90
 	Vertical	Verticaal
 	Vertical align	Verticaal uitlijnen
 	Vertical line	Verticale lijn
@@ -6082,7 +6051,7 @@
 	this scene	deze scène
 	timeline ends on layer {layer}	de tijdlijn van laag {layer} eindigt
 	timeline reaches {cue} on layer {layer}	de tijdlijn van laag {layer} {cue} bereikt
-	timeline reaches {ms}ms on layer {layer}	de tijdlijn van laag {layer} {ms} ms bereikt
+	timeline reaches {time} on layer {layer}	de tijdlijn van laag {layer} {time} bereikt
 	timeline starts on layer {layer}	de tijdlijn van laag {layer} start
 	timeline target	tijdlijndoel
 	timer {timer} ends	timer {timer} afloopt
@@ -6112,7 +6081,6 @@
 	{collected}…	{collected}…
 	{count}	{count}
 	{count} triggers use "{name}". Deleting this cue also removes those triggers.	{count} triggers gebruiken "{name}". Als je deze cue verwijdert, worden die triggers ook verwijderd.
-	{count} uses	{count} keer gebruikt
 	{cur_cols}	{cur_cols}
 	{done} of {total}	{done} van {total}
 	{done} of {total} MB	{done} van {total} MB
@@ -6168,7 +6136,7 @@
 	{master_title} — {layout_title}	{master_title} — {layout_title}
 	{matches} on {slides}	{matches} op {slides}
 	{mb} MB	{mb} MB
-	{media} reaches {ms}ms	{media} bereikt {ms}ms
+	{media} reaches {time}	{media} bereikt {time}
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (knoppengroep)
@@ -6178,7 +6146,6 @@
 	{name} ({count})	{name} ({count})
 	{name} ({kind})	{name} ({kind})
 	{name} ({layer})	{name} ({layer})
-	{name} ({ms} ms)	{name} ({ms} ms)
 	{name} ({role})	{name} ({role})
 	{name} ({slide}): This PDF's folder has other files; the PDF is shown locked down and may not display in Chrome or Edge.	{name} ({slide}): De map van deze PDF bevat andere bestanden; de PDF wordt afgeschermd getoond en werkt mogelijk niet in Chrome of Edge.
 	{name} ({slide}): runs locked down. Tick "Trust this content" if it needs saved progress.	{name} ({slide}): draait afgeschermd. Vink "Deze inhoud vertrouwen" aan als opgeslagen voortgang nodig is.
@@ -6320,8 +6287,7 @@
 	{target} is in an interactive group, so items dropped on it are never counted. Ungroup it or turn the group's interactivity off.	{target} zit in een interactieve groep, dus items die erop worden neergezet worden nooit geteld. Hef de groepering op of schakel de interactiviteit van de groep uit.
 	{text} on {background}	{text} op {background}
 	{timeline} reaches {cue}	de {timeline} {cue} bereikt
-	{timeline} reaches {ms}ms	de {timeline} {ms} ms bereikt
-	{title} ({id})	{title} ({id})
+	{timeline} reaches {time}	de {timeline} {time} bereikt
 	{title}: {reason} — needs a manual test	{title}: {reason} — handmatige test nodig
 	{translated} translated, {attention} need attention.	{translated} vertaald, {attention} na te kijken.
 	{type}. Uses: {n}	{type}. Keer gebruikt: {n}
@@ -6907,4 +6873,4 @@ timeline target	this layer	tijdlijn van deze laag
 timeline target	timeline	tijdlijn
 verb	Format	Opmaak
 verb	Open…	Openen…
-# end-of-catalog 6896
+# end-of-catalog 6862

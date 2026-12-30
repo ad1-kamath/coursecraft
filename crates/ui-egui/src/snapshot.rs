@@ -523,6 +523,8 @@ pub fn snapshot_editor_with_provider(
     provider: Option<Arc<dyn coursecraft_render::SystemFontProvider>>,
 ) -> Result<RgbaImage, RenderError> {
     let mut editor = Editor::new(course);
+    // A still picture shows every image: none may be on its way.
+    editor.media_library.thumbs.set_blocking(true);
     editor.set_system_font_provider(provider);
     editor.media.set_all(media);
     // `Editor::new` validated before the media arrived; check again so the status bar does

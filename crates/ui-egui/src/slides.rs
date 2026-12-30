@@ -1443,22 +1443,17 @@ fn master_options_menu(
     }
 }
 
-fn paint_centered_truncated_button_text(ui: &Ui, rect: Rect, label: &str, color: Color32) {
-    let mut job = egui::text::LayoutJob::simple_singleline(
-        label.to_owned(),
-        FontId::new(
-            coursecraft_render::SIZE_BODY,
-            egui::FontFamily::Name("ui-bold".into()),
-        ),
-        color,
+/// A button's words laid out for a button `width` wide, on more rows when they are longer.
+/// Centred: draw them at the middle of the button.
+fn button_words(ui: &Ui, width: f32, label: &str, color: Color32) -> std::sync::Arc<egui::Galley> {
+    let font = FontId::new(
+        coursecraft_render::SIZE_BODY,
+        egui::FontFamily::Name("ui-bold".into()),
     );
-    job.wrap = egui::text::TextWrapping::truncate_at_width((rect.width() - 16.0).max(20.0));
-    let galley = ui.painter().layout_job(job);
-    let pos = pos2(
-        rect.center().x - galley.size().x * 0.5,
-        rect.center().y - galley.size().y * 0.5,
-    );
-    ui.painter_at(rect).galley(pos, galley, color);
+    let mut job =
+        egui::text::LayoutJob::simple(label.to_owned(), font, color, (width - 16.0).max(20.0));
+    job.halign = egui::Align::Center;
+    ui.painter().layout_job(job)
 }
 
 #[allow(clippy::cognitive_complexity)]
@@ -1542,7 +1537,7 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
             ui.painter().text(
                 close_rect.center(),
                 Align2::CENTER_CENTER,
-                "Close slide masters",
+                crate::tl!("Close slide masters"),
                 FontId::new(
                     coursecraft_render::SIZE_BODY,
                     egui::FontFamily::Name("ui-bold".into()),
@@ -1578,16 +1573,24 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
 
             // Delete every unused, unpreserved master (asks first, with the count).
             let unused_count = unused_master_count(&editor.session.course);
-            let unused_rect = Rect::from_min_size(
-                pos2(thumb_x, y),
-                vec2(
-                    (origin.width() - GUTTER_WIDTH - coursecraft_render::PANEL_MARGIN).max(64.0),
-                    30.0,
-                ),
-            );
             let unused_label = craft_i18n::fmt(
                 crate::tl!("Delete unused masters ({count})"),
                 &[("count", &unused_count.to_string())],
+            );
+            // Words too long for a narrow panel take a second row.
+            let unused_words = button_words(
+                ui,
+                thumb_w,
+                &unused_label,
+                if unused_count == 0 {
+                    p.text_secondary
+                } else {
+                    p.accent_text
+                },
+            );
+            let unused_rect = Rect::from_min_size(
+                pos2(thumb_x, y),
+                vec2(thumb_w, (unused_words.size().y + 12.0).max(30.0)),
             );
             let unused_resp = ui.interact(
                 unused_rect,
@@ -1616,16 +1619,12 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
                     p.input
                 },
             );
-            paint_centered_truncated_button_text(
-                ui,
-                unused_rect,
-                &unused_label,
-                if unused_count == 0 {
-                    p.text_secondary
-                } else {
-                    p.accent_text
-                },
+            let words_at = pos2(
+                unused_rect.center().x,
+                unused_rect.center().y - unused_words.size().y * 0.5,
             );
+            ui.painter_at(unused_rect)
+                .galley(words_at, unused_words, p.accent_text);
             if unused_count == 0 {
                 unused_resp.on_hover_text(crate::tl!("No unused masters"));
             } else {
@@ -1639,7 +1638,7 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
                     delete_unused = true;
                 }
             }
-            y += 30.0 + SCENE_BOTTOM_GAP;
+            y += unused_rect.height() + SCENE_BOTTOM_GAP;
 
             let clip_rect = ui.clip_rect();
             let revision = editor.session.revision;
@@ -2924,7 +2923,8 @@ fn handle_slide_drag(
 fn show_scene_header_menu(
     ui: &mut Ui,
     scene_id: &str,
-    can_delete: bool,
+    index: usize,
+    count: usize,
     next_title: &str,
     action_to_run: &mut Option<(&'static str, Json)>,
     scene_to_rename: &mut Option<String>,
@@ -2952,17 +2952,118 @@ fn show_scene_header_menu(
         ));
         ui.close();
     }
+    ui.separator();
+    for (label, to, able, reason) in [
+        (
+            crate::tl!("Move Scene Up"),
+            index.saturating_sub(1),
+            index > 0,
+            crate::tl!("This is already the first scene"),
+        ),
+        (
+            crate::tl!("Move Scene Down"),
+            index.saturating_add(1),
+            index.saturating_add(1) < count,
+            crate::tl!("This is already the last scene"),
+        ),
+    ] {
+        if crate::menu::menu_button(ui, label, None, able, Some(reason)).clicked() {
+            *action_to_run = Some((
+                "scene.move",
+                serde_json::json!({ "scene": scene_id, "index": to }),
+            ));
+            ui.close();
+        }
+    }
+    ui.separator();
     if crate::quiet_button_enabled(
         ui,
         crate::tl!("Delete scene"),
         crate::QuietTone::Danger,
-        can_delete,
+        count > 1,
         crate::tl!("A course needs at least one scene"),
     )
     .clicked()
     {
         *scene_to_delete = Some(scene_id.to_owned());
         ui.close();
+    }
+}
+
+/// The menu of a scene title in the Course Map: the same actions as in the Slides panel.
+/// Returns whether the title is to be renamed.
+pub(crate) fn show_map_scene_menu(editor: &mut Editor, ui: &mut Ui, scene_id: &str) -> bool {
+    let scenes = &editor.session.course.scenes;
+    let Some(index) = scenes.iter().position(|scene| scene.id == scene_id) else {
+        return false;
+    };
+    let count = scenes.len();
+    let next_title = crate::toolbar::next_slide_title(&editor.session.course);
+    let mut action = None;
+    let mut rename = None;
+    let mut delete = None;
+    show_scene_header_menu(
+        ui,
+        scene_id,
+        index,
+        count,
+        &next_title,
+        &mut action,
+        &mut rename,
+        &mut delete,
+    );
+    if let Some((cmd, params)) = action {
+        editor.run(cmd, params);
+    }
+    if delete.is_some() {
+        editor.ui.pending_delete_scene = delete;
+    }
+    rename.is_some()
+}
+
+/// A scene title being dragged in the Slides panel: mark where it would land, and move the
+/// scene there on release. `headers` holds the top of every scene, then the end of the last.
+fn handle_scene_drag(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    from: usize,
+    headers: &[f32],
+    released: bool,
+    panel_rect: Rect,
+) {
+    let Some(pointer) = ui.input(|i| i.pointer.interact_pos()) else {
+        return;
+    };
+    // The nearest gap between two scenes.
+    let Some((gap, y)) = headers
+        .iter()
+        .copied()
+        .enumerate()
+        .min_by(|a, b| (a.1 - pointer.y).abs().total_cmp(&(b.1 - pointer.y).abs()))
+    else {
+        return;
+    };
+    let to = if gap > from { gap - 1 } else { gap };
+    if released {
+        let scene = editor.session.course.scenes.get(from).map(|s| s.id.clone());
+        if let Some(scene) = scene.filter(|_| to != from) {
+            editor.run(
+                "scene.move",
+                serde_json::json!({ "scene": scene, "index": to }),
+            );
+        }
+        return;
+    }
+    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    if to != from {
+        let p = coursecraft_render::palette(ui.ctx());
+        ui.painter().line_segment(
+            [
+                pos2(panel_rect.min.x + coursecraft_render::PANEL_MARGIN, y),
+                pos2(panel_rect.max.x - coursecraft_render::PANEL_MARGIN, y),
+            ],
+            Stroke::new(2.0, p.accent),
+        );
     }
 }
 
@@ -3038,6 +3139,9 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
     // Every slide row laid out this frame when a slide drag is active.
     let dragging_slide = editor.ui.slide_drag.is_some();
     let mut slide_rows: Vec<(String, String, usize, Rect)> = Vec::new();
+    // Where every scene starts, and the scene title being dragged with whether it was let go.
+    let mut scene_tops: Vec<f32> = Vec::new();
+    let mut scene_drag: Option<(usize, bool)> = None;
     // Slide-flow arrows: the thumbnail of every slide, when the arrows are on.
     let flow_on = editor.ui.prefs.flow_arrows;
     let mut flow_rects: HashMap<&str, Rect> = HashMap::new();
@@ -3072,7 +3176,10 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
             current_y += SCENE_TOP_GAP;
         }
 
-        // Scene caption header: double-click renames, right-click gives rename/delete.
+        scene_tops.push(current_y);
+
+        // Scene caption header: double-click renames, dragging moves the scene, right-click
+        // gives its menu.
         let header_rect =
             Rect::from_min_size(pos2(thumb_x, current_y), vec2(thumb_w, SCENE_HEADER_HEIGHT));
         let renaming = editor
@@ -3082,7 +3189,12 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
             .is_some_and(|rename| rename.scene == scene.id);
         if header_rect.expand(4.0).intersects(clip_rect) || renaming {
             let header_id = ui.scope_id().with("scene_header").with(&scene.id);
-            let header_resp = ui.interact(header_rect, header_id, Sense::click());
+            let header_resp = ui.interact(header_rect, header_id, Sense::click_and_drag());
+            if header_resp.dragged_by(egui::PointerButton::Primary) {
+                scene_drag = Some((scene_idx, false));
+            } else if header_resp.drag_stopped_by(egui::PointerButton::Primary) {
+                scene_drag = Some((scene_idx, true));
+            }
             let scene_label =
                 craft_i18n::fmt(crate::tl!("Scene {title}"), &[("title", &scene.title)]);
             header_resp.widget_info(|| {
@@ -3096,7 +3208,8 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 show_scene_header_menu(
                     ui,
                     &scene.id,
-                    scene_count > 1,
+                    scene_idx,
+                    scene_count,
                     &crate::toolbar::next_slide_title(&editor.session.course),
                     &mut action_to_run,
                     &mut scene_to_rename,
@@ -3630,6 +3743,11 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
         }
     }
 
+    if let Some((from, released)) = scene_drag {
+        scene_tops.push(current_y);
+        handle_scene_drag(editor, ui, from, &scene_tops, released, panel_rect);
+    }
+
     // Question banks, below the scenes.
     current_y += SCENE_TOP_GAP;
     let banks_header_rect =
@@ -3778,16 +3896,6 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 } else {
                     thumb_x + 16.0
                 };
-                title_painter.text(
-                    pos2(bank_title_x, header_rect.center().y),
-                    crate::i18n::start_align2(egui::Align::Center),
-                    &bank.title,
-                    FontId::new(
-                        coursecraft_render::SIZE_CAPTION,
-                        egui::FontFamily::Name("ui-bold".into()),
-                    ),
-                    header_color,
-                );
                 let count_pos = if rtl {
                     header_rect.left_center()
                 } else {
@@ -3798,15 +3906,44 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 } else {
                     Align2::RIGHT_CENTER
                 };
-                title_painter.text(
+                let count_rect = title_painter.text(
                     count_pos,
                     count_align,
-                    format!("{} questions", bank.slides.len()),
+                    crate::i18n::trn_count(bank.slides.len(), "{n} question", "{n} questions"),
                     FontId::new(
                         coursecraft_render::SIZE_SMALL,
                         egui::FontFamily::Name("ui".into()),
                     ),
                     p.text_tertiary,
+                );
+                // The name gives way to the count instead of running under it.
+                let title_w = if rtl {
+                    bank_title_x - count_rect.max.x
+                } else {
+                    count_rect.min.x - bank_title_x
+                } - 8.0;
+                let mut title_job = egui::text::LayoutJob::simple_singleline(
+                    bank.title.clone(),
+                    FontId::new(
+                        coursecraft_render::SIZE_CAPTION,
+                        egui::FontFamily::Name("ui-bold".into()),
+                    ),
+                    header_color,
+                );
+                title_job.wrap = egui::text::TextWrapping::truncate_at_width(title_w.max(0.0));
+                let title_galley = title_painter.layout_job(title_job);
+                let title_min_x = if rtl {
+                    bank_title_x - title_galley.size().x
+                } else {
+                    bank_title_x
+                };
+                title_painter.galley(
+                    pos2(
+                        title_min_x,
+                        header_rect.center().y - title_galley.size().y * 0.5,
+                    ),
+                    title_galley,
+                    header_color,
                 );
                 crate::widgets::paint_focus_ring(ui, header_rect, header_radius, &header_resp);
             }

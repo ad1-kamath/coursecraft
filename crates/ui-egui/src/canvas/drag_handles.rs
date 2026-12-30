@@ -583,6 +583,12 @@ fn placement_kind_and_size(editor: &Editor, tool: &PlacementTool) -> (Json, (f32
     }
 }
 
+/// Whether a selection box drawn from `start` to `end` takes only what is fully inside it.
+/// Drawn upwards it does; drawn downwards, or level, it takes everything it touches.
+pub(super) fn marquee_inside_only(start: Pos2, end: Pos2) -> bool {
+    end.y < start.y
+}
+
 /// The aspect ratio a drag is held to, if any.
 ///
 /// Images always keep their natural ratio, as crop mode does. Shift squares
@@ -1041,6 +1047,15 @@ fn place_object(editor: &mut Editor, tool: &PlacementTool, frame: Rect, is_click
         return;
     }
     let result = editor.run("object.add", params);
+    if let PlacementTool::Shape(kind) = tool
+        && coursecraft_course::shape_allows_text(*kind)
+        && let Some(id) = result
+            .as_ref()
+            .and_then(|value| value.get("id"))
+            .and_then(serde_json::Value::as_str)
+    {
+        editor.ui.fresh_shape = Some((editor.selection.slide.clone(), id.to_owned()));
+    }
     if is_text
         && let Some(id) = result
             .as_ref()
@@ -2464,24 +2479,45 @@ pub(super) fn process_active_drag(
                 } else {
                     Vec::new()
                 };
+                let inside_only = marquee_inside_only(drag.start_screen, curr_screen);
+                let taken = |bounds: Rect| {
+                    if inside_only {
+                        slide_rect.contains_rect(bounds)
+                    } else {
+                        bounds.intersects(slide_rect)
+                    }
+                };
                 let slide = editor.session.course.slide(&editor.selection.slide);
                 if let Some(slide) = slide {
-                    for item in items.iter() {
-                        let Hit::Object(ref id) = item.hit else {
-                            continue;
-                        };
-                        let on_layer = match editor.selection.layer.as_deref() {
-                            Some(lid) => slide
-                                .layer(lid)
-                                .is_some_and(|l| l.objects.iter().any(|o| &o.id == id)),
-                            None => slide.objects.iter().any(|o| &o.id == id),
-                        };
-                        if on_layer
-                            && !slide.object(id).is_some_and(|(o, _)| o.locked)
-                            && coursecraft_render::item_bounds(item).intersects(slide_rect)
-                            && !ids.contains(id)
+                    let owned = match editor.selection.layer.as_deref() {
+                        Some(lid) => slide.layer(lid).map_or(&[][..], |l| &l.objects),
+                        None => &slide.objects,
+                    };
+                    let drawn: Vec<(&coursecraft_course::Object, Rect)> = items
+                        .iter()
+                        .filter_map(|item| {
+                            let Hit::Object(ref id) = item.hit else {
+                                return None;
+                            };
+                            let object = owned.iter().find(|o| &o.id == id)?;
+                            Some((object, coursecraft_render::item_bounds(item)))
+                        })
+                        .collect();
+                    // A group is selected as one, so it counts as inside with all it draws.
+                    let cut_group = |group: Option<&str>| {
+                        inside_only
+                            && group.is_some()
+                            && drawn
+                                .iter()
+                                .any(|(o, bounds)| o.group.as_deref() == group && !taken(*bounds))
+                    };
+                    for (object, bounds) in &drawn {
+                        if !object.locked
+                            && taken(*bounds)
+                            && !cut_group(object.group.as_deref())
+                            && !ids.contains(&object.id)
                         {
-                            ids.push(id.clone());
+                            ids.push(object.id.clone());
                         }
                     }
                     // Master placeholders compose to no item, so the loop
@@ -2496,7 +2532,7 @@ pub(super) fn process_active_drag(
                                 && !object.locked
                                 && frame.w.is_finite()
                                 && frame.h.is_finite()
-                                && rect.intersects(slide_rect)
+                                && taken(rect)
                                 && !ids.contains(&object.id)
                             {
                                 ids.push(object.id.clone());

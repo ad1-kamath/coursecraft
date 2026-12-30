@@ -153,7 +153,6 @@
 	A draw slide has no question of its own	Eine Zufallsfolie hat keine eigene Frage
 	A draw slide has no question.	Eine Zufallsfolie hat keine Frage.
 	A failed quiz shows as failed, even after the course was completed.	Ein nicht bestandenes Quiz wird als nicht bestanden gemeldet, auch wenn der Kurs schon abgeschlossen war.
-	A file is kept as it is when re-encoding would not make it smaller. Resources are never re-encoded.	Eine Datei bleibt, wie sie ist, wenn das Neukodieren sie nicht kleiner machen würde. Ressourcen werden nie neu kodiert.
 	A free, natural-sounding voice that runs on this computer, with no account and no internet once downloaded. It makes audio slower than real time.	Eine kostenlose, natürlich klingende Stimme, die auf diesem Computer läuft – nach dem Download ohne Konto und ohne Internet. Die Erstellung dauert etwas länger als Echtzeit.
 	A friendly look: cream pages, soft rounded shapes and two warm accents.	Freundlicher Look: cremefarbene Seiten, weich abgerundete Formen und zwei warme Akzente.
 	A labelled dot with a short note.	Ein beschrifteter Punkt mit kurzer Notiz.
@@ -411,7 +410,7 @@
 	Align bullets to cues	Aufzählungspunkte an Cuepoints ausrichten
 	Align cell text to the bottom of the cell.	Den Zelltext unten in der Zelle ausrichten.
 	Align cell text to the top of the cell.	Den Zelltext oben in der Zelle ausrichten.
-	Align center	Zentriert ausrichten
+	Align centre	Zentriert ausrichten
 	Align left	Linksbündig ausrichten
 	Align middle	Vertikal mittig ausrichten
 	Align objects	Objekte ausrichten
@@ -717,7 +716,6 @@
 	Body text sample	Beispiel für Fließtext
 	Bold	Fett
 	Book	Buch
-	Boolean	Wahr/Falsch
 	Border diagram	Rahmenschema
 	Borders	Rahmenlinien
 	Bottom	Unten
@@ -768,7 +766,6 @@
 	Button Styles	Schaltflächenstile
 	Button Tools	Schaltflächentools
 	Button label	Schaltflächenbeschriftung
-	Button set	Schaltflächen-Set
 	Button text style is shared by all states	Der Textstil der Schaltfläche gilt für alle Zustände
 	Buttons	Schaltflächen
 	Buttons with the same set name act as radio buttons: choosing one deselects the others.	Schaltflächen mit demselben Set-Namen verhalten sich wie Optionsfelder: Wird eine gewählt, werden die anderen abgewählt.
@@ -807,7 +804,7 @@
 	Cannot delete state	Zustand kann nicht gelöscht werden
 	Cannot divide by zero	Durch null kann nicht geteilt werden
 	Canvas	Arbeitsfläche
-	Capitalize Each Word	Jedes Wort großschreiben
+	Capitalise Each Word	Jedes Wort großschreiben
 	Caps	Großschreibung
 	Caption	Sprechblase
 	Caption file not found in the media library.	Die Untertiteldatei wurde in der Medienbibliothek nicht gefunden.
@@ -833,9 +830,8 @@
 	Cell Margins	Zellenränder
 	Cell Size	Zellengröße
 	Cent	Cent
-	Center	Mitte
-	Center Vertically	Vertikal zentrieren
 	Centre	Zentriert
+	Centre Vertically	Vertikal zentrieren
 	Centre X	Mitte X
 	Centre Y	Mitte Y
 	Centre cell text vertically within the cell.	Den Zelltext vertikal in der Zelle zentrieren.
@@ -1085,7 +1081,6 @@
 	Collapse section	Abschnitt zuklappen
 	Collapse weights for {family}	Schriftstärken von {family} zuklappen
 	Collate	Zusammenführen
-	Color	Farbe
 	Colour	Farbe
 	Colour pulse	Farbpuls
 	Colour ring	Farbring
@@ -1370,7 +1365,7 @@
 	Cue {n}: invalid end time.	Eintrag {n}: ungültige Endzeit.
 	Cue {n}: invalid start time.	Eintrag {n}: ungültige Startzeit.
 	Cue: {name}	Cuepoint: {name}
-	Cue: {name} ({ms} ms)	Cuepoint: {name} ({ms} ms)
+	Cue: {name} ({time})	Cuepoint: {name} ({time})
 	Cues	Cuepoints
 	Currency sign	Währungszeichen
 	Current size (no change).	Aktuelle Größe (keine Änderung).
@@ -1388,7 +1383,7 @@
 	Custom	Benutzerdefiniert
 	Custom interactive question graded by slide triggers.	Eigene interaktive Frage, bewertet durch Folientrigger.
 	Custom question (graded by a condition)	Eigene Frage (bewertet über eine Bedingung)
-	Customize Quick Access Toolbar	Symbolleiste für den Schnellzugriff anpassen
+	Customise Quick Access Toolbar	Symbolleiste für den Schnellzugriff anpassen
 	Custom…	Benutzerdefiniert…
 	Cut	Ausschneiden
 	Cut / Copy / Paste / Select all	Ausschneiden / Kopieren / Einfügen / Alles auswählen
@@ -1747,7 +1742,6 @@
 	Enable quiz grading and passing percentage	Quizbewertung und Bestehensgrenze in Prozent aktivieren
 	Enabled	Aktiviert
 	End	Ende
-	End (ms)	Ende (ms)
 	End action button	Schaltfläche Ende
 	End angle	Endwinkel
 	End empty = to the end of the file	Ende leer = bis zum Ende der Datei
@@ -1906,7 +1900,6 @@
 	Field notes	Feldnotizen
 	Figure eight	Acht
 	File	Datei
-	File name	Dateiname
 	File not found: {path}	Datei nicht gefunden: {path}
 	File not in the course. Choose image…	Datei nicht im Kurs. Bild wählen…
 	File open is unavailable in this host	Dateien öffnen ist hier nicht möglich
@@ -2205,7 +2198,6 @@
 	Home	Start
 	Home action button	Schaltfläche Start
 	Hops up and lands	Hüpft hoch und landet
-	Horiz	Horiz.
 	Horizontal	Horizontal
 	Horizontal line	Waagerechte Linie
 	Horizontal scroll	Waagerechte Rolle
@@ -2260,7 +2252,6 @@
 	Image	Bild
 	Image shape	Bildform
 	Image {number} of {total}	Bild {number} von {total}
-	Images	Bilder
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)	Bilder (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)	Bilder (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)
 	Import	Importieren
@@ -2638,7 +2629,7 @@
 	Light 1	Hell 1
 	Light 2	Hell 2
 	Light 3	Hell 3
-	Light Gray	Hellgrau
+	Light Grey	Hellgrau
 	Lightbox	Lightbox
 	Lightbox slide	Folie in Lightbox
 	Lightbox slide cannot be empty	Die Lightbox-Folie darf nicht leer sein
@@ -2916,8 +2907,8 @@
 	Move the playhead over the selected clip first	Bewegen Sie zuerst die Abspielposition über den ausgewählten Clip
 	Move the points of the selected freeform.	Die Punkte der ausgewählten Freihandform verschieben.
 	Move the selected object along a path. The arrow lists shapes and Draw Path.	Das ausgewählte Objekt entlang eines Pfads bewegen. Der Pfeil listet Formen und „Pfad zeichnen“ auf.
-	Move the timeline of layer {layer} to {ms}ms	Die Zeitleiste der Ebene {layer} auf {ms}ms setzen
 	Move the timeline of layer {layer} to {point}	Die Zeitleiste der Ebene {layer} auf {point} setzen
+	Move the timeline of layer {layer} to {time}	Die Zeitleiste der Ebene {layer} auf {time} setzen
 	Move to Scene	In Szene verschieben
 	Move to bank	In Fragenpool verschieben
 	Move to layer	Auf Ebene verschieben
@@ -2927,8 +2918,8 @@
 	Move up	Nach oben
 	Move {object} along {path}	{object} entlang {path} bewegen
 	Move {object} back to start	{object} zurück zum Start bewegen
-	Move {timeline} to {ms}ms	{timeline} auf {ms}ms setzen
 	Move {timeline} to {point}	{timeline} auf {point} setzen
+	Move {timeline} to {time}	{timeline} auf {time} setzen
 	Move, tab, float and close the panels. Off keeps them fixed.	Bereiche verschieben, als Tabs anordnen, lösen und schließen. Aus: Sie bleiben fest.
 	Move/resize object	Objekt verschieben/skalieren
 	Moved and resized objects line up with guides and other objects.	Verschobene und skalierte Objekte richten sich an Hilfslinien und anderen Objekten aus.
@@ -3122,12 +3113,11 @@
 	No slides yet	Noch keine Folien
 	No spelling dictionary was found for {lang}, so nothing is marked.	Für {lang} wurde kein Rechtschreibwörterbuch gefunden, daher wird nichts markiert.
 	No style	Kein Stil
-	No styles yet	Noch keine Stile
 	No suggestions	Keine Vorschläge
 	No symbol	Verbotszeichen
 	No symbol matches the search.	Kein Sonderzeichen passt zur Suche.
 	No target (distractor)	Kein Ziel (Ablenker)
-	No text found to summarize.	Kein Text zum Zusammenfassen gefunden.
+	No text found to summarise.	Kein Text zum Zusammenfassen gefunden.
 	No text on this slide to sync.	Auf dieser Folie ist kein Text zum Synchronisieren.
 	No title	Kein Titel
 	No transcript is available for this clip.	Für diesen Clip gibt es kein Transkript.
@@ -3261,7 +3251,6 @@
 	On the slide	Auf der Folie
 	On this computer	Auf diesem Computer
 	On this slide	Auf dieser Folie
-	On timeline	Auf der Zeitleiste
 	On touch screens, swipe left for Next and right for Previous.	Auf Touchscreens nach links wischen für Weiter und nach rechts für Zurück.
 	Once completed, the course stays completed; a failed quiz still records its score.	Einmal abgeschlossen, bleibt der Kurs abgeschlossen; ein nicht bestandenes Quiz speichert trotzdem die Punktzahl.
 	Once open, the course plays on without a connection. It cannot be opened from the LMS without one.	Einmal geöffnet, läuft der Kurs auch ohne Verbindung weiter. Ohne Verbindung kann er nicht aus dem LMS geöffnet werden.
@@ -3273,7 +3262,6 @@
 	One per target	Eins pro Ziel
 	One quarter	Ein Viertel
 	One way takes {seconds} s	Eine Richtung dauert {seconds} s
-	Only a relative path can move on: turn Relative on	Nur ein relativer Pfad kann weiterbewegen: Aktivieren Sie „Relativ“
 	Only available for Tablet or Phone	Nur für Tablet oder Smartphone
 	Only clips have captions in this language. Remove them in the clip's properties.	Nur Clips haben Untertitel in dieser Sprache. Entfernen Sie sie in den Eigenschaften des Clips.
 	Only if a condition is true	Nur wenn eine Bedingung wahr ist
@@ -3412,8 +3400,6 @@
 	PDF for review…	PDF zur Prüfung…
 	PNG	PNG
 	PNG image (*.png)	PNG-Bild (*.png)
-	Package size: {before} → about {after}	Paketgröße: {before} → etwa {after}
-	Package size: {size}	Paketgröße: {size}
 	Padding	Innenabstand
 	Pair left	Paar, linke Seite
 	Pair prompts on the left with matching items on the right.	Begriffe links den passenden Einträgen rechts zuordnen.
@@ -3449,7 +3435,6 @@
 	Paste Special	Inhalte einfügen
 	Paste Special…	Inhalte einfügen…
 	Paste a document first	Fügen Sie zuerst ein Dokument ein
-	Paste an outline: `#` starts a scene, `##` a slide, `-` a body line, `>` speaker notes, `?` a question and `[x]` / `[ ]` its choices.	Gliederung einfügen: „#“ startet eine Szene, „##“ eine Folie, „-“ eine Textzeile, „>“ Sprechernotizen, „?“ eine Frage und „[x]“ / „[ ]“ deren Antworten.
 	Paste as	Einfügen als
 	Paste chart data	Diagrammdaten einfügen
 	Paste clipboard items using the destination theme formatting.	Inhalte aus der Zwischenablage mit der Formatierung des Zieldesigns einfügen.
@@ -3500,7 +3485,6 @@
 	Pause timer	Timer anhalten
 	Pause timer {timer}	Timer {timer} anhalten
 	Pause {timeline}	{timeline} anhalten
-	Peak resume data: {peak} / {limit} chars	Max. Fortsetzungsdaten: {peak} / {limit} Zeichen
 	Peek in	Hineinspähen
 	Peek out	Hinausspähen
 	Pen	Stift
@@ -3824,8 +3808,6 @@
 	Regroup	Neu gruppieren
 	Regular	Normal
 	Rejected rows: {n}	Abgelehnte Zeilen: {n}
-	Relative	Relativ
-	Relative, orient, reverse and play back for the object's motion path.	Relativ, ausrichten, umkehren und zurück zum Start für den Bewegungspfad des Objekts.
 	Remainder (modulo)	Rest (Modulo)
 	Remove	Entfernen
 	Remove All Cue Points	Alle Cuepoints entfernen
@@ -4258,8 +4240,6 @@
 	Select a clip on this timeline first	Wählen Sie zuerst einen Clip auf dieser Zeitleiste
 	Select a copy of a component to see what it follows	Wählen Sie eine Kopie einer Komponente aus, um zu sehen, wem sie folgt
 	Select a draw slide to change its bank and count	Wählen Sie eine Zufallsfolie, um Pool und Anzahl zu ändern
-	Select a file to replace	Wählen Sie eine Datei zum Ersetzen
-	Select a file to save	Wählen Sie eine Datei zum Speichern
 	Select a former group member with at least one other former member on this layer	Wählen Sie ein früher gruppiertes Objekt zusammen mit mindestens einem weiteren auf dieser Ebene
 	Select a group first	Wählen Sie zuerst eine Gruppe
 	Select a layer first	Wählen Sie zuerst eine Ebene
@@ -4330,7 +4310,6 @@
 	Select an object to delete	Wählen Sie ein Objekt zum Löschen
 	Select an object to duplicate	Wählen Sie ein Objekt zum Duplizieren
 	Select an object with a motion path	Wählen Sie ein Objekt mit Bewegungspfad
-	Select an unused file to delete	Wählen Sie eine unbenutzte Datei zum Löschen
 	Select anything to edit it here.	Wählen Sie etwas aus, um es hier zu bearbeiten.
 	Select at least one matched item to sync.	Wählen Sie mindestens ein zugeordnetes Element zum Synchronisieren.
 	Select at least one question to insert.	Wählen Sie mindestens eine Frage zum Einfügen.
@@ -4410,7 +4389,7 @@
 	Set case sensitive	Groß-/Kleinschreibung beachten
 	Set chart data	Diagrammdaten festlegen
 	Set chart options	Diagrammoptionen festlegen
-	Set chart series color	Farbe der Datenreihe festlegen
+	Set chart series colour	Farbe der Datenreihe festlegen
 	Set comment status	Kommentarstatus festlegen
 	Set default shape	Standardform festlegen
 	Set drag	Ziehen festlegen
@@ -4704,7 +4683,6 @@
 	Slides can't be pasted as text	Folien können nicht als Text eingefügt werden
 	Slides from Outline…	Folien aus Gliederung…
 	Slides from a .pptx file.	Folien aus einer .pptx-Datei.
-	Slides from a text or Markdown document.	Folien aus einem Text- oder Markdown-Dokument.
 	Slides from outline	Folien aus Gliederung
 	Slides from outline…	Folien aus Gliederung…
 	Slides in the menu	Folien im Menü
@@ -4723,7 +4701,7 @@
 	Snap moved and resized objects to the grid.	Verschobene und skalierte Objekte am Raster ausrichten.
 	Snap to Grid	Am Raster ausrichten
 	Snap to Guides	An Hilfslinien ausrichten
-	Snap to center	In der Mitte einrasten
+	Snap to centre	In der Mitte einrasten
 	Snap to grid	Am Raster ausrichten
 	Snap to guides	An Hilfslinien ausrichten
 	Snip diagonal	Diagonal abgeschrägt
@@ -4772,7 +4750,7 @@
 	Speak its words again, with the same voice or another	Den Wortlaut neu sprechen lassen, mit derselben oder einer anderen Stimme
 	Special Text	Spezialtext
 	Specific slide	Bestimmte Folie
-	Specific time (ms)	Bestimmte Zeit (ms)
+	Specific time	Bestimmte Zeit
 	Speech Models…	Sprachmodelle…
 	Speech bubble	Sprechblase
 	Speech models on this computer	Sprachmodelle auf diesem Computer
@@ -4800,7 +4778,6 @@
 	Spotlight Tools	Spotlight-Tools
 	Spotlight style	Spotlight-Stil
 	Square	Quadrat
-	Src	Quelle
 	Stack	Stapeln
 	Stacked	Gestapelt
 	Stacked bar chart	Gestapeltes Balkendiagramm
@@ -4813,7 +4790,6 @@
 	Stars and Banners	Sterne und Banner
 	Start	Start
 	Start "{name}" here	„{name}“ hier starten
-	Start (ms)	Start (ms)
 	Start Section	Abschnitt beginnen
 	Start and duration must be numbers.	Start und Dauer müssen Zahlen sein.
 	Start angle	Startwinkel
@@ -4824,7 +4800,6 @@
 	Start over	Von vorn beginnen
 	Start screen	Startbildschirm
 	Start selected objects here	Ausgewählte Objekte hier starten
-	Start the path by itself at its start time. Off: only a trigger starts it.	Den Pfad zu seiner Startzeit von selbst starten. Aus: Nur ein Trigger startet ihn.
 	Start this bullet here	Diesen Punkt hier starten
 	Start time for {name}	Startzeit für {name}
 	Start timer	Timer starten
@@ -5295,7 +5270,6 @@
 	This language has no texts to translate	Diese Sprache hat keine Texte zum Übersetzen
 	This language uses a script the bundled font may not draw. The translation will still be saved.	Diese Sprache nutzt ein Schriftsystem, das die mitgelieferte Schriftart eventuell nicht darstellen kann. Die Übersetzung wird trotzdem gespeichert.
 	This layer	Diese Ebene
-	This layer (owner)	Diese Ebene (eigene)
 	This layer has no text box	Diese Ebene hat kein Textfeld
 	This look has a problem that stops it being saved as a pack.	Dieser Look hat ein Problem und kann nicht als Paket gespeichert werden.
 	This object already has the maximum of {max} states. Skipped 1 file.	Dieses Objekt hat schon die Höchstzahl von {max} Zuständen. 1 Datei übersprungen.
@@ -5376,7 +5350,7 @@
 	Tick the drag items and choose the target each belongs on.	Haken Sie die Ziehelemente an und wählen Sie zu jedem das passende Ziel.
 	Tick the objects that are answers, then mark the correct one.	Haken Sie die Antwortobjekte an und markieren Sie dann das richtige.
 	Tile	Nebeneinander
-	Time (ms)	Zeit (ms)
+	Time	Zeit
 	Time limit	Zeitlimit
 	Timed by	Zeitvorgabe durch
 	Timeline	Zeitleiste
@@ -5608,7 +5582,6 @@
 	Use Destination Theme	Zieldesign verwenden
 	Use a rectangular cutout around each target object.	Einen rechteckigen Ausschnitt um jedes Zielobjekt verwenden.
 	Use a rounded rectangular cutout around each target object.	Einen abgerundeten rechteckigen Ausschnitt um jedes Zielobjekt verwenden.
-	Use a tag such as en, fr or pt-BR.	Verwenden Sie ein Kürzel wie en, fr oder pt-BR.
 	Use a tag such as fr, en-GB or pt-BR.	Verwenden Sie ein Kürzel wie fr, en-GB oder pt-BR.
 	Use a text box for an answer	Nehmen Sie für eine Antwort ein Textfeld
 	Use an elliptical cutout around each target object.	Einen ovalen Ausschnitt um jedes Zielobjekt verwenden.
@@ -5639,7 +5612,6 @@
 	Use usual corners	Übliche Ecken verwenden
 	Used as your name on replies in the Comments panel.	Wird bei Antworten im Bereich „Kommentare“ als Ihr Name verwendet.
 	Used by	Verwendet von
-	Used by screen readers. For example en, fr or pt-BR.	Wird von Screenreadern verwendet. Zum Beispiel en, fr oder pt-BR.
 	Used by triggers, conditions or objects; remove those uses to change its type	Wird von Triggern, Bedingungen oder Objekten verwendet; entfernen Sie diese Verwendungen, um den Typ zu ändern
 	Used by {count}	{count}-mal verwendet
 	Used {n} times by triggers, conditions or objects; remove those uses first	Wird {n}-mal von Triggern, Bedingungen oder Objekten verwendet; entfernen Sie zuerst diese Verwendungen
@@ -5653,7 +5625,6 @@
 	User submits	Nutzer sendet
 	Uses	Verwendungen
 	Uses: {n}	Verwendungen: {n}
-	VAlign	V-Ausr.
 	VP9 (WebM)	VP9 (WebM)
 	Value	Wert
 	Value Labels	Datenbeschriftungen
@@ -5676,14 +5647,12 @@
 	Variant name	Name der Variante
 	Variant {n}	Variante {n}
 	Veil	Schleier
-	Veil Color	Schleierfarbe
+	Veil Colour	Schleierfarbe
 	Version History…	Versionsverlauf…
 	Version history	Versionsverlauf
 	Version history…	Versionsverlauf…
 	Version {version}	Version {version}
 	Versions to keep	Versionen behalten
-	Vert 270	Vert. 270
-	Vert 90	Vert. 90
 	Vertical	Vertikal
 	Vertical align	Vertikal ausrichten
 	Vertical line	Senkrechte Linie
@@ -6082,7 +6051,7 @@
 	this scene	diese Szene
 	timeline ends on layer {layer}	die Zeitleiste der Ebene {layer} endet
 	timeline reaches {cue} on layer {layer}	die Zeitleiste der Ebene {layer} {cue} erreicht
-	timeline reaches {ms}ms on layer {layer}	die Zeitleiste der Ebene {layer} {ms} ms erreicht
+	timeline reaches {time} on layer {layer}	die Zeitleiste der Ebene {layer} {time} erreicht
 	timeline starts on layer {layer}	die Zeitleiste der Ebene {layer} startet
 	timeline target	Zeitleisten-Ziel
 	timer {timer} ends	Timer {timer} abläuft
@@ -6112,7 +6081,6 @@
 	{collected}…	{collected}…
 	{count}	{count}
 	{count} triggers use "{name}". Deleting this cue also removes those triggers.	{count} Trigger nutzen „{name}“. Beim Löschen dieses Cuepoints werden auch die Trigger entfernt.
-	{count} uses	{count}-mal verwendet
 	{cur_cols}	{cur_cols}
 	{done} of {total}	{done} von {total}
 	{done} of {total} MB	{done} von {total} MB
@@ -6168,7 +6136,7 @@
 	{master_title} — {layout_title}	{master_title} – {layout_title}
 	{matches} on {slides}	{matches} auf {slides}
 	{mb} MB	{mb} MB
-	{media} reaches {ms}ms	{media} erreicht {ms}ms
+	{media} reaches {time}	{media} erreicht {time}
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (Schaltflächengruppe)
@@ -6178,7 +6146,6 @@
 	{name} ({count})	{name} ({count})
 	{name} ({kind})	{name} ({kind})
 	{name} ({layer})	{name} ({layer})
-	{name} ({ms} ms)	{name} ({ms} ms)
 	{name} ({role})	{name} ({role})
 	{name} ({slide}): This PDF's folder has other files; the PDF is shown locked down and may not display in Chrome or Edge.	{name} ({slide}): Im Ordner dieses PDFs liegen weitere Dateien; das PDF wird stark eingeschränkt gezeigt und erscheint in Chrome oder Edge vielleicht nicht.
 	{name} ({slide}): runs locked down. Tick "Trust this content" if it needs saved progress.	{name} ({slide}): läuft stark eingeschränkt. Haken Sie „Diesem Inhalt vertrauen“ an, wenn gespeicherter Fortschritt nötig ist.
@@ -6320,8 +6287,7 @@
 	{target} is in an interactive group, so items dropped on it are never counted. Ungroup it or turn the group's interactivity off.	{target} ist in einer interaktiven Gruppe, darauf abgelegte Elemente werden nie gezählt. Lösen Sie die Gruppe auf oder schalten Sie ihre Interaktivität aus.
 	{text} on {background}	{text} auf {background}
 	{timeline} reaches {cue}	die {timeline} {cue} erreicht
-	{timeline} reaches {ms}ms	die {timeline} {ms} ms erreicht
-	{title} ({id})	{title} ({id})
+	{timeline} reaches {time}	die {timeline} {time} erreicht
 	{title}: {reason} — needs a manual test	{title}: {reason} — muss von Hand getestet werden
 	{translated} translated, {attention} need attention.	{translated} übersetzt, {attention} zur Prüfung.
 	{type}. Uses: {n}	{type}. Verwendungen: {n}
@@ -6907,4 +6873,4 @@ timeline target	this layer	Zeitleiste dieser Ebene
 timeline target	timeline	Zeitleiste
 verb	Format	Formatieren
 verb	Open…	Öffnen…
-# end-of-catalog 6896
+# end-of-catalog 6862

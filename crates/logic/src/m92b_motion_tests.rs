@@ -9,6 +9,7 @@ fn pt(x: f32, y: f32) -> Point {
 
 fn path(id: &str, points: Vec<Point>, restart: MotionPathRestart) -> MotionPath {
     MotionPath {
+        clock: Default::default(),
         id: id.into(),
         points,
         controls: Vec::new(),

@@ -319,6 +319,7 @@ impl TranscribeRuntime {
                     family_label: family_label(spec.family).to_owned(),
                     is_aligner: spec.role == ModelRole::Aligner,
                     requires_aligner: spec.family == ModelFamily::Whisper,
+                    several_languages: spec.id.several_languages(),
                     size_bytes: spec.total_bytes(),
                     licence: spec.licence.to_owned(),
                     credit: spec.credit.to_owned(),
@@ -505,6 +506,7 @@ impl TranscribeRuntime {
         media_src: &str,
         model_id: &str,
         script_hint: Option<String>,
+        language: &str,
         bytes: Arc<[u8]>,
         course_epoch: u64,
         repaint: Arc<dyn Fn() + Send + Sync>,
@@ -514,6 +516,7 @@ impl TranscribeRuntime {
         let force_cpu_speech = Arc::clone(&self.force_cpu_speech);
         let model_id_owned = model_id.to_owned();
         let media_owned = media_src.to_owned();
+        let language = language.to_owned();
         let has_script = script_hint
             .as_deref()
             .is_some_and(|script| !script.trim().is_empty());
@@ -529,6 +532,7 @@ impl TranscribeRuntime {
                 &model_id_owned,
                 &media_owned,
                 script_hint.clone(),
+                &language,
                 audio,
                 cancel,
                 progress,
@@ -770,6 +774,7 @@ fn run_transcription(
     model_id: &str,
     media_src: &str,
     script_hint: Option<String>,
+    language: &str,
     bytes: &[u8],
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(usize, usize),
@@ -843,8 +848,12 @@ fn run_transcription(
         .extension()
         .and_then(|ext| ext.to_str())
         .map(str::to_owned);
+    // A model that knows English only transcribes in English, whatever the course's language.
+    let several = has_script
+        || coursecraft_transcribe::registry::model_by_slug(model_id)
+            .is_some_and(|spec| spec.id.several_languages());
     let options = coursecraft_transcribe::TranscribeOptions {
-        language: Some("en".to_owned()),
+        language: Some(if several { language } else { "en" }.to_owned()),
         script_hint,
         chunk_secs: 30,
         // Zero: each model's measured registry overlap (step b2).
@@ -2099,6 +2108,7 @@ mod tests {
             "whisper-tiny-en",
             "clip.wav",
             Some("Hello world".to_string()),
+            "en",
             b"not-audio",
             &not_cancelled,
             &mut ignore,
@@ -2118,6 +2128,7 @@ mod tests {
             "whisper-tiny-en",
             "clip.wav",
             Some("Hello world".to_string()),
+            "en",
             b"not-audio",
             &cancelled,
             &mut ignore,

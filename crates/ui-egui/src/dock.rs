@@ -1087,7 +1087,9 @@ impl DockContent<Panel> for Content<'_> {
                 crate::panels::body(self.editor, ui, *panel);
             }
             Panel::Layers => {
-                if self.editor.ui.master_view {
+                if self.editor.is_component_view() {
+                    panel_note(ui, tl!("Components have no layers."));
+                } else if self.editor.ui.master_view {
                     panel_note(ui, tl!("Slide masters have no layers."));
                 } else {
                     self.editor.layers_body(ui);

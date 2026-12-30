@@ -61,7 +61,6 @@ fn enabled_with_a_path_and_each_row_sends_its_command() {
     assert_eq!(available(&h.editor), Ok(()));
     let path_id = paths(&h)[0].id.clone();
     for (option, key) in [
-        (PathOption::Relative, "relative"),
         (PathOption::Orient, "orient"),
         (PathOption::Reverse, "reverse"),
         (PathOption::PlayBack, "auto_reverse"),
@@ -84,11 +83,9 @@ fn rows_toggle_the_first_path_only() {
     let before = paths(&h);
     toggle(&mut h.editor, PathOption::Reverse);
     toggle(&mut h.editor, PathOption::PlayBack);
-    toggle(&mut h.editor, PathOption::Relative);
     let after = paths(&h);
     assert_eq!(after[0].reverse, !before[0].reverse);
     assert_eq!(after[0].auto_reverse, !before[0].auto_reverse);
-    assert_eq!(after[0].relative, !before[0].relative);
     assert_eq!(after[1], before[1]);
     toggle(&mut h.editor, PathOption::Reverse);
     assert_eq!(paths(&h)[0].reverse, before[0].reverse);

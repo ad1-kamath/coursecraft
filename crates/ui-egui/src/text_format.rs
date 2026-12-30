@@ -4,8 +4,8 @@
 //! One place answers the three questions every text control asks:
 //!
 //! - **What does it act on?** [`targets`]: the text being edited on the canvas
-//!   (the selected characters, or the caret), else every selected object that
-//!   holds text, whole.
+//!   (the selected characters, or the caret), else the selected cells of a
+//!   table, else every selected object that holds text, whole.
 //! - **What is it now?** [`state`]: font, size, bold… at the target, `None`
 //!   where the target is mixed.
 //! - **How does it change?** [`apply`]: one [`Change`], turned into engine
@@ -303,6 +303,10 @@ pub fn targets(editor: &Editor) -> Result<Vec<Target>, &'static str> {
     }
     let course = &editor.session.course;
     let slide = &editor.selection.slide;
+    let cells = selected_cells(editor);
+    if !cells.is_empty() {
+        return Ok(cells);
+    }
     let found: Vec<Target> = editor
         .selection
         .ids()
@@ -320,6 +324,61 @@ pub fn targets(editor: &Editor) -> Result<Vec<Target>, &'static str> {
     } else {
         Ok(found)
     }
+}
+
+/// The selected cells of the one selected table, each whole. A merged cell counts once.
+fn selected_cells(editor: &Editor) -> Vec<Target> {
+    let ids = editor.selection.ids();
+    let [id] = ids.as_slice() else {
+        return Vec::new();
+    };
+    let slide = &editor.selection.slide;
+    let Some((object, _)) = editor
+        .session
+        .course
+        .slide(slide)
+        .and_then(|s| s.object(id))
+    else {
+        return Vec::new();
+    };
+    let ObjectKind::Table { rows, columns, .. } = &object.kind else {
+        return Vec::new();
+    };
+    let Some(range) = editor.ui.table_range(object) else {
+        return Vec::new();
+    };
+    cells_in_range(rows, columns.len(), range)
+        .into_iter()
+        .map(|cell| Target {
+            slide: slide.clone(),
+            object: id.clone(),
+            cell: Some(cell),
+            scope: Scope::Whole,
+        })
+        .collect()
+}
+
+/// The cells of `range` (row, column, rows, columns) that hold text: those another cell is
+/// merged over are left out.
+pub(crate) fn cells_in_range(
+    rows: &[coursecraft_course::TableRow],
+    columns: usize,
+    (row, column, height, width): (usize, usize, usize, usize),
+) -> Vec<(usize, usize)> {
+    coursecraft_course::table_cell_owners(rows, columns)
+        .iter()
+        .enumerate()
+        .skip(row)
+        .take(height)
+        .flat_map(|(r, line)| {
+            line.iter()
+                .enumerate()
+                .skip(column)
+                .take(width)
+                .filter(move |(c, owner)| **owner == Some((r, *c)))
+                .map(move |(c, _)| (r, c))
+        })
+        .collect()
 }
 
 /// One object's text as stored, or as typed while it is being edited.
@@ -1215,7 +1274,8 @@ fn inline_dirty(editor: &Editor) -> Option<(Option<String>, String, String, Json
 }
 
 /// Text Fill: one `text.set_fill` per slide for the text boxes and shapes being formatted
-/// (not table cells or buttons, nor inside a state). The fill belongs to the box.
+/// (not buttons, nor inside a state), and one `table.format_cells` per table cell. The fill
+/// belongs to the box or the cell.
 fn apply_fill(editor: &mut Editor, color: Option<&str>) -> bool {
     let Ok(targets) = targets(editor) else {
         return false;
@@ -1224,8 +1284,15 @@ fn apply_fill(editor: &mut Editor, color: Option<&str>) -> bool {
         return false;
     }
     let mut by_slide: Vec<(String, Vec<String>)> = Vec::new();
+    let mut steps: Vec<(String, Json)> = Vec::new();
     for target in &targets {
-        if target.cell.is_some() || is_button_target(editor, target) {
+        if target.cell.is_some() {
+            let mut params = address(target);
+            params["fill"] = json!(color);
+            steps.push(("table.format_cells".to_owned(), params));
+            continue;
+        }
+        if is_button_target(editor, target) {
             continue;
         }
         match by_slide
@@ -1239,15 +1306,12 @@ fn apply_fill(editor: &mut Editor, color: Option<&str>) -> bool {
             None => by_slide.push((target.slide.clone(), vec![target.object.clone()])),
         }
     }
-    let mut steps: Vec<(String, Json)> = by_slide
-        .into_iter()
-        .map(|(slide, objects)| {
-            (
-                "text.set_fill".to_owned(),
-                json!({ "slide": slide, "objects": objects, "fill": color }),
-            )
-        })
-        .collect();
+    steps.extend(by_slide.into_iter().map(|(slide, objects)| {
+        (
+            "text.set_fill".to_owned(),
+            json!({ "slide": slide, "objects": objects, "fill": color }),
+        )
+    }));
     if steps.is_empty() {
         return false;
     }

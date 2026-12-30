@@ -239,7 +239,7 @@ fn narrow_inspector_260px_has_zero_layout_errors_across_all_18_object_kinds() {
 
 #[test]
 fn inspector_and_states_combos_have_sufficient_width_and_tall_popup() {
-    let mut h = TestHarness::new_with_size(inspector_test_course(), (1280.0, 2600.0));
+    let mut h = TestHarness::new_with_size(inspector_test_course(), (1280.0, 3000.0));
     h.editor.ui.properties_tab = PropertiesTab::Object;
     h.editor.selection.set_many(["obj_text"]);
     h.idle_frame();

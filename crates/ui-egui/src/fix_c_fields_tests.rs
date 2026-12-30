@@ -412,6 +412,7 @@ fn motion_path_duration_keeps_typed_text_until_enter() {
         .expect("title")
         .motion_paths
         .push(coursecraft_course::MotionPath {
+            clock: Default::default(),
             start_ms: None,
             id: "mp-1".into(),
             relative: true,
@@ -458,6 +459,7 @@ fn motion_path_harness(points: Vec<(f32, f32)>) -> TestHarness {
         .expect("title")
         .motion_paths
         .push(coursecraft_course::MotionPath {
+            clock: Default::default(),
             start_ms: None,
             id: "mp-1".into(),
             relative: true,

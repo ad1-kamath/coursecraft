@@ -266,9 +266,24 @@ impl Transcriber for WhisperTranscriber {
         samples_16k: &[f32],
         cancel: &std::sync::atomic::AtomicBool,
     ) -> Result<Vec<coursecraft_course::TranscriptWord>, TranscribeError> {
+        self.transcribe_chunk_in(samples_16k, "en", cancel)
+    }
+
+    fn transcribe_chunk_in(
+        &self,
+        samples_16k: &[f32],
+        language: &str,
+        cancel: &std::sync::atomic::AtomicBool,
+    ) -> Result<Vec<coursecraft_course::TranscriptWord>, TranscribeError> {
         use std::sync::atomic::Ordering;
         if cancel.load(Ordering::Relaxed) {
             return Err(TranscribeError::Cancelled);
+        }
+        // The prompt names the language; an English-only model takes none.
+        let mut spoken = self.specials;
+        if self.multilingual && language != "en" {
+            let token = self.tokenizer.token_to_id(&format!("<|{language}|>"));
+            spoken.en = Some(token.ok_or_else(crate::unknown_language)?);
         }
         let cropped = &samples_16k[..samples_16k.len().min(WHISPER_CHUNK_SAMPLES)];
         if cropped.is_empty() || crate::audio::is_silence(cropped) {
@@ -294,7 +309,7 @@ impl Transcriber for WhisperTranscriber {
             .encoder
             .forward(&mel_tensor)
             .map_err(|e| TranscribeError::Run(format!("Whisper encoding failed: {e}")))?;
-        let prompt = prompt_tokens(&self.specials, self.multilingual);
+        let prompt = prompt_tokens(&spoken, self.multilingual);
         let tokenizer = &self.tokenizer;
         let resolve = |id: u32| -> String {
             // Special/non-text ids never reach the word grouper as text.

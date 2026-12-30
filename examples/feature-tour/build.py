@@ -163,7 +163,8 @@ for i, (key, lab, icon, desc) in enumerate(CARDS):
                      label=f"{icon}\n{lab}", lstyle=style(20, P["ink"], True, align="center", valign="middle")))
     c["description"] = f"Show {lab.lower()}"
     c["shadow"] = shadow("1F", 8, 22)
-    c["states"] = [{"name": "hover", "fill": P["tint"]},
+    c["states"] = [{"name": "hover", "fill": P["tint"],
+                    "text_style": style(20, P["ink"], True, align="center", valign="middle")},
                    {"name": "visited", "fill": P["tint"], "text": f"✓\n{lab}",
                     "text_style": style(20, P["primary_dk"], True, align="center", valign="middle")},
                    {"name": "selected", "fill": P["primary"], "text": f"{icon}\n{lab}",

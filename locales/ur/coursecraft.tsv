@@ -153,7 +153,6 @@
 	A draw slide has no question of its own	ڈرا سلائیڈ کا اپنا کوئی سوال نہیں ہوتا
 	A draw slide has no question.	ڈرا سلائیڈ کا کوئی سوال نہیں ہوتا۔
 	A failed quiz shows as failed, even after the course was completed.	کورس مکمل ہونے کے بعد بھی ناکام کوئز فیل دکھاتا ہے۔
-	A file is kept as it is when re-encoding would not make it smaller. Resources are never re-encoded.	اگر ری انکوڈنگ سے فائل چھوٹی نہ ہو تو اسے ویسا ہی رکھا جاتا ہے۔ ریسورسز کو کبھی ری انکوڈ نہیں کیا جاتا۔
 	A free, natural-sounding voice that runs on this computer, with no account and no internet once downloaded. It makes audio slower than real time.	ایک مفت، قدرتی آواز جو اسی کمپیوٹر پر چلتی ہے، اور ڈاؤن لوڈ ہونے کے بعد نہ کسی اکاؤنٹ کی ضرورت ہے نہ انٹرنیٹ کی۔ یہ آڈیو ریئل ٹائم سے سست بناتی ہے۔
 	A friendly look: cream pages, soft rounded shapes and two warm accents.	دوستانہ انداز: کریم رنگ کے صفحات، نرم گول شکلیں اور دو گرم ایکسینٹ رنگ۔
 	A labelled dot with a short note.	مختصر نوٹ کے ساتھ لیبل والا نقطہ۔
@@ -411,7 +410,7 @@
 	Align bullets to cues	بلٹس کو کیوز پر الائن کریں
 	Align cell text to the bottom of the cell.	سیل کے ٹیکسٹ کو سیل کے نیچے الائن کریں۔
 	Align cell text to the top of the cell.	سیل کے ٹیکسٹ کو سیل کے اوپر الائن کریں۔
-	Align center	افقی درمیان الائن کریں
+	Align centre	افقی درمیان الائن کریں
 	Align left	بائیں الائن کریں
 	Align middle	عمودی درمیان الائن کریں
 	Align objects	آبجیکٹس الائن کریں
@@ -717,7 +716,6 @@
 	Body text sample	باڈی ٹیکسٹ نمونہ
 	Bold	بولڈ
 	Book	کتاب
-	Boolean	صحیح/غلط
 	Border diagram	بارڈر خاکہ
 	Borders	بارڈرز
 	Bottom	نیچے
@@ -768,7 +766,6 @@
 	Button Styles	بٹن اسٹائلز
 	Button Tools	بٹن ٹولز
 	Button label	بٹن کا لیبل
-	Button set	بٹن سیٹ
 	Button text style is shared by all states	بٹن ٹیکسٹ اسٹائل تمام اسٹیٹس میں مشترک ہوتا ہے
 	Buttons	بٹن
 	Buttons with the same set name act as radio buttons: choosing one deselects the others.	ایک ہی سیٹ نام والے بٹن ریڈیو بٹنوں کی طرح کام کرتے ہیں: ایک چننے سے باقی غیر منتخب ہو جاتے ہیں۔
@@ -807,7 +804,7 @@
 	Cannot delete state	اسٹیٹ ڈیلیٹ نہیں ہو سکتی
 	Cannot divide by zero	صفر سے تقسیم نہیں ہو سکتا
 	Canvas	کینوس
-	Capitalize Each Word	ہر لفظ کا پہلا حرف بڑا کریں
+	Capitalise Each Word	ہر لفظ کا پہلا حرف بڑا کریں
 	Caps	سرے
 	Caption	کیپشن
 	Caption file not found in the media library.	کیپشن فائل میڈیا لائبریری میں نہیں ملی۔
@@ -833,9 +830,8 @@
 	Cell Margins	سیل حاشیے
 	Cell Size	سیل سائز
 	Cent	سینٹ
-	Center	مرکز
-	Center Vertically	عمودی درمیان کریں
 	Centre	درمیان
+	Centre Vertically	عمودی درمیان کریں
 	Centre X	مرکز X
 	Centre Y	مرکز Y
 	Centre cell text vertically within the cell.	سیل کے ٹیکسٹ کو سیل کے عمودی درمیان میں الائن کریں۔
@@ -1085,7 +1081,6 @@
 	Collapse section	سیکشن سمیٹیں
 	Collapse weights for {family}	{family} کے ویٹس سمیٹیں
 	Collate	کولیٹ
-	Color	رنگ
 	Colour	رنگ
 	Colour pulse	کلر پلس
 	Colour ring	رنگین حلقہ
@@ -1370,7 +1365,7 @@
 	Cue {n}: invalid end time.	کیو {n}: اختتام کا وقت درست نہیں۔
 	Cue {n}: invalid start time.	کیو {n}: شروع کا وقت درست نہیں۔
 	Cue: {name}	کیو: {name}
-	Cue: {name} ({ms} ms)	کیو: {name} ({ms} ms)
+	Cue: {name} ({time})	کیو: {name} ({time})
 	Cues	کیوز
 	Currency sign	کرنسی کا نشان
 	Current size (no change).	موجودہ سائز (کوئی تبدیلی نہیں)۔
@@ -1388,7 +1383,7 @@
 	Custom	کسٹم
 	Custom interactive question graded by slide triggers.	کسٹم انٹرایکٹو سوال جس کی گریڈنگ سلائیڈ ٹرگرز سے ہوتی ہے۔
 	Custom question (graded by a condition)	کسٹم سوال (شرط کے تحت گریڈڈ)
-	Customize Quick Access Toolbar	کوئیک ایکسیس ٹول بار کسٹمائز کریں
+	Customise Quick Access Toolbar	کوئیک ایکسیس ٹول بار کسٹمائز کریں
 	Custom…	کسٹم…
 	Cut	کٹ کریں
 	Cut / Copy / Paste / Select all	کٹ / کاپی / پیسٹ / سب منتخب کریں
@@ -1747,7 +1742,6 @@
 	Enable quiz grading and passing percentage	کوئز گریڈنگ اور پاسنگ فیصد فعال کریں
 	Enabled	فعال
 	End	اختتام
-	End (ms)	اختتام (ms)
 	End action button	آخر ایکشن بٹن
 	End angle	اختتامی زاویہ
 	End empty = to the end of the file	اختتام خالی = فائل کے آخر تک
@@ -1906,7 +1900,6 @@
 	Field notes	فیلڈ نوٹس
 	Figure eight	آٹھ کا ہندسہ
 	File	فائل
-	File name	فائل کا نام
 	File not found: {path}	فائل نہیں ملی: {path}
 	File not in the course. Choose image…	فائل کورس میں نہیں ہے۔ تصویر چنیں…
 	File open is unavailable in this host	اس ہوسٹ میں فائل کھولنا دستیاب نہیں
@@ -2205,7 +2198,6 @@
 	Home	ہوم
 	Home action button	ہوم ایکشن بٹن
 	Hops up and lands	اچھل کر واپس بیٹھے
-	Horiz	افقی
 	Horizontal	افقی
 	Horizontal line	افقی لائن
 	Horizontal scroll	افقی اسکرول
@@ -2260,7 +2252,6 @@
 	Image	تصویر
 	Image shape	تصویر کی شکل
 	Image {number} of {total}	{total} میں سے تصویر {number}
-	Images	تصاویر
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)	تصاویر (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)	تصاویر (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)
 	Import	امپورٹ کریں
@@ -2638,7 +2629,7 @@
 	Light 1	لائٹ 1
 	Light 2	لائٹ 2
 	Light 3	لائٹ 3
-	Light Gray	ہلکا سرمئی
+	Light Grey	ہلکا سرمئی
 	Lightbox	لائٹ باکس
 	Lightbox slide	سلائیڈ لائٹ باکس کریں
 	Lightbox slide cannot be empty	لائٹ باکس سلائیڈ خالی نہیں ہو سکتی
@@ -2916,8 +2907,8 @@
 	Move the playhead over the selected clip first	پہلے پلے ہیڈ کو منتخب کلپ کے اوپر لائیں
 	Move the points of the selected freeform.	منتخب فری فارم کے پوائنٹس منتقل کریں۔
 	Move the selected object along a path. The arrow lists shapes and Draw Path.	منتخب آبجیکٹ کو پاتھ پر حرکت دیں۔ تیر میں اشکال اور پاتھ ڈرا کریں کی فہرست ہے۔
-	Move the timeline of layer {layer} to {ms}ms	لیئر {layer} کی ٹائم لائن کو {ms}ms پر لے جائیں
 	Move the timeline of layer {layer} to {point}	لیئر {layer} کی ٹائم لائن کو {point} پر لے جائیں
+	Move the timeline of layer {layer} to {time}	لیئر {layer} کی ٹائم لائن کو {time} پر لے جائیں
 	Move to Scene	سین میں منتقل کریں
 	Move to bank	بینک میں منتقل کریں
 	Move to layer	لیئر پر منتقل کریں
@@ -2927,8 +2918,8 @@
 	Move up	اوپر منتقل کریں
 	Move {object} along {path}	{object} کو {path} پر حرکت دیں
 	Move {object} back to start	{object} کو شروع پر واپس لے جائیں
-	Move {timeline} to {ms}ms	{timeline} کو {ms}ms پر لے جائیں
 	Move {timeline} to {point}	{timeline} کو {point} پر لے جائیں
+	Move {timeline} to {time}	{timeline} کو {time} پر لے جائیں
 	Move, tab, float and close the panels. Off keeps them fixed.	پینلز کو منتقل، ٹیب، فلوٹ اور بند کریں۔ بند رکھنے پر وہ اپنی جگہ مقرر رہتے ہیں۔
 	Move/resize object	آبجیکٹ منتقل/ری سائز کریں
 	Moved and resized objects line up with guides and other objects.	منتقل کیے گئے اور ری سائز کیے گئے آبجیکٹس گائیڈز اور دوسرے آبجیکٹس کی سیدھ میں آ جاتے ہیں۔
@@ -3122,12 +3113,11 @@
 	No slides yet	ابھی کوئی سلائیڈ نہیں
 	No spelling dictionary was found for {lang}, so nothing is marked.	{lang} کے لیے کوئی اسپیلنگ ڈکشنری نہیں ملی، اس لیے کچھ نشان زد نہیں۔
 	No style	کوئی اسٹائل نہیں
-	No styles yet	ابھی کوئی اسٹائل نہیں
 	No suggestions	کوئی تجویز نہیں
 	No symbol	ممنوعہ نشان
 	No symbol matches the search.	تلاش سے کوئی سمبل نہیں ملا۔
 	No target (distractor)	کوئی ٹارگٹ نہیں (غلط آپشن)
-	No text found to summarize.	خلاصہ بنانے کے لیے کوئی ٹیکسٹ نہیں ملا۔
+	No text found to summarise.	خلاصہ بنانے کے لیے کوئی ٹیکسٹ نہیں ملا۔
 	No text on this slide to sync.	اس سلائیڈ پر سنک کرنے کے لیے کوئی ٹیکسٹ نہیں ہے۔
 	No title	بغیر عنوان
 	No transcript is available for this clip.	اس کلپ کے لیے کوئی ٹرانسکرپٹ دستیاب نہیں ہے۔
@@ -3261,7 +3251,6 @@
 	On the slide	سلائیڈ پر
 	On this computer	اس کمپیوٹر پر
 	On this slide	اس سلائیڈ پر
-	On timeline	ٹائم لائن پر
 	On touch screens, swipe left for Next and right for Previous.	ٹچ اسکرینز پر، اگلا کے لیے بائیں اور پچھلا کے لیے دائیں سوائپ کریں۔
 	Once completed, the course stays completed; a failed quiz still records its score.	ایک بار مکمل ہونے پر کورس مکمل رہتا ہے؛ ناکام کوئز کا اسکور پھر بھی ریکارڈ ہوتا ہے۔
 	Once open, the course plays on without a connection. It cannot be opened from the LMS without one.	ایک بار کھلنے کے بعد کورس کنکشن کے بغیر چلتا رہتا ہے۔ بغیر کنکشن کے اسے LMS سے نہیں کھولا جا سکتا۔
@@ -3273,7 +3262,6 @@
 	One per target	فی ٹارگٹ ایک
 	One quarter	ایک چوتھائی
 	One way takes {seconds} s	ایک طرف کا سفر {seconds} سیکنڈ لیتا ہے
-	Only a relative path can move on: turn Relative on	صرف ریلیٹو پاتھ آگے سے جاری رہ سکتا ہے: ریلیٹو آن کریں
 	Only available for Tablet or Phone	صرف ٹیبلٹ یا فون کے لیے دستیاب ہے
 	Only clips have captions in this language. Remove them in the clip's properties.	صرف کلپس کے کیپشنز اس زبان میں ہیں۔ انہیں کلپ کی پراپرٹیز میں ہٹائیں۔
 	Only if a condition is true	صرف اگر شرط پوری ہو
@@ -3412,8 +3400,6 @@
 	PDF for review…	جائزے کے لیے PDF…
 	PNG	PNG
 	PNG image (*.png)	PNG تصویر (*.png)
-	Package size: {before} → about {after}	پیکج کا سائز: {before} → تقریباً {after}
-	Package size: {size}	پیکج کا سائز: {size}
 	Padding	پیڈنگ
 	Pair left	جوڑے کا بایاں حصہ
 	Pair prompts on the left with matching items on the right.	بائیں طرف کے سوالوں کو دائیں طرف کے متعلقہ آئٹمز سے ملائیں۔
@@ -3449,7 +3435,6 @@
 	Paste Special	اسپیشل پیسٹ
 	Paste Special…	اسپیشل پیسٹ…
 	Paste a document first	پہلے کوئی ڈاکومنٹ پیسٹ کریں
-	Paste an outline: `#` starts a scene, `##` a slide, `-` a body line, `>` speaker notes, `?` a question and `[x]` / `[ ]` its choices.	آؤٹ لائن پیسٹ کریں: `#` سے سین شروع ہوتا ہے، `##` سے سلائیڈ، `-` سے باڈی لائن، `>` سے اسپیکر نوٹس، `?` سے سوال اور `[x]` / `[ ]` سے اس کے آپشنز۔
 	Paste as	پیسٹ بطور
 	Paste chart data	چارٹ ڈیٹا پیسٹ کریں
 	Paste clipboard items using the destination theme formatting.	موجودہ تھیم کی فارمیٹنگ استعمال کر کے کلپ بورڈ آئٹمز پیسٹ کریں۔
@@ -3500,7 +3485,6 @@
 	Pause timer	ٹائمر پاز کریں
 	Pause timer {timer}	ٹائمر {timer} پاز کریں
 	Pause {timeline}	{timeline} پاز کریں
-	Peak resume data: {peak} / {limit} chars	زیادہ سے زیادہ ریزیوم ڈیٹا: {peak} / {limit} حروف
 	Peek in	پیک ان
 	Peek out	پیک آؤٹ
 	Pen	پین
@@ -3824,8 +3808,6 @@
 	Regroup	دوبارہ گروپ کریں
 	Regular	ریگولر
 	Rejected rows: {n}	مسترد قطاریں: {n}
-	Relative	ریلیٹو
-	Relative, orient, reverse and play back for the object's motion path.	آبجیکٹ کے موشن پاتھ کے لیے ریلیٹو، سمت، الٹ اور واپسی کے آپشنز۔
 	Remainder (modulo)	باقی (modulo)
 	Remove	ہٹائیں
 	Remove All Cue Points	تمام کیو پوائنٹس ہٹائیں
@@ -4258,8 +4240,6 @@
 	Select a clip on this timeline first	پہلے اس ٹائم لائن پر کوئی کلپ منتخب کریں
 	Select a copy of a component to see what it follows	یہ دیکھنے کے لیے کہ وہ کس کی پیروی کرتی ہے، کمپوننٹ کی کوئی کاپی منتخب کریں
 	Select a draw slide to change its bank and count	بینک اور تعداد بدلنے کے لیے کوئی ڈرا سلائیڈ منتخب کریں
-	Select a file to replace	ری پلیس کرنے کے لیے کوئی فائل منتخب کریں
-	Select a file to save	سیو کرنے کے لیے کوئی فائل منتخب کریں
 	Select a former group member with at least one other former member on this layer	اس لیئر پر کم از کم ایک اور سابقہ ممبر کے ساتھ کسی سابقہ گروپ ممبر کو منتخب کریں
 	Select a group first	پہلے کوئی گروپ منتخب کریں
 	Select a layer first	پہلے کوئی لیئر منتخب کریں
@@ -4330,7 +4310,6 @@
 	Select an object to delete	ڈیلیٹ کرنے کے لیے کوئی آبجیکٹ منتخب کریں
 	Select an object to duplicate	ڈپلیکیٹ کرنے کے لیے کوئی آبجیکٹ منتخب کریں
 	Select an object with a motion path	موشن پاتھ والا کوئی آبجیکٹ منتخب کریں
-	Select an unused file to delete	ڈیلیٹ کرنے کے لیے کوئی غیر استعمال شدہ فائل منتخب کریں
 	Select anything to edit it here.	یہاں ایڈٹ کرنے کے لیے کوئی بھی چیز منتخب کریں۔
 	Select at least one matched item to sync.	سنک کرنے کے لیے کم از کم ایک میچ ہونے والا آئٹم منتخب کریں۔
 	Select at least one question to insert.	انسرٹ کرنے کے لیے کم از کم ایک سوال منتخب کریں۔
@@ -4410,7 +4389,7 @@
 	Set case sensitive	بڑے چھوٹے حروف کا فرق سیٹ کریں
 	Set chart data	چارٹ ڈیٹا سیٹ کریں
 	Set chart options	چارٹ آپشنز سیٹ کریں
-	Set chart series color	چارٹ سیریز کا رنگ سیٹ کریں
+	Set chart series colour	چارٹ سیریز کا رنگ سیٹ کریں
 	Set comment status	تبصرے کی حالت سیٹ کریں
 	Set default shape	ڈیفالٹ شکل سیٹ کریں
 	Set drag	ڈریگ سیٹ کریں
@@ -4704,7 +4683,6 @@
 	Slides can't be pasted as text	سلائیڈز کو ٹیکسٹ کے طور پر پیسٹ نہیں کیا جا سکتا
 	Slides from Outline…	آؤٹ لائن سے سلائیڈز…
 	Slides from a .pptx file.	.pptx فائل سے سلائیڈز۔
-	Slides from a text or Markdown document.	ٹیکسٹ یا Markdown ڈاکومنٹ سے سلائیڈز۔
 	Slides from outline	آؤٹ لائن سے سلائیڈز
 	Slides from outline…	آؤٹ لائن سے سلائیڈز…
 	Slides in the menu	مینو میں سلائیڈز
@@ -4723,7 +4701,7 @@
 	Snap moved and resized objects to the grid.	منتقل اور ری سائز کیے گئے آبجیکٹس کو گرڈ پر اسنیپ کریں۔
 	Snap to Grid	گرڈ پر اسنیپ کریں
 	Snap to Guides	گائیڈز پر اسنیپ کریں
-	Snap to center	درمیان پر اسنیپ کریں
+	Snap to centre	درمیان پر اسنیپ کریں
 	Snap to grid	گرڈ پر اسنیپ کریں
 	Snap to guides	گائیڈز پر اسنیپ کریں
 	Snip diagonal	ترچھے کٹے کونے
@@ -4772,7 +4750,7 @@
 	Speak its words again, with the same voice or another	اس کے الفاظ دوبارہ بولیں، اسی یا کسی اور آواز میں
 	Special Text	خاص ٹیکسٹ
 	Specific slide	مخصوص سلائیڈ
-	Specific time (ms)	مخصوص وقت (ms)
+	Specific time	مخصوص وقت
 	Speech Models…	اسپیچ ماڈلز…
 	Speech bubble	اسپیچ ببل
 	Speech models on this computer	اس کمپیوٹر پر اسپیچ ماڈلز
@@ -4800,7 +4778,6 @@
 	Spotlight Tools	اسپاٹ لائٹ ٹولز
 	Spotlight style	اسپاٹ لائٹ اسٹائل
 	Square	مربع
-	Src	سورس
 	Stack	اسٹیک
 	Stacked	تہہ بہ تہہ
 	Stacked bar chart	اسٹیکڈ بار چارٹ
@@ -4813,7 +4790,6 @@
 	Stars and Banners	ستارے اور بینرز
 	Start	آغاز
 	Start "{name}" here	"{name}" یہاں شروع کریں
-	Start (ms)	شروع (ms)
 	Start Section	سیکشن شروع کریں
 	Start and duration must be numbers.	شروع اور دورانیہ نمبر ہونے چاہئیں۔
 	Start angle	ابتدائی زاویہ
@@ -4824,7 +4800,6 @@
 	Start over	دوبارہ شروع کریں
 	Start screen	اسٹارٹ اسکرین
 	Start selected objects here	منتخب آبجیکٹس یہاں شروع کریں
-	Start the path by itself at its start time. Off: only a trigger starts it.	پاتھ کو اس کے شروع کے وقت پر خود بخود چلائیں۔ بند: صرف ٹرگر اسے چلاتا ہے۔
 	Start this bullet here	یہ بلٹ یہاں شروع کریں
 	Start time for {name}	{name} کے شروع ہونے کا وقت
 	Start timer	ٹائمر شروع کریں
@@ -5295,7 +5270,6 @@
 	This language has no texts to translate	اس زبان میں ترجمے کے لیے کوئی ٹیکسٹ نہیں
 	This language uses a script the bundled font may not draw. The translation will still be saved.	یہ زبان ایسا اسکرپٹ استعمال کرتی ہے جسے شامل فونٹ شاید نہ دکھا سکے۔ ترجمہ پھر بھی سیو ہو جائے گا۔
 	This layer	یہ لیئر
-	This layer (owner)	یہ لیئر (اصل)
 	This layer has no text box	اس لیئر میں کوئی ٹیکسٹ باکس نہیں ہے
 	This look has a problem that stops it being saved as a pack.	اس اسٹائل میں ایک مسئلہ ہے جو اسے پیک کے طور پر سیو ہونے سے روکتا ہے۔
 	This object already has the maximum of {max} states. Skipped 1 file.	اس آبجیکٹ میں پہلے سے زیادہ سے زیادہ {max} اسٹیٹس ہیں۔ 1 فائل چھوڑ دی گئی۔
@@ -5376,7 +5350,7 @@
 	Tick the drag items and choose the target each belongs on.	ڈریگ آئٹمز پر ٹک لگائیں اور ہر ایک کے لیے اس کا ٹارگٹ چنیں۔
 	Tick the objects that are answers, then mark the correct one.	ان آبجیکٹس پر ٹک لگائیں جو جواب ہیں، پھر درست جواب پر نشان لگائیں۔
 	Tile	ٹائل
-	Time (ms)	وقت (ms)
+	Time	وقت
 	Time limit	وقت کی حد
 	Timed by	وقت کا تعین بذریعہ
 	Timeline	ٹائم لائن
@@ -5608,7 +5582,6 @@
 	Use Destination Theme	موجودہ تھیم استعمال کریں
 	Use a rectangular cutout around each target object.	ہر ٹارگٹ آبجیکٹ کے گرد مستطیل کٹ آؤٹ استعمال کریں۔
 	Use a rounded rectangular cutout around each target object.	ہر ٹارگٹ آبجیکٹ کے گرد گول کونوں والا مستطیل کٹ آؤٹ استعمال کریں۔
-	Use a tag such as en, fr or pt-BR.	کوئی ٹیگ استعمال کریں جیسے en، fr یا pt-BR۔
 	Use a tag such as fr, en-GB or pt-BR.	کوئی ٹیگ استعمال کریں جیسے fr، en-GB یا pt-BR۔
 	Use a text box for an answer	جواب کے لیے ٹیکسٹ باکس استعمال کریں
 	Use an elliptical cutout around each target object.	ہر ٹارگٹ آبجیکٹ کے گرد بیضوی کٹ آؤٹ استعمال کریں۔
@@ -5639,7 +5612,6 @@
 	Use usual corners	عام کونے استعمال کریں
 	Used as your name on replies in the Comments panel.	تبصرے پینل میں آپ کے جوابات پر آپ کے نام کے طور پر استعمال ہوتا ہے۔
 	Used by	استعمال کی جگہ
-	Used by screen readers. For example en, fr or pt-BR.	اسکرین ریڈرز استعمال کرتے ہیں۔ مثلاً en، fr یا pt-BR۔
 	Used by triggers, conditions or objects; remove those uses to change its type	ٹرگرز، شرائط یا آبجیکٹس میں استعمال ہوا ہے؛ اس کی قسم بدلنے کے لیے وہ استعمال ہٹائیں
 	Used by {count}	{count} جگہ استعمال
 	Used {n} times by triggers, conditions or objects; remove those uses first	ٹرگرز، شرائط یا آبجیکٹس میں {n} بار استعمال ہوا ہے؛ پہلے وہ استعمال ہٹائیں
@@ -5653,7 +5625,6 @@
 	User submits	یوزر جمع کرائے
 	Uses	استعمال
 	Uses: {n}	استعمال: {n}
-	VAlign	عمودی الائن
 	VP9 (WebM)	VP9 (WebM)
 	Value	ویلیو
 	Value Labels	ویلیو لیبلز
@@ -5676,14 +5647,12 @@
 	Variant name	ویرینٹ کا نام
 	Variant {n}	ویرینٹ {n}
 	Veil	پردہ
-	Veil Color	پردے کا رنگ
+	Veil Colour	پردے کا رنگ
 	Version History…	ورژن ہسٹری…
 	Version history	ورژن ہسٹری
 	Version history…	ورژن ہسٹری…
 	Version {version}	ورژن {version}
 	Versions to keep	کتنے ورژنز رکھیں
-	Vert 270	عمودی 270
-	Vert 90	عمودی 90
 	Vertical	عمودی
 	Vertical align	عمودی الائن
 	Vertical line	عمودی لائن
@@ -6082,7 +6051,7 @@
 	this scene	یہ سین
 	timeline ends on layer {layer}	لیئر {layer} پر ٹائم لائن ختم ہو
 	timeline reaches {cue} on layer {layer}	لیئر {layer} پر ٹائم لائن {cue} پر پہنچے
-	timeline reaches {ms}ms on layer {layer}	لیئر {layer} پر ٹائم لائن {ms}ms پر پہنچے
+	timeline reaches {time} on layer {layer}	لیئر {layer} پر ٹائم لائن {time} پر پہنچے
 	timeline starts on layer {layer}	لیئر {layer} پر ٹائم لائن شروع ہو
 	timeline target	ٹائم لائن ٹارگٹ
 	timer {timer} ends	ٹائمر {timer} ختم ہو
@@ -6112,7 +6081,6 @@
 	{collected}…	{collected}…
 	{count}	{count}
 	{count} triggers use "{name}". Deleting this cue also removes those triggers.	{count} ٹرگرز "{name}" استعمال کرتے ہیں۔ یہ کیو ڈیلیٹ کرنے سے وہ ٹرگرز بھی ہٹ جائیں گے۔
-	{count} uses	{count} بار استعمال
 	{cur_cols}	{cur_cols}
 	{done} of {total}	{total} میں سے {done}
 	{done} of {total} MB	{total} MB میں سے {done}
@@ -6168,7 +6136,7 @@
 	{master_title} — {layout_title}	{master_title} — {layout_title}
 	{matches} on {slides}	{slides} پر {matches}
 	{mb} MB	{mb} MB
-	{media} reaches {ms}ms	{media} {ms}ms پر پہنچتا ہے
+	{media} reaches {time}	{media} {time} پر پہنچتا ہے
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}، {builtin})
 	{name} (button group)	{name} (بٹن گروپ)
@@ -6178,7 +6146,6 @@
 	{name} ({count})	{name} ({count})
 	{name} ({kind})	{name} ({kind})
 	{name} ({layer})	{name} ({layer})
-	{name} ({ms} ms)	{name} ({ms} ms)
 	{name} ({role})	{name} ({role})
 	{name} ({slide}): This PDF's folder has other files; the PDF is shown locked down and may not display in Chrome or Edge.	{name} ({slide}): اس PDF کے فولڈر میں دوسری فائلیں ہیں؛ PDF محدود موڈ میں دکھائی جاتی ہے اور شاید Chrome یا Edge میں نہ دکھے۔
 	{name} ({slide}): runs locked down. Tick "Trust this content" if it needs saved progress.	{name} ({slide}): محدود موڈ میں چلتا ہے۔ اگر اسے سیو کی گئی پروگریس چاہیے تو "اس مواد پر بھروسہ کریں" پر ٹک لگائیں۔
@@ -6320,8 +6287,7 @@
 	{target} is in an interactive group, so items dropped on it are never counted. Ungroup it or turn the group's interactivity off.	{target} ایک انٹرایکٹو گروپ میں ہے، اس لیے اس پر چھوڑے گئے آئٹمز کبھی گنے نہیں جاتے۔ اس کا گروپ ختم کریں یا گروپ کی انٹرایکٹیویٹی بند کریں۔
 	{text} on {background}	{background} پر {text}
 	{timeline} reaches {cue}	{timeline} {cue} پر پہنچے
-	{timeline} reaches {ms}ms	{timeline} {ms}ms پر پہنچے
-	{title} ({id})	{title} ({id})
+	{timeline} reaches {time}	{timeline} {time} پر پہنچے
 	{title}: {reason} — needs a manual test	{title}: {reason} — دستی ٹیسٹ ضروری ہے
 	{translated} translated, {attention} need attention.	{translated} کا ترجمہ ہو گیا، {attention} پر توجہ درکار ہے۔
 	{type}. Uses: {n}	{type}۔ استعمال: {n}
@@ -6907,4 +6873,4 @@ timeline target	this layer	اس لیئر کی ٹائم لائن
 timeline target	timeline	ٹائم لائن
 verb	Format	فارمیٹ کریں
 verb	Open…	کھولیں…
-# end-of-catalog 6896
+# end-of-catalog 6862

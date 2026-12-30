@@ -131,6 +131,8 @@ mod m112_f3_chart_tests;
 #[cfg(test)]
 mod m112_s6_chart_tests;
 #[cfg(test)]
+mod m115_player_tests;
+#[cfg(test)]
 mod m29_state_extras_tests;
 #[cfg(test)]
 mod m29_state_resolver_tests;

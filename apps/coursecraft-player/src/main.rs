@@ -316,6 +316,13 @@ fn main() {
 
     // First, so eframe's own panic hook chains to it.
     errors::install_panic_hook();
+    // Publishing looks for this in the wasm file to tell a player built from other sources.
+    if let Some(root) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.document_element())
+    {
+        let _ = root.set_attribute("data-coursecraft-format", coursecraft_course::FORMAT_STAMP);
+    }
     wasm_bindgen_futures::spawn_local(async {
         let canvas = web_sys::window()
             .and_then(|w| w.document())

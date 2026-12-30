@@ -638,11 +638,20 @@ fn write_segments(writer: &mut Writer<Vec<u8>>, text: &ParsedText) -> std::io::R
 }
 
 /// The texts a translation file for `target_language` holds: all of them,
-/// without those of the parts a further language of the course has off.
+/// without those of the parts a further language of the course has off. The player
+/// shows its own labels in many languages: for such a language of the course, only the
+/// labels the author typed are texts to translate.
 pub(crate) fn units_for_file<'a>(course: &'a Course, target_language: &str) -> Vec<ExportUnit<'a>> {
     let mut units = collect_units(course);
     if let Some(language) = course.course_language(target_language) {
-        units.retain(|unit| language.translates(language_part(&unit.id)));
+        let all_labels = crate::languages::labels_need_translation(target_language);
+        units.retain(|unit| {
+            language.translates(language_part(&unit.id))
+                && unit
+                    .id
+                    .strip_prefix("chrome/")
+                    .is_none_or(|key| all_labels || course.strings.contains_key(key))
+        });
     }
     units
 }

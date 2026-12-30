@@ -385,13 +385,21 @@ pub fn paint_video_bar(painter: &Painter, view: &VideoBarView) {
         && time_rect.is_finite()
     {
         let font_px = (11.0 * scale).clamp(8.0, (14.0 * scale).max(8.0));
-        painter.text(
-            time_rect.center(),
-            Align2::CENTER_CENTER,
-            &view.time_text,
-            FontId::new(font_px, FontFamily::Monospace),
-            text,
-        );
+        let lay_out = |size: f32| {
+            painter.layout_no_wrap(
+                view.time_text.clone(),
+                FontId::new(size, FontFamily::Monospace),
+                text,
+            )
+        };
+        let mut galley = lay_out(font_px);
+        // Clear of the buttons beside it, however long the clip or small the bar.
+        let room = (time_rect.width() - 6.0 * scale).max(1.0);
+        if galley.size().x > room {
+            galley = lay_out((font_px * room / galley.size().x).max(1.0));
+        }
+        let pos = time_rect.center() - galley.size() * 0.5;
+        painter.galley(pos, galley, text);
     }
 
     if let Some(mute_rect) = layout.mute_rect
@@ -423,11 +431,12 @@ pub fn paint_video_bar_preview(
     accent: Color32,
 ) {
     paint_video_bar_preview_rtl(
-        painter, video_rect, scale, bar_color, text_color, accent, false,
+        painter, video_rect, scale, bar_color, text_color, accent, false, None,
     );
 }
 
-/// Like [`paint_video_bar_preview`], mirrored for a right-to-left course.
+/// Like [`paint_video_bar_preview`], mirrored for a right-to-left course. `length_ms` is how
+/// long the clip plays, when it is known.
 #[allow(clippy::too_many_arguments)]
 pub fn paint_video_bar_preview_rtl(
     painter: &Painter,
@@ -437,6 +446,7 @@ pub fn paint_video_bar_preview_rtl(
     text_color: Color32,
     accent: Color32,
     rtl: bool,
+    length_ms: Option<u64>,
 ) {
     let Some(layout) = video_controls_layout_rtl(video_rect, scale, rtl) else {
         return;
@@ -454,11 +464,11 @@ pub fn paint_video_bar_preview_rtl(
         playing: false,
         muted: false,
         trim_start_ms: 0,
-        clip_end_ms: Some(30_000),
+        clip_end_ms: length_ms,
         elapsed_ms: 0,
-        duration_ms: Some(30_000),
-        clip_map: ClipMap::new(None, &[], Some(30_000)),
-        time_text: "0:00 / 0:30".to_owned(),
+        duration_ms: length_ms,
+        clip_map: ClipMap::new(None, &[], length_ms),
+        time_text: format_time_label(0, length_ms),
         focused_control: None,
         scale,
     };

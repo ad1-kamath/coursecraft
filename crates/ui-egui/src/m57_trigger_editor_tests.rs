@@ -148,7 +148,7 @@ fn the_new_events_round_trip_and_read_well() {
         ),
         (
             json!({ "event": "media_reaches", "object": "sound", "ms": 1500 }),
-            "Sound reaches 1500ms",
+            "Sound reaches 1.5 s",
         ),
         (json!({ "event": "layer_shown", "layer": "l1" }), "is shown"),
         (
@@ -181,15 +181,15 @@ fn the_new_actions_round_trip_and_read_well() {
     for (action, expected) in [
         (
             json!({ "action": "seek_timeline", "ms": 1500 }),
-            "Move timeline to 1500ms",
+            "Move timeline to 1.5 s",
         ),
         (
             json!({ "action": "seek_timeline", "ms": 1500, "timeline": "slide" }),
-            "Move slide timeline to 1500ms",
+            "Move slide timeline to 1.5 s",
         ),
         (
             json!({ "action": "seek_timeline", "ms": 0, "timeline": { "layer": "l1" } }),
-            "Move the timeline of layer Help to 0ms",
+            "Move the timeline of layer Help to 0 s",
         ),
         (
             json!({ "action": "seek_timeline", "ms": 1500, "cue": "q1" }),

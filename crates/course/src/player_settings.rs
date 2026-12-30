@@ -12,7 +12,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json, json};
 
-use crate::{Course, PlayerSettings, PlayerTheme, Slide, SlidePlayerOverrides};
+use crate::{
+    Action, Course, Event, PlayerButton, PlayerSettings, PlayerTheme, Slide, SlidePlayerOverrides,
+};
 
 /// Current schema version for `.ccplayer.json` player preset files.
 /// Version 2 writes the expanded player and theme fields; import accepts 1 and 2.
@@ -535,7 +537,9 @@ impl Course {
                 })
     }
 
-    /// Whether the player bar's Submit button grades `slide`'s question.
+    /// Whether the settings let the player bar's Submit button grade `slide`'s question. The
+    /// player leaves the button out while the slide has one of its own
+    /// ([`Slide::has_own_submit`]).
     ///
     /// A question drawn from a bank takes its settings from the draw slide
     /// first, then its own (as at play time): when a slide draws from the
@@ -589,6 +593,35 @@ impl Course {
             .filter(|usage| usage.fields.contains(&field))
             .map(|usage| usage.slide)
             .collect()
+    }
+}
+
+impl Slide {
+    /// Whether the slide has a button of its own that always submits its question, so the
+    /// player bar does not add a second one. A slide with other work on the bar's Submit
+    /// button keeps that button: nothing else would run those triggers.
+    #[must_use]
+    pub fn has_own_submit(&self) -> bool {
+        let enabled = || self.triggers.iter().filter(|t| !t.disabled);
+        let own = enabled().any(|t| {
+            t.action == Action::SubmitQuestion
+                && t.condition.is_none()
+                && matches!(&t.when, Event::Click { object } if self
+                    .objects
+                    .iter()
+                    .any(|o| &o.id == object && !o.editor_hidden && o.initial_state != "hidden"))
+        });
+        own && !enabled().any(|t| {
+            t.action != Action::SubmitQuestion
+                && matches!(
+                    t.when,
+                    Event::Submit
+                        | Event::PlayerButtonPressed {
+                            button: PlayerButton::Submit,
+                            ..
+                        }
+                )
+        })
     }
 }
 

@@ -2,16 +2,42 @@
 //!
 //! The list lives outside `course.json`, so Import, Replace and Delete change
 //! only the editor's media store. They are not undoable; the window says so.
+//!
+//! Only the tiles or rows on screen are drawn, their pictures are decoded elsewhere
+//! ([`crate::media_thumbs`]), and what the list says of each file is worked out once per
+//! course revision, so the window opens at once whatever the size of the course.
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use crate::dialog::{Actions, Dialog};
+use crate::media_thumbs::{MediaThumbs, PREVIEW_PX, THUMB_PX, Thumb, is_svg};
+use crate::timeline_playback::{TimelinePlayback, TrackSpec};
 use coursecraft_course::{MediaReference, media_references};
-use coursecraft_render::{Icon, MediaView, RADIUS_SM, SIZE_SMALL, icon, palette};
+use coursecraft_playback::MediaKind;
+use coursecraft_render::{
+    CONTROL_COMPACT, Icon, MediaView, RADIUS_MD, RADIUS_SM, SIZE_BODY, SIZE_SMALL, SPACE_MD,
+    SPACE_SM, SPACE_XL, icon, palette,
+};
 use egui::{
-    Align2, Button, Color32, Context, FontFamily, FontId, Grid, Label, Rect, RichText, ScrollArea,
-    Sense, TextEdit, Ui, pos2, vec2,
+    Align2, Button, Color32, Context, CornerRadius, FontFamily, FontId, Id, Key, Label, Modifiers,
+    Rect, Response, RichText, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, pos2,
+    vec2,
 };
 
-use crate::{Editor, EditorRequest, MemoryMediaSource};
+use crate::{Editor, EditorRequest};
+
+/// Width a tile asks for; tiles grow to fill the row.
+const TILE_MIN_WIDTH: f32 = 140.0;
+const TILE_PICTURE: f32 = 96.0;
+const TILE_HEIGHT: f32 = 148.0;
+const TILE_GAP: f32 = 8.0;
+const ROW_HEIGHT: f32 = 44.0;
+const DETAILS_WIDTH: f32 = 280.0;
+/// Narrower than this, the details go under the list.
+const BESIDE_MIN_WIDTH: f32 = 620.0;
+/// The name the library's own player gives the file it plays.
+const PLAY_ID: &str = "media-library-clip";
 
 /// The kind filter in the Media Library.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -30,26 +56,22 @@ pub enum MediaKindFilter {
 }
 
 impl MediaKindFilter {
-    /// Every filter, in combo order.
-    pub const ALL: &'static [Self] = &[
+    /// The filters offered above the list. Other stands for every kind without a filter of
+    /// its own.
+    pub const OFFERED: [Self; 5] = [
         Self::All,
         Self::Images,
         Self::Audio,
         Self::Video,
-        Self::Lottie,
-        Self::Fonts,
-        Self::Captions,
-        Self::Web,
-        Self::Documents,
         Self::Other,
     ];
 
-    /// The combo label.
+    /// The kind's name.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
             Self::All => "All",
-            Self::Images => "Images",
+            Self::Images => "Pictures",
             Self::Audio => "Audio",
             Self::Video => "Video",
             Self::Lottie => "Lottie",
@@ -73,6 +95,46 @@ impl MediaKindFilter {
             Self::Web => Icon::Link,
         }
     }
+
+    /// Whether this filter shows files of `kind`.
+    fn shows(self, kind: Self) -> bool {
+        match self {
+            Self::All => true,
+            Self::Other => !matches!(kind, Self::Images | Self::Audio | Self::Video),
+            own => own == kind,
+        }
+    }
+}
+
+/// The order of the files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MediaSort {
+    #[default]
+    Name,
+    Newest,
+    Largest,
+    MostUsed,
+    Kind,
+}
+
+impl MediaSort {
+    const ALL: [Self; 5] = [
+        Self::Name,
+        Self::Newest,
+        Self::Largest,
+        Self::MostUsed,
+        Self::Kind,
+    ];
+
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Name => "Name",
+            Self::Newest => "Last added",
+            Self::Largest => "Largest first",
+            Self::MostUsed => "Most used",
+            Self::Kind => "Kind",
+        }
+    }
 }
 
 /// A pending Delete command.
@@ -87,9 +149,85 @@ pub(crate) enum DeleteTarget {
 pub struct MediaLibraryState {
     pub filter: String,
     pub kind: MediaKindFilter,
+    pub sort: MediaSort,
+    /// Rows with columns instead of the grid of pictures.
+    pub list: bool,
     pub selected: Option<String>,
     pub scroll_to_selected: bool,
     pub(crate) confirm: Option<DeleteTarget>,
+    index: LibraryIndex,
+    view: LibraryView,
+}
+
+/// One file, as the list shows it.
+#[derive(Debug, Clone)]
+struct Item {
+    src: String,
+    lower: String,
+    size: usize,
+    kind: MediaKindFilter,
+    used: usize,
+}
+
+/// What the list says of every file, worked out once for each course revision and media
+/// change.
+#[derive(Debug, Clone, Default)]
+struct LibraryIndex {
+    key: Option<(u64, u64)>,
+    /// Goes up at every rebuild.
+    stamp: u64,
+    items: Arc<[Item]>,
+    sidecars: Arc<BTreeSet<String>>,
+    /// Files under each filter of [`MediaKindFilter::OFFERED`].
+    counts: [usize; 5],
+    any_unused: bool,
+}
+
+/// The files that pass the filter, in order.
+#[derive(Debug, Clone, Default)]
+struct LibraryView {
+    key: Option<(u64, String, MediaKindFilter, MediaSort)>,
+    order: Arc<[usize]>,
+}
+
+/// What the window holds outside the course's state: pictures and the player.
+#[derive(Default)]
+pub struct MediaLibraryRuntime {
+    pub(crate) thumbs: MediaThumbs,
+    /// Files the author brought into the library: saved with the course, used or not.
+    pub(crate) kept: BTreeSet<String>,
+    /// Created on the first Play, so no audio device is opened before one.
+    player: Option<TimelinePlayback>,
+    now: Option<Playing>,
+    /// The video whose length is being read.
+    probing: Option<String>,
+    open: bool,
+}
+
+struct Playing {
+    src: String,
+    /// The media store at Play: a changed file stops it.
+    generation: u64,
+    playhead_ms: u32,
+    started_mono: u64,
+    has_position: bool,
+}
+
+impl MediaLibraryRuntime {
+    fn stop_playing(&mut self) {
+        if self.now.take().is_some()
+            && let Some(player) = self.player.as_mut()
+        {
+            player.reset();
+        }
+    }
+
+    fn close(&mut self) {
+        if std::mem::take(&mut self.open) {
+            self.stop_playing();
+            self.thumbs.stop();
+        }
+    }
 }
 
 /// Open the Media Library window, clear active filters, and reveal `src`.
@@ -109,155 +247,113 @@ enum Action {
     Export(String),
     DeleteSelected(String),
     DeleteUnused,
+    GoTo(MediaReference),
+    TogglePlay(String),
 }
 
 /// Draw the Media Library window when it is open.
 pub fn show_media_library(editor: &mut Editor, ctx: &Context) {
     if !editor.ui.show_media_library {
+        editor.media_library.close();
         return;
     }
+    editor.media_library.open = true;
     let mut open = true;
     let mut close = false;
     let mut action = None;
     let has_confirm = editor.ui.media_library.confirm.is_some();
-    Dialog::new(
-        tl!("Media library"),
-        egui::Id::unique("media_library_window"),
-    )
-    .open(&mut open)
-    .close_on_escape(!has_confirm)
-    // Taller than the other large windows: a list, and under it the places of the file.
-    .default_size(vec2(crate::dialog::DIALOG_LARGE, 640.0))
-    .fills()
-    .resizable(true)
-    .show_with_footer(ctx, |dialog| {
-        dialog.body_unscrolled(|ui| {
-            action = window_body(editor, ui);
+    ensure_index(editor);
+    tick_player(editor, ctx);
+    editor.media_library.thumbs.begin(ctx);
+    Dialog::new(tl!("Media library"), Id::unique("media_library_window"))
+        .open(&mut open)
+        .close_on_escape(!has_confirm)
+        .default_size(vec2(crate::dialog::DIALOG_WIDE, 680.0))
+        .fills()
+        .resizable(true)
+        .show_with_footer(ctx, |dialog| {
+            dialog.body_unscrolled(|ui| {
+                action = window_body(editor, ui);
+            });
+            let insert = insert_reason(editor);
+            let actions = Actions::new().cancel(tl!("Close")).primary_enabled(
+                tl!("Insert on slide"),
+                insert.is_none(),
+                insert.unwrap_or_default(),
+            );
+            let (from_footer, clicked) = dialog.actions_with(actions, |ui| footer(editor, ui));
+            action = from_footer.or(action.take());
+            match clicked {
+                Some(crate::dialog::Action::Primary) => {
+                    action = editor.ui.media_library.selected.clone().map(Action::Insert);
+                }
+                Some(_) => close = true,
+                None => {}
+            }
         });
-        close = dialog.actions(Actions::close()).is_some();
-    });
+    editor.media_library.thumbs.finish(ctx);
     editor.ui.show_media_library = open && !close;
     if !open || close {
         editor.ui.media_library.confirm = None;
+        editor.media_library.close();
         return;
     }
     apply(editor, action);
     show_confirm(editor, ctx);
 }
 
-fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
-    let p = palette(ui.ctx());
-    editor
-        .ui
-        .media_refs_cache
-        .ensure(editor.session.revision, &editor.session.course);
-    let references = std::sync::Arc::clone(&editor.ui.media_refs_cache.references);
-    let licences = protected_sidecars(editor);
-    let mut action = None;
-    let has_slide = !editor.ui.master_view
+/// Files can be picked and saved: the desktop app.
+fn file_ops(editor: &Editor) -> bool {
+    editor.file_ops_available && !cfg!(target_arch = "wasm32")
+}
+
+fn has_slide(editor: &Editor) -> bool {
+    !editor.ui.master_view
         && editor
             .session
             .course
             .slide(&editor.selection.slide)
-            .is_some();
+            .is_some()
+}
 
-    let desktop_file_ops = editor.file_ops_available && !cfg!(target_arch = "wasm32");
+/// Why the chosen file cannot be put on the slide.
+fn insert_reason(editor: &Editor) -> Option<&'static str> {
+    let insertable = editor
+        .ui
+        .media_library
+        .selected
+        .as_deref()
+        .is_some_and(|src| insert_kind(kind_for(src)));
+    if editor.ui.master_view {
+        Some(tl!("Not available in slide masters"))
+    } else if !has_slide(editor) {
+        Some(tl!("Select a slide first"))
+    } else if !insertable {
+        Some(tl!("Select an image, audio, video or Lottie file"))
+    } else {
+        None
+    }
+}
 
+/// Import and Delete unused, at the start of the footer.
+fn footer(editor: &Editor, ui: &mut Ui) -> Option<Action> {
+    let mut action = None;
     ui.horizontal(|ui| {
-        let import = ui.add_enabled(desktop_file_ops, Button::new(tl!("Import…")));
-        let import = if desktop_file_ops {
-            import
-        } else {
-            import.on_disabled_hover_text(tl!("Available in the desktop app"))
-        };
+        let ops = file_ops(editor);
+        let import = ui
+            .add_enabled(
+                ops,
+                Button::new(tl!("Import…")).min_size(vec2(0.0, CONTROL_COMPACT)),
+            )
+            .on_disabled_hover_text(tl!("Available in the desktop app"));
         if import.clicked() {
             action = Some(Action::Import);
         }
-
-        let selected = editor.ui.media_library.selected.clone();
-        let insertable = selected
-            .as_deref()
-            .is_some_and(|src| insert_kind(kind_for(src)));
-        let insert = ui.add_enabled(insertable && has_slide, Button::new(tl!("Insert on slide")));
-        let insert = if editor.ui.master_view {
-            insert.on_disabled_hover_text(tl!("Not available in slide masters"))
-        } else if !has_slide {
-            insert.on_disabled_hover_text(tl!("Select a slide first"))
-        } else if !insertable {
-            insert.on_disabled_hover_text(tl!("Select an image, audio, video or Lottie file"))
-        } else {
-            insert
-        };
-        if insert.clicked()
-            && let Some(src) = selected.clone()
-        {
-            action = Some(Action::Insert(src));
-        }
-
-        let replace = ui.add_enabled(
-            selected.is_some() && desktop_file_ops,
-            Button::new(tl!("Replace file…")),
-        );
-        let replace = if !desktop_file_ops {
-            replace.on_disabled_hover_text(tl!("Available in the desktop app"))
-        } else if selected.is_none() {
-            replace.on_disabled_hover_text(tl!("Select a file to replace"))
-        } else {
-            replace
-        };
-        if replace.clicked()
-            && let Some(src) = selected.clone()
-        {
-            action = Some(Action::Replace(src));
-        }
-
-        let exportable = selected
-            .as_deref()
-            .is_some_and(|src| editor.media.contains(src) && !src.ends_with('/'));
-        let export = ui.add_enabled(exportable, Button::new(tl!("Save to disk…")));
-        let export = if selected.is_none() {
-            export.on_disabled_hover_text(tl!("Select a file to save"))
-        } else if !exportable {
-            export.on_disabled_hover_text(tl!("This entry has no file to save"))
-        } else {
-            export.on_hover_text(tl!("Save a copy of this file to your computer"))
-        };
-        if export.clicked()
-            && let Some(src) = selected.clone()
-        {
-            action = Some(Action::Export(src));
-        }
-
-        let selected_unused = selected.as_deref().is_some_and(|src| {
-            editor.media.contains(src) && used_count(&references, &licences, src) == 0
-        });
-        let delete_reason = if selected.is_none() {
-            tl!("Select an unused file to delete")
-        } else {
-            tl!("Delete is only available for files nothing uses")
-        };
-        let delete = crate::quiet_button_enabled(
-            ui,
-            tl!("Delete"),
-            crate::QuietTone::Danger,
-            selected_unused,
-            delete_reason,
-        );
-        if delete.clicked()
-            && let Some(src) = selected.clone()
-        {
-            action = Some(Action::DeleteSelected(src));
-        }
-
-        let has_unused = editor
-            .media
-            .iter()
-            .any(|(src, _)| used_count(&references, &licences, src) == 0);
         if crate::quiet_button_enabled(
             ui,
             tl!("Delete unused"),
             crate::QuietTone::Danger,
-            has_unused,
+            editor.ui.media_library.index.any_unused,
             tl!("Every file is used"),
         )
         .clicked()
@@ -265,69 +361,348 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
             action = Some(Action::DeleteUnused);
         }
     });
+    action
+}
 
-    ui.horizontal(|ui| {
-        ui.label(tl!("Filter"));
-        crate::widgets::text_field(
-            ui,
-            TextEdit::singleline(&mut editor.ui.media_library.filter)
-                .align(egui::Align2::LEFT_CENTER)
-                .hint_text(tl!("File name"))
-                .desired_width(240.0),
-        );
-        ui.label(tl!("Kind"));
-        crate::widgets::styled_combo(ui, "media_library_kind", 120.0)
-            .selected_text(crate::tl!(editor.ui.media_library.kind.label()))
-            .show_ui(ui, |ui| {
-                for kind in MediaKindFilter::ALL {
-                    ui.selectable_value(
-                        &mut editor.ui.media_library.kind,
-                        *kind,
-                        crate::tl!(kind.label()),
-                    );
-                }
-            });
-    });
-
-    let filter = editor.ui.media_library.filter.trim().to_ascii_lowercase();
-    let kind_filter = editor.ui.media_library.kind;
-    let mut selected = editor.ui.media_library.selected.clone();
-    let rows: Vec<(String, usize, MediaKindFilter)> = editor
+/// Bring what the list says of each file up to date with the course and the media.
+fn ensure_index(editor: &mut Editor) {
+    let key = (editor.session.revision, editor.media.generation());
+    if editor.ui.media_library.index.key == Some(key) {
+        return;
+    }
+    editor
+        .ui
+        .media_refs_cache
+        .ensure(editor.session.revision, &editor.session.course);
+    let references = Arc::clone(&editor.ui.media_refs_cache.references);
+    let sidecars = protected_sidecars(editor);
+    let uses = Uses::new(&references, &sidecars);
+    let mut counts = [0; 5];
+    let items: Vec<Item> = editor
         .media
         .iter()
-        .map(|(src, bytes)| (src.clone(), bytes.len(), kind_for(src)))
-        .collect();
-
-    let selected_places: Vec<MediaReference> = editor
-        .ui
-        .media_library
-        .selected
-        .as_deref()
-        .map(|src| {
-            references
-                .iter()
-                .filter(|reference| {
-                    reference_matches(&reference.src, src)
-                        || (licences.contains(src)
-                            && src.strip_suffix(coursecraft_course::TRANSCRIPT_SIDECAR_SUFFIX)
-                                == Some(reference.src.as_str()))
-                })
-                .cloned()
-                .collect()
+        .map(|(src, bytes)| {
+            let kind = kind_for(src);
+            for (count, filter) in counts.iter_mut().zip(MediaKindFilter::OFFERED) {
+                *count += usize::from(filter.shows(kind));
+            }
+            Item {
+                src: src.clone(),
+                lower: src.to_lowercase(),
+                size: bytes.len(),
+                kind,
+                used: uses.count(src),
+            }
         })
-        .unwrap_or_default();
-    // The places of the selected file need room only when a file is selected.
-    let places_reserve = if editor.ui.media_library.selected.is_none() {
-        0.0
-    } else {
-        168.0
+        .collect();
+    let old = &editor.ui.media_library.index;
+    editor.ui.media_library.index = LibraryIndex {
+        key: Some(key),
+        stamp: old.stamp.wrapping_add(1),
+        any_unused: items.iter().any(|item| item.used == 0),
+        items: items.into(),
+        sidecars: Arc::new(sidecars),
+        counts,
     };
-    let footer_reserve = 88.0;
-    let table_height = (ui.available_height() - places_reserve - footer_reserve).max(120.0);
+}
 
-    ui.add_space(4.0);
-    if rows.is_empty() {
-        let empty_msg = if desktop_file_ops {
+/// The files that pass the filter, in the chosen order.
+fn ensure_view(state: &mut MediaLibraryState) -> Arc<[usize]> {
+    let filter = state.filter.trim().to_lowercase();
+    let key = (state.index.stamp, filter, state.kind, state.sort);
+    if state.view.key.as_ref() != Some(&key) {
+        let items = &state.index.items;
+        let mut order: Vec<(usize, &Item)> = items
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| state.kind.shows(item.kind) && item.lower.contains(&key.1))
+            .collect();
+        match state.sort {
+            MediaSort::Newest => order.reverse(),
+            MediaSort::Name => order.sort_by(|a, b| a.1.lower.cmp(&b.1.lower)),
+            MediaSort::Largest => order.sort_by_key(|(_, item)| std::cmp::Reverse(item.size)),
+            MediaSort::MostUsed => order.sort_by(|a, b| {
+                b.1.used
+                    .cmp(&a.1.used)
+                    .then_with(|| a.1.lower.cmp(&b.1.lower))
+            }),
+            MediaSort::Kind => order.sort_by(|a, b| {
+                (a.1.kind as u8)
+                    .cmp(&(b.1.kind as u8))
+                    .then_with(|| a.1.lower.cmp(&b.1.lower))
+            }),
+        }
+        let order = order.into_iter().map(|(index, _)| index).collect();
+        state.view = LibraryView {
+            key: Some(key),
+            order,
+        };
+    }
+    Arc::clone(&state.view.order)
+}
+
+fn search_id() -> Id {
+    Id::unique("media_library_search")
+}
+
+/// The id of the tile or row of the file at `index` in the media store.
+fn item_id(index: usize) -> Id {
+    Id::unique("media_library_item").with(index)
+}
+
+fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
+    let p = palette(ui.ctx());
+    let keys_free =
+        editor.ui.media_library.confirm.is_none() && !egui::Popup::is_any_open(ui.ctx());
+    if keys_free {
+        start_typing_in_search(editor, ui);
+    }
+    toolbar(editor, ui);
+    let order = ensure_view(&mut editor.ui.media_library);
+
+    // The line under the list is one control high: more would make the window grow every frame.
+    let status_height = ui.spacing().interact_size.y;
+    let room = ui.available_rect_before_wrap();
+    let beside = room.width() >= BESIDE_MIN_WIDTH;
+    let least = if beside { 150.0 } else { 300.0 };
+    let height = if room.height().is_finite() {
+        (room.height() - status_height - ui.spacing().item_spacing.y).max(least)
+    } else {
+        least
+    };
+    let main = Rect::from_min_size(room.min, vec2(room.width(), height));
+    let (list_rect, line, details_rect) = split(main, beside);
+    ui.painter()
+        .line_segment(line, Stroke::new(1.0, palette(ui.ctx()).border));
+
+    let mut list_ui = ui.new_child(
+        UiBuilder::new()
+            .id_salt("media_library_list")
+            .max_rect(list_rect)
+            .layout(crate::i18n::column_layout()),
+    );
+    let mut action = files(editor, &mut list_ui, &order, keys_free);
+    let mut details_ui = ui.new_child(
+        UiBuilder::new()
+            .id_salt("media_library_details")
+            .max_rect(details_rect)
+            .layout(crate::i18n::column_layout()),
+    );
+    action = details(editor, &mut details_ui).or(action);
+    ui.advance_cursor_after_rect(main);
+
+    let total = crate::i18n::translate_with(
+        "Total {size}",
+        &[("size", &format_size_usize(editor.media.total_bytes()))],
+    );
+    let files = crate::i18n::trn_count(editor.media.len(), "{n} file", "{n} files");
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = SPACE_XL;
+        for text in [
+            files,
+            total,
+            tl!("File operations are not undoable.").to_owned(),
+        ] {
+            ui.add(
+                Label::new(RichText::new(text).size(SIZE_SMALL).color(p.text_tertiary)).truncate(),
+            );
+        }
+    });
+    action
+}
+
+/// The list's rectangle, the line beside it and the details' rectangle: at the reading end,
+/// or below in a narrow window.
+fn split(main: Rect, beside: bool) -> (Rect, [egui::Pos2; 2], Rect) {
+    let gap = SPACE_XL;
+    if !beside {
+        let below = (main.height() * 0.42).min(230.0);
+        let y = main.max.y - below;
+        return (
+            Rect::from_min_max(main.min, pos2(main.max.x, y - SPACE_MD)),
+            [pos2(main.min.x, y), pos2(main.max.x, y)],
+            Rect::from_min_max(pos2(main.min.x, y + SPACE_MD), main.max),
+        );
+    }
+    let width = DETAILS_WIDTH.min(main.width() * 0.4);
+    if crate::i18n::is_rtl() {
+        let x = main.min.x + width;
+        (
+            Rect::from_min_max(pos2(x + gap, main.min.y), main.max),
+            [
+                pos2(x + gap * 0.5, main.min.y),
+                pos2(x + gap * 0.5, main.max.y),
+            ],
+            Rect::from_min_max(main.min, pos2(x, main.max.y)),
+        )
+    } else {
+        let x = main.max.x - width;
+        (
+            Rect::from_min_max(main.min, pos2(x - gap, main.max.y)),
+            [
+                pos2(x - gap * 0.5, main.min.y),
+                pos2(x - gap * 0.5, main.max.y),
+            ],
+            Rect::from_min_max(pos2(x, main.min.y), main.max),
+        )
+    }
+}
+
+/// Typing with the list in use goes into the search field.
+fn start_typing_in_search(editor: &Editor, ui: &Ui) {
+    let focused = ui.memory(|m| m.focused());
+    if focused.is_some() && focused != tab_stop(editor) {
+        return;
+    }
+    let typed = ui.input(|i| {
+        !i.modifiers.command
+            && !i.modifiers.alt
+            && i.events
+                .iter()
+                .any(|event| matches!(event, egui::Event::Text(text) if !text.trim().is_empty()))
+    });
+    if typed {
+        ui.memory_mut(|m| m.request_focus(search_id()));
+    }
+}
+
+/// The one tile or row Tab reaches: the chosen file, or the first of the list.
+fn tab_stop(editor: &Editor) -> Option<Id> {
+    let state = &editor.ui.media_library;
+    let order = &state.view.order;
+    selected_position(state)
+        .or(Some(0))
+        .and_then(|position| order.get(position))
+        .map(|index| item_id(*index))
+}
+
+/// Where the chosen file is in the list as filtered.
+fn selected_position(state: &MediaLibraryState) -> Option<usize> {
+    let selected = state.selected.as_deref()?;
+    state.view.order.iter().position(|index| {
+        state
+            .index
+            .items
+            .get(*index)
+            .is_some_and(|item| item.src == selected)
+    })
+}
+
+/// Search, kinds with their counts, order, and grid or list.
+fn toolbar(editor: &mut Editor, ui: &mut Ui) {
+    ui.horizontal_wrapped(|ui| {
+        let state = &mut editor.ui.media_library;
+        let width = 220.0_f32.min(ui.available_width());
+        crate::widgets::text_field(
+            ui,
+            TextEdit::singleline(&mut state.filter)
+                .id(search_id())
+                .align(crate::i18n::text_edit_align())
+                .hint_text(crate::widgets::hint_text(ui, tl!("Search by file name")))
+                .desired_width(width),
+        )
+        .on_hover_text(tl!("Search by file name"));
+        ui.add_space(SPACE_SM);
+        for (kind, count) in MediaKindFilter::OFFERED.into_iter().zip(state.index.counts) {
+            let text = crate::i18n::translate_with(
+                "{kind} ({count})",
+                &[
+                    ("kind", crate::tl!(kind.label())),
+                    ("count", &crate::i18n::format_integer(count)),
+                ],
+            );
+            let on = state.kind == kind;
+            let button = ui.add(Button::selectable(on, text).min_size(vec2(0.0, CONTROL_COMPACT)));
+            if crate::widgets::with_pointer(button, true).clicked() {
+                state.kind = kind;
+            }
+        }
+        ui.add_space(SPACE_SM);
+        crate::widgets::styled_combo(ui, "media_library_sort", 130.0)
+            .selected_text(crate::tl!(state.sort.label()))
+            .show_ui(ui, |ui| {
+                for sort in MediaSort::ALL {
+                    ui.selectable_value(&mut state.sort, sort, crate::tl!(sort.label()));
+                }
+            })
+            .response
+            .on_hover_text(tl!("Sort by"));
+        if crate::widgets::icon_toggle(ui, Icon::SquaresFour, !state.list, tl!("Grid")).clicked() {
+            state.list = false;
+            state.scroll_to_selected = true;
+        }
+        if crate::widgets::icon_toggle(ui, Icon::Rows, state.list, tl!("List")).clicked() {
+            state.list = true;
+            state.scroll_to_selected = true;
+        }
+    });
+    ui.add_space(SPACE_SM);
+}
+
+/// Where the tiles or rows go.
+#[derive(Clone, Copy)]
+struct Cells {
+    columns: usize,
+    size: egui::Vec2,
+    gap: f32,
+}
+
+impl Cells {
+    fn new(width: f32, list: bool) -> Self {
+        if list {
+            return Self {
+                columns: 1,
+                size: vec2(width.max(1.0), ROW_HEIGHT),
+                gap: 0.0,
+            };
+        }
+        let columns = (((width + TILE_GAP) / (TILE_MIN_WIDTH + TILE_GAP)).floor() as usize).max(1);
+        let tile = (width - TILE_GAP * (columns - 1) as f32) / columns as f32;
+        Self {
+            columns,
+            size: vec2(tile.max(1.0), TILE_HEIGHT),
+            gap: TILE_GAP,
+        }
+    }
+
+    fn step(&self) -> f32 {
+        self.size.y + self.gap
+    }
+
+    fn height(&self, count: usize) -> f32 {
+        (count.div_ceil(self.columns) as f32 * self.step() - self.gap).max(0.0)
+    }
+
+    /// The place of the cell at `position`, in an area whose top is `area.min.y`.
+    fn rect(&self, area: Rect, position: usize) -> Rect {
+        let row = position / self.columns;
+        let column = position % self.columns;
+        let along = column as f32 * (self.size.x + self.gap);
+        let x = if crate::i18n::is_rtl() {
+            area.max.x - along - self.size.x
+        } else {
+            area.min.x + along
+        };
+        Rect::from_min_size(pos2(x, area.min.y + row as f32 * self.step()), self.size)
+    }
+
+    /// The positions whose rows meet `viewport`.
+    fn visible(&self, viewport: Rect, count: usize) -> std::ops::Range<usize> {
+        let first = (viewport.min.y / self.step()).floor().max(0.0) as usize;
+        let last = (viewport.max.y / self.step()).ceil().max(0.0) as usize;
+        let start = first.saturating_mul(self.columns).min(count);
+        let end = last.saturating_mul(self.columns).min(count);
+        start..end.max(start)
+    }
+}
+
+/// The grid or the list, with its keys.
+fn files(editor: &mut Editor, ui: &mut Ui, order: &[usize], keys_free: bool) -> Option<Action> {
+    let p = palette(ui.ctx());
+    if order.is_empty() {
+        let text = if !editor.media.is_empty() {
+            tl!("No media files match the filter.")
+        } else if file_ops(editor) {
             tl!(
                 "No media files in this course yet. Use Import… to add images, audio, video, or fonts."
             )
@@ -336,224 +711,789 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
                 "No media files in this course yet. Insert images, audio, or video on a slide to add them here."
             )
         };
-        ui.label(RichText::new(empty_msg).color(p.text_secondary));
-        ui.add_space(4.0);
-    } else {
-        ScrollArea::vertical()
-            .id_salt("media_library_table")
-            .auto_shrink([false, false])
-            .min_scrolled_height(table_height)
-            .max_height(table_height)
-            .show(ui, |ui| {
-                #[cfg(test)]
-                crate::scroll_audit::record_scroll(
-                    ui.ctx(),
-                    ui.layer_id(),
-                    ui.clip_rect(),
-                    true,
-                    false,
-                );
-                let name_max_w = (ui.available_width() - 260.0).max(160.0);
-                let mut visible_count = 0usize;
-                Grid::new("media_library_rows")
-                    .num_columns(5)
-                    .striped(true)
-                    .spacing([12.0, 6.0])
-                    .show(ui, |ui| {
-                        ui.label("");
-                        ui.strong(tl!("Name"));
-                        ui.strong(tl!("Kind"));
-                        ui.strong(tl!("Size"));
-                        ui.strong(tl!("Used by"));
-                        ui.end_row();
-                        for (src, size, kind) in &rows {
-                            if kind_filter != MediaKindFilter::All && *kind != kind_filter {
-                                continue;
-                            }
-                            if !filter.is_empty() && !src.to_ascii_lowercase().contains(&filter) {
-                                continue;
-                            }
-                            visible_count += 1;
-                            let is_selected = selected.as_deref() == Some(src.as_str());
-                            let row_bg_idx = ui.painter().add(egui::Shape::Noop);
-                            let thumb_resp = paint_thumbnail(editor, ui, src, *kind, is_selected);
-                            let name_resp = ui
-                                .scope(|ui| {
-                                    ui.set_max_width(name_max_w);
-                                    ui.add(Button::selectable(is_selected, src.as_str()).truncate())
-                                        .on_hover_text(src.as_str())
-                                })
-                                .inner;
-                            if is_selected && editor.ui.media_library.scroll_to_selected {
-                                name_resp.scroll_to_me(Some(egui::Align::Center));
-                                editor.ui.media_library.scroll_to_selected = false;
-                            }
-                            let kind_resp =
-                                ui.add(Label::new(crate::tl!(kind.label())).sense(Sense::click()));
-                            let size_resp =
-                                ui.add(Label::new(format_size(*size)).sense(Sense::click()));
-                            let used_resp = ui.add(
-                                Label::new(crate::i18n::translate_with(
-                                    "Used by {count}",
-                                    &[(
-                                        "count",
-                                        &crate::i18n::format_integer(used_count(
-                                            &references,
-                                            &licences,
-                                            src,
-                                        )),
-                                    )],
-                                ))
-                                .sense(Sense::click()),
-                            );
-                            let row_hovered = thumb_resp.hovered()
-                                || name_resp.hovered()
-                                || kind_resp.hovered()
-                                || size_resp.hovered()
-                                || used_resp.hovered();
-                            let row_pressed = thumb_resp.is_pointer_button_down_on()
-                                || name_resp.is_pointer_button_down_on()
-                                || kind_resp.is_pointer_button_down_on()
-                                || size_resp.is_pointer_button_down_on()
-                                || used_resp.is_pointer_button_down_on();
-                            if row_hovered {
-                                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                            }
-                            let p = palette(ui.ctx());
-                            let row_bg = if row_pressed {
-                                Some(p.pressed)
-                            } else if is_selected {
-                                Some(p.accent_subtle)
-                            } else if row_hovered {
-                                Some(p.hover_raised)
-                            } else {
-                                None
-                            };
-                            if let Some(bg) = row_bg {
-                                let row_rect = thumb_resp
-                                    .rect
-                                    .union(name_resp.rect)
-                                    .union(kind_resp.rect)
-                                    .union(size_resp.rect)
-                                    .union(used_resp.rect);
-                                ui.painter().set(
-                                    row_bg_idx,
-                                    egui::Shape::rect_filled(
-                                        row_rect,
-                                        egui::CornerRadius::same(RADIUS_SM as u8),
-                                        bg,
-                                    ),
-                                );
-                            }
-                            if is_selected || row_hovered {
-                                let thumb_border = if is_selected {
-                                    p.accent
-                                } else {
-                                    p.border_strong
-                                };
-                                ui.painter().rect_stroke(
-                                    thumb_resp.rect,
-                                    egui::CornerRadius::same(RADIUS_SM as u8),
-                                    egui::Stroke::new(1.0, thumb_border),
-                                    egui::StrokeKind::Inside,
-                                );
-                            }
-                            let row_clicked = thumb_resp.clicked()
-                                || name_resp.clicked()
-                                || kind_resp.clicked()
-                                || size_resp.clicked()
-                                || used_resp.clicked();
-                            let row_double_clicked = thumb_resp.double_clicked()
-                                || name_resp.double_clicked()
-                                || kind_resp.double_clicked()
-                                || size_resp.double_clicked()
-                                || used_resp.double_clicked();
-                            if row_clicked {
-                                editor.ui.media_library.selected = Some(src.clone());
-                                selected = Some(src.clone());
-                            }
-                            if row_double_clicked && insert_kind(*kind) && has_slide {
-                                editor.ui.media_library.selected = Some(src.clone());
-                                selected = Some(src.clone());
-                                action = Some(Action::Insert(src.clone()));
-                            }
-                            ui.end_row();
-                        }
-                    });
-                if visible_count == 0 && !rows.is_empty() {
-                    ui.add_space(6.0);
-                    ui.label(
-                        RichText::new(tl!("No media files match the filter."))
-                            .color(p.text_secondary),
-                    );
-                }
-            });
+        ui.add(Label::new(RichText::new(text).color(p.text_secondary)).wrap());
+        return None;
     }
+    let items = Arc::clone(&editor.ui.media_library.index.items);
+    let list = editor.ui.media_library.list;
+    // The bar takes its own room, so that it never covers the last column.
+    ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+    crate::dialog::apply_thin_scrollbar(&mut ui.spacing_mut().scroll);
+    let scroll = &ui.spacing().scroll;
+    let width =
+        ui.available_width() - scroll.bar_width - scroll.bar_inner_margin - scroll.bar_outer_margin;
+    let cells = Cells::new(width, list);
+    if list {
+        list_header(ui, width);
+    }
+    let height = ui.available_height().max(60.0);
+    let mut action = None;
+    if keys_free {
+        action = keys(editor, ui, &items, order, cells, height);
+    }
+    let reveal = std::mem::take(&mut editor.ui.media_library.scroll_to_selected);
+    let stop = tab_stop(editor);
+    let selected_at = selected_position(&editor.ui.media_library);
+    ScrollArea::vertical()
+        .id_salt(("media_library_table", list))
+        .auto_shrink([false, false])
+        .min_scrolled_height(height)
+        .max_height(height)
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+        .show_viewport(ui, |ui, viewport| {
+            #[cfg(test)]
+            crate::scroll_audit::record_scroll(
+                ui.ctx(),
+                ui.layer_id(),
+                ui.clip_rect(),
+                true,
+                false,
+            );
+            ui.set_width(width);
+            ui.set_height(cells.height(order.len()));
+            let area = ui.max_rect();
+            if reveal && let Some(position) = selected_at {
+                ui.scroll_to_rect_animation(
+                    cells.rect(area, position),
+                    Some(egui::Align::Center),
+                    egui::style::ScrollAnimation::none(),
+                );
+            }
+            let visible = cells.visible(viewport, order.len());
+            // The chosen file keeps the keyboard even while it is scrolled out of view.
+            let outside = selected_at.filter(|position| !visible.contains(position));
+            for position in visible.clone().chain(outside) {
+                let Some((index, item)) = order
+                    .get(position)
+                    .and_then(|index| Some((*index, items.get(*index)?)))
+                else {
+                    continue;
+                };
+                let rect = cells.rect(area, position);
+                let id = item_id(index);
+                let selected = editor.ui.media_library.selected.as_deref() == Some(&item.src);
+                let sense = if stop == Some(id) {
+                    Sense::click()
+                } else {
+                    Sense::CLICK
+                };
+                let response = ui.interact(rect, id, sense);
+                name_item(&response, item, selected);
+                if response.has_focus() {
+                    ui.memory_mut(|m| {
+                        m.set_focus_lock_filter(
+                            id,
+                            egui::EventFilter {
+                                vertical_arrows: true,
+                                horizontal_arrows: true,
+                                ..Default::default()
+                            },
+                        );
+                    });
+                }
+                if response.clicked() {
+                    choose(editor, &item.src);
+                }
+                if response.double_clicked() && insert_kind(item.kind) && has_slide(editor) {
+                    action = Some(Action::Insert(item.src.clone()));
+                }
+                if !visible.contains(&position) {
+                    continue;
+                }
+                let thumb = small_picture(editor, item);
+                if list {
+                    paint_row(ui, rect, item, &response, selected, thumb);
+                } else {
+                    paint_tile(ui, rect, item, &response, selected, thumb);
+                }
+                crate::widgets::paint_focus_ring(
+                    ui,
+                    rect.shrink(2.0),
+                    CornerRadius::same(RADIUS_MD as u8),
+                    &response,
+                );
+                crate::widgets::with_pointer(response, true).on_hover_text(&item.src);
+            }
+        });
+    action
+}
 
-    ui.add_space(4.0);
-    if editor.ui.media_library.selected.is_some() {
-        if selected_places.is_empty() {
-            let label = if editor
-                .ui
-                .media_library
-                .selected
-                .as_ref()
-                .is_some_and(|src| licences.contains(src))
-            {
-                tl!("This file is kept with its media asset.")
+fn choose(editor: &mut Editor, src: &str) {
+    editor.ui.media_library.selected = Some(src.to_owned());
+}
+
+fn name_item(response: &Response, item: &Item, selected: bool) {
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::Role::Button,
+            true,
+            selected,
+            craft_i18n::fmt(crate::tl!("Select media {name}"), &[("name", &item.src)]),
+        )
+    });
+}
+
+/// Arrows, Home, End and Page keys choose a file; Enter puts it on the slide; Delete asks to
+/// delete it. They work while the list has the keyboard, or nothing has.
+fn keys(
+    editor: &mut Editor,
+    ui: &Ui,
+    items: &[Item],
+    order: &[usize],
+    cells: Cells,
+    height: f32,
+) -> Option<Action> {
+    let focused = ui.memory(|m| m.focused());
+    let current = selected_position(&editor.ui.media_library);
+    let searching = focused == Some(search_id());
+    if focused.is_some() && !searching && focused != tab_stop(editor) {
+        return None;
+    }
+    let last = order.len().saturating_sub(1);
+    let page = ((height / cells.step()).floor() as usize)
+        .max(1)
+        .saturating_mul(cells.columns);
+    let (back, forward) = if crate::i18n::is_rtl() {
+        (Key::ArrowRight, Key::ArrowLeft)
+    } else {
+        (Key::ArrowLeft, Key::ArrowRight)
+    };
+    let next = ui.input_mut(|i| {
+        let mut pressed = |key| i.consume_key(Modifiers::NONE, key);
+        if pressed(Key::ArrowDown) {
+            return Some(match current {
+                // From the search field the list is entered where it was.
+                Some(at) if searching => at,
+                Some(at) if at + cells.columns <= last => at + cells.columns,
+                Some(at) if at / cells.columns < last / cells.columns => last,
+                Some(at) => at,
+                None => 0,
+            });
+        }
+        if searching {
+            return None;
+        }
+        let at = current.unwrap_or(0);
+        if pressed(Key::ArrowUp) {
+            Some(if at >= cells.columns {
+                at - cells.columns
             } else {
-                tl!("Nothing uses this file yet.")
-            };
-            ui.label(RichText::new(label).color(p.text_secondary));
+                at
+            })
+        } else if cells.columns > 1 && pressed(back) {
+            Some(at.saturating_sub(1))
+        } else if cells.columns > 1 && pressed(forward) {
+            Some(if current.is_some() {
+                (at + 1).min(last)
+            } else {
+                0
+            })
+        } else if pressed(Key::Home) {
+            Some(0)
+        } else if pressed(Key::End) {
+            Some(last)
+        } else if pressed(Key::PageUp) {
+            Some(at.saturating_sub(page))
+        } else if pressed(Key::PageDown) {
+            Some(at.saturating_add(page).min(last))
         } else {
-            ui.label(RichText::new(tl!("Places using this file")).strong());
-            ScrollArea::vertical()
-                .id_salt("media_library_places")
-                .max_height(120.0)
-                .show(ui, |ui| {
-                    #[cfg(test)]
-                    crate::scroll_audit::record_scroll(
-                        ui.ctx(),
-                        ui.layer_id(),
-                        ui.clip_rect(),
-                        true,
-                        false,
-                    );
-                    for reference in selected_places {
-                        if ui.button(&reference.place).clicked() {
-                            go_to_place(editor, &reference);
-                        }
-                    }
-                });
+            None
+        }
+    });
+    if let Some((index, item)) = next
+        .and_then(|position| order.get(position))
+        .and_then(|index| Some((*index, items.get(*index)?)))
+    {
+        choose(editor, &item.src);
+        editor.ui.media_library.scroll_to_selected = true;
+        ui.memory_mut(|m| {
+            m.request_focus(item_id(index));
+            // The arrow is used up: egui must not move the focus once more with it.
+            m.move_focus(egui::FocusDirection::None);
+        });
+        return None;
+    }
+    let item = current
+        .and_then(|position| order.get(position))
+        .and_then(|index| items.get(*index))
+        .filter(|_| !searching)?;
+    if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Delete)) {
+        return Some(Action::DeleteSelected(item.src.clone()));
+    }
+    if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+        if let Some(reason) = insert_reason(editor) {
+            editor.set_status(reason);
+            return None;
+        }
+        return Some(Action::Insert(item.src.clone()));
+    }
+    None
+}
+
+/// The small picture of `item`, for the kinds that have one.
+fn small_picture(editor: &mut Editor, item: &Item) -> Option<Thumb> {
+    if item.kind != MediaKindFilter::Images {
+        return None;
+    }
+    let bytes = editor.media.get(&item.src)?;
+    Some(editor.media_library.thumbs.get(&item.src, bytes, THUMB_PX))
+}
+
+/// Draw a picture inside `rect`, whole and never larger than it is, or the icon of its kind.
+fn paint_picture(
+    ui: &Ui,
+    rect: Rect,
+    kind: MediaKindFilter,
+    vector: bool,
+    thumb: Option<Thumb>,
+    icon_size: f32,
+) {
+    let p = palette(ui.ctx());
+    if let Some(Thumb::Ready(texture, [width, height])) = thumb {
+        let (width, height) = (width.max(1) as f32, height.max(1) as f32);
+        let mut scale = (rect.width() / width).min(rect.height() / height);
+        if !vector {
+            scale = scale.min(1.0);
+        }
+        let place = Rect::from_center_size(rect.center(), vec2(width, height) * scale);
+        ui.painter().image(
+            texture,
+            place,
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+            Color32::WHITE,
+        );
+        return;
+    }
+    let (glyph, ink) = match thumb {
+        Some(Thumb::Broken) => (Icon::Warning, p.warning),
+        Some(_) => (kind.icon(), p.text_disabled),
+        None => (kind.icon(), p.text_secondary),
+    };
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        icon(glyph, icon_size).text().to_owned(),
+        FontId::new(icon_size, FontFamily::Name("phosphor".into())),
+        ink,
+    );
+}
+
+/// One line of text from the reading start of `rect`, cut with an ellipsis.
+fn paint_line(ui: &Ui, rect: Rect, text: &str, size: f32, ink: Color32) {
+    let mut job =
+        egui::text::LayoutJob::simple_singleline(text.to_owned(), FontId::proportional(size), ink);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width().max(1.0));
+    let galley = ui.painter().layout_job(job);
+    let x = if crate::i18n::is_rtl() {
+        rect.max.x - galley.size().x
+    } else {
+        rect.min.x
+    };
+    let y = rect.center().y - galley.size().y * 0.5;
+    ui.painter().galley(pos2(x, y), galley, ink);
+}
+
+/// The ground under a tile or row.
+fn cell_fill(ui: &Ui, response: &Response, selected: bool) -> Option<Color32> {
+    let p = palette(ui.ctx());
+    if response.is_pointer_button_down_on() {
+        Some(p.pressed)
+    } else if selected && response.hovered() {
+        Some(crate::widgets::selected_hover_fill(&p))
+    } else if selected {
+        Some(p.accent_subtle)
+    } else if response.hovered() {
+        Some(p.hover_raised)
+    } else {
+        None
+    }
+}
+
+fn used_text(used: usize) -> String {
+    if used == 0 {
+        tl!("Unused").to_owned()
+    } else {
+        crate::i18n::translate_with(
+            "Used by {count}",
+            &[("count", &crate::i18n::format_integer(used))],
+        )
+    }
+}
+
+/// The name without its folder.
+fn file_name(src: &str) -> &str {
+    src.rsplit('/').next().unwrap_or(src)
+}
+
+fn paint_tile(
+    ui: &Ui,
+    rect: Rect,
+    item: &Item,
+    response: &Response,
+    selected: bool,
+    thumb: Option<Thumb>,
+) {
+    let p = palette(ui.ctx());
+    let radius = CornerRadius::same(RADIUS_MD as u8);
+    if let Some(fill) = cell_fill(ui, response, selected) {
+        ui.painter().rect_filled(rect, radius, fill);
+    }
+    let inner = rect.shrink(SPACE_SM);
+    let picture = Rect::from_min_size(inner.min, vec2(inner.width(), TILE_PICTURE));
+    ui.painter()
+        .rect_filled(picture, CornerRadius::same(RADIUS_SM as u8), p.input);
+    paint_picture(
+        ui,
+        picture.shrink(2.0),
+        item.kind,
+        is_svg(&item.src),
+        thumb,
+        30.0,
+    );
+    if selected {
+        ui.painter()
+            .rect_stroke(rect, radius, Stroke::new(1.0, p.accent), StrokeKind::Inside);
+    }
+    let name = Rect::from_min_size(
+        pos2(inner.min.x + 2.0, picture.max.y + SPACE_SM),
+        vec2(inner.width() - 4.0, 20.0),
+    );
+    paint_line(ui, name, file_name(&item.src), SIZE_BODY, p.text);
+    let under = Rect::from_min_size(
+        pos2(name.min.x, name.max.y),
+        vec2(name.width(), (inner.max.y - name.max.y).max(1.0)),
+    );
+    let ink = if item.used == 0 {
+        p.warning
+    } else {
+        p.text_secondary
+    };
+    paint_line(ui, under, &used_text(item.used), SIZE_SMALL, ink);
+}
+
+/// The columns of the list from the reading start: name, kind, size and uses. A narrow list
+/// leaves the kind out.
+fn list_columns(rect: Rect) -> [Option<Rect>; 4] {
+    let start = ROW_HEIGHT + SPACE_SM;
+    let width = rect.width();
+    let kind = if width >= 420.0 { 90.0 } else { 0.0 };
+    let size = 80.0;
+    let used = 90.0;
+    let name = (width - start - kind - size - used - SPACE_MD).max(40.0);
+    let place = |from: f32, wide: f32| {
+        let wide = (wide - SPACE_MD).max(1.0);
+        let x = if crate::i18n::is_rtl() {
+            rect.max.x - from - wide
+        } else {
+            rect.min.x + from
+        };
+        Rect::from_min_size(pos2(x, rect.min.y), vec2(wide, rect.height()))
+    };
+    [
+        Some(place(start, name)),
+        (kind > 0.0).then(|| place(start + name, kind)),
+        Some(place(start + name + kind, size)),
+        Some(place(start + name + kind + size, used)),
+    ]
+}
+
+fn list_header(ui: &mut Ui, width: f32) {
+    let p = palette(ui.ctx());
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 22.0), Sense::hover());
+    let titles = [tl!("Name"), tl!("Kind"), tl!("Size"), tl!("Used by")];
+    for (column, title) in list_columns(rect).into_iter().zip(titles) {
+        if let Some(column) = column {
+            paint_line(ui, column, title, SIZE_SMALL, p.text_secondary);
         }
     }
+    ui.painter()
+        .hline(rect.x_range(), rect.max.y, Stroke::new(1.0, p.border));
+}
 
-    ui.separator();
-    let total: u64 = editor
-        .media
-        .iter()
-        .map(|(_, bytes)| u64::try_from(bytes.len()).unwrap_or(u64::MAX))
-        .fold(0u64, u64::saturating_add);
-    ui.horizontal(|ui| {
-        ui.label(crate::i18n::trn_count(
-            editor.media.len(),
-            "{n} file",
-            "{n} files",
+fn paint_row(
+    ui: &Ui,
+    rect: Rect,
+    item: &Item,
+    response: &Response,
+    selected: bool,
+    thumb: Option<Thumb>,
+) {
+    let p = palette(ui.ctx());
+    if let Some(fill) = cell_fill(ui, response, selected) {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(RADIUS_SM as u8), fill);
+    }
+    let side = ROW_HEIGHT - 6.0;
+    let x = if crate::i18n::is_rtl() {
+        rect.max.x - 3.0 - side
+    } else {
+        rect.min.x + 3.0
+    };
+    let picture = Rect::from_min_size(pos2(x, rect.min.y + 3.0), vec2(side, side));
+    paint_picture(ui, picture, item.kind, is_svg(&item.src), thumb, 20.0);
+    let used_ink = if item.used == 0 {
+        p.warning
+    } else {
+        p.text_secondary
+    };
+    let texts = [
+        (item.src.clone(), p.text),
+        (crate::tl!(item.kind.label()).to_owned(), p.text_secondary),
+        (format_size(item.size), p.text_secondary),
+        (used_text(item.used), used_ink),
+    ];
+    for (column, (text, ink)) in list_columns(rect).into_iter().zip(texts) {
+        if let Some(column) = column {
+            paint_line(ui, column, &text, SIZE_BODY, ink);
+        }
+    }
+}
+
+/// The chosen file: its picture or player, what it is, what can be done with it, and the
+/// places that use it.
+fn details(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
+    let p = palette(ui.ctx());
+    let items = Arc::clone(&editor.ui.media_library.index.items);
+    let item = editor
+        .ui
+        .media_library
+        .selected
+        .as_deref()
+        .and_then(|src| items.iter().find(|item| item.src == src));
+    let Some(item) = item else {
+        let text = if editor.media.is_empty() {
+            ""
+        } else {
+            tl!("Choose a file to see it here, with the slides that use it.")
+        };
+        ui.add(Label::new(RichText::new(text).color(p.text_secondary)).wrap());
+        return None;
+    };
+    let height = ui.available_height().max(60.0);
+    crate::dialog::apply_thin_scrollbar(&mut ui.spacing_mut().scroll);
+    ScrollArea::vertical()
+        .id_salt("media_library_details")
+        .auto_shrink([false, false])
+        .max_height(height)
+        .show(ui, |ui| {
+            #[cfg(test)]
+            crate::scroll_audit::record_scroll(
+                ui.ctx(),
+                ui.layer_id(),
+                ui.clip_rect(),
+                true,
+                false,
+            );
+            let natural = preview(editor, ui, item);
+            ui.add_space(SPACE_SM);
+            ui.add(Label::new(RichText::new(&item.src).strong()).wrap());
+            facts(editor, ui, item, natural);
+            ui.add_space(SPACE_SM);
+            let action = file_actions(editor, ui, item);
+            ui.add_space(SPACE_MD);
+            places(editor, ui, item).or(action)
+        })
+        .inner
+}
+
+/// The larger picture, or the newest frame of a video that plays. Returns the size of a
+/// picture as drawn, when it is known.
+fn preview(editor: &mut Editor, ui: &mut Ui, item: &Item) -> Option<[u32; 2]> {
+    let p = palette(ui.ctx());
+    let height = if item.kind == MediaKindFilter::Images || item.kind == MediaKindFilter::Video {
+        170.0
+    } else {
+        72.0
+    };
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    ui.painter()
+        .rect_filled(rect, CornerRadius::same(RADIUS_MD as u8), p.input);
+    let inner = rect.shrink(SPACE_SM);
+    if let Some(now) = editor.media_library.now.as_ref()
+        && let Some(frame) = editor
+            .media_library
+            .player
+            .as_ref()
+            .and_then(|player| player.video_frame_for(PLAY_ID, now.playhead_ms))
+        && let Some(MediaView::Ready { texture, size }) =
+            editor.media_cache.video_texture(ui.ctx(), PLAY_ID, &frame)
+    {
+        let shown = Thumb::Ready(texture.id(), size);
+        paint_picture(ui, inner, item.kind, false, Some(shown), 40.0);
+        return None;
+    }
+    let mut natural = None;
+    let mut thumb = small_picture(editor, item);
+    if thumb.is_some()
+        && let Some(bytes) = editor.media.get(&item.src)
+    {
+        let large = editor
+            .media_library
+            .thumbs
+            .get(&item.src, bytes, PREVIEW_PX);
+        // The small picture stands in while the larger one is on its way.
+        if large != Thumb::Waiting {
+            thumb = Some(large);
+        }
+    }
+    if let Some(Thumb::Ready(_, size)) = thumb {
+        natural = Some(size);
+    }
+    paint_picture(ui, inner, item.kind, is_svg(&item.src), thumb, 40.0);
+    natural
+}
+
+/// Kind, dimensions, file size and length.
+fn facts(editor: &mut Editor, ui: &mut Ui, item: &Item, natural: Option<[u32; 2]>) {
+    let p = palette(ui.ctx());
+    let mut lines = vec![(tl!("Kind"), crate::tl!(item.kind.label()).to_owned())];
+    if let Some([width, height]) = natural {
+        lines.push((
+            tl!("Dimensions"),
+            crate::i18n::translate_with(
+                "{width} × {height} px",
+                &[
+                    ("width", &width.to_string()),
+                    ("height", &height.to_string()),
+                ],
+            ),
         ));
-        ui.with_layout(crate::i18n::trailing_layout(), |ui| {
-            ui.label(crate::i18n::translate_with(
-                "Total {size}",
-                &[("size", &format_size_usize(total))],
-            ));
+    }
+    lines.push((tl!("File size"), format_size(item.size)));
+    if let Some(ms) = length_ms(editor, ui.ctx(), item) {
+        let ms = u32::try_from(ms).unwrap_or(u32::MAX);
+        lines.push((tl!("Length"), crate::timeline::format_timeline_ms(ms)));
+    }
+    for (name, value) in lines {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(name).color(p.text_secondary));
+            ui.label(value);
         });
-    });
-    ui.label(
-        RichText::new(tl!("File operations are not undoable."))
-            .size(SIZE_SMALL)
-            .color(p.text_tertiary),
-    );
+    }
+}
 
+/// How long a sound or a video lasts, once it has been read away from the interface thread.
+fn length_ms(editor: &mut Editor, ctx: &Context, item: &Item) -> Option<u64> {
+    match item.kind {
+        MediaKindFilter::Audio => {
+            editor.ensure_audio_waveform(&item.src);
+            editor.audio_durations.get(&item.src).copied().flatten()
+        }
+        MediaKindFilter::Video => {
+            let known = editor
+                .video_durations
+                .lock()
+                .ok()
+                .and_then(|map| map.get(&item.src).copied());
+            if let Some(length) = known {
+                return length;
+            }
+            if editor.media_library.probing.as_deref() != Some(&item.src)
+                && !cfg!(target_arch = "wasm32")
+            {
+                editor.media_library.probing = Some(item.src.clone());
+                let bytes = Arc::clone(editor.media.get(&item.src)?);
+                let durations = Arc::clone(&editor.video_durations);
+                let (src, ctx) = (item.src.clone(), ctx.clone());
+                let started = std::thread::Builder::new()
+                    .name("media-length".to_owned())
+                    .spawn(move || {
+                        let ms =
+                            coursecraft_playback::media_duration_ms(MediaKind::Video, &src, &bytes);
+                        if let Ok(mut map) = durations.lock() {
+                            map.insert(src, ms);
+                        }
+                        ctx.request_repaint();
+                    });
+                drop(started);
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+/// Play, Replace, Save to disk and Delete for the chosen file.
+fn file_actions(editor: &Editor, ui: &mut Ui, item: &Item) -> Option<Action> {
+    let mut action = None;
+    let src = item.src.as_str();
+    ui.horizontal_wrapped(|ui| {
+        let button = |ui: &mut Ui, text: &str, reason: Option<&str>, hint: &str| {
+            let response = ui.add_enabled(
+                reason.is_none(),
+                Button::new(text).min_size(vec2(0.0, CONTROL_COMPACT)),
+            );
+            let response = match reason {
+                Some(reason) => response.on_disabled_hover_text(reason),
+                None if hint.is_empty() => response,
+                None => response.on_hover_text(hint),
+            };
+            response.clicked()
+        };
+        if matches!(item.kind, MediaKindFilter::Audio | MediaKindFilter::Video) {
+            let playing = editor
+                .media_library
+                .now
+                .as_ref()
+                .is_some_and(|now| now.src == src);
+            let label = if playing { tl!("Stop") } else { tl!("Play") };
+            let reason = cfg!(target_arch = "wasm32").then(|| tl!("Available in the desktop app"));
+            if button(ui, label, reason, "") {
+                action = Some(Action::TogglePlay(src.to_owned()));
+            }
+        }
+        let reason = (!file_ops(editor)).then(|| tl!("Available in the desktop app"));
+        if button(ui, tl!("Replace file…"), reason, "") {
+            action = Some(Action::Replace(src.to_owned()));
+        }
+        let reason = src
+            .ends_with('/')
+            .then(|| tl!("This entry has no file to save"));
+        if button(
+            ui,
+            tl!("Save to disk…"),
+            reason,
+            tl!("Save a copy of this file to your computer"),
+        ) {
+            action = Some(Action::Export(src.to_owned()));
+        }
+        if crate::quiet_button_enabled(
+            ui,
+            tl!("Delete"),
+            crate::QuietTone::Danger,
+            item.used == 0,
+            tl!("Delete is only available for files nothing uses"),
+        )
+        .clicked()
+        {
+            action = Some(Action::DeleteSelected(src.to_owned()));
+        }
+    });
     action
+}
+
+/// Where the chosen file is used, with a way to go there.
+fn places(editor: &Editor, ui: &mut Ui, item: &Item) -> Option<Action> {
+    let p = palette(ui.ctx());
+    let sidecar = editor.ui.media_library.index.sidecars.contains(&item.src);
+    let owner = item
+        .src
+        .strip_suffix(coursecraft_course::TRANSCRIPT_SIDECAR_SUFFIX)
+        .filter(|_| sidecar);
+    let references = Arc::clone(&editor.ui.media_refs_cache.references);
+    let mut used = references
+        .iter()
+        .filter(|reference| {
+            reference_matches(&reference.src, &item.src) || owner == Some(reference.src.as_str())
+        })
+        .peekable();
+    if used.peek().is_none() {
+        let text = if sidecar {
+            tl!("This file is kept with its media asset.")
+        } else {
+            tl!("Nothing uses this file yet.")
+        };
+        ui.add(Label::new(RichText::new(text).color(p.text_secondary)).wrap());
+        return None;
+    }
+    ui.label(RichText::new(tl!("Places using this file")).strong());
+    let mut action = None;
+    for reference in used {
+        if reference.slide.is_none() {
+            ui.add(Label::new(&reference.place).wrap());
+            continue;
+        }
+        let link = ui.add(
+            Button::new(RichText::new(&reference.place).color(p.accent_text))
+                .wrap()
+                .min_size(vec2(0.0, CONTROL_COMPACT)),
+        );
+        if crate::widgets::with_pointer(link, true).clicked() {
+            action = Some(Action::GoTo(reference.clone()));
+        }
+    }
+    action
+}
+
+/// Play `src` from its start, or stop it when it is the one playing.
+fn toggle_play(editor: &mut Editor, src: &str) {
+    let was = editor
+        .media_library
+        .now
+        .as_ref()
+        .is_some_and(|now| now.src == src);
+    editor.media_library.stop_playing();
+    if was {
+        return;
+    }
+    let kind = match kind_for(src) {
+        MediaKindFilter::Audio => MediaKind::Audio,
+        MediaKindFilter::Video => MediaKind::Video,
+        _ => return,
+    };
+    let Some(bytes) = editor.media.get(src).map(Arc::clone) else {
+        return;
+    };
+    editor.stop_clip_play();
+    editor.timeline_playback.pause_play();
+    let spec = TrackSpec {
+        object_id: PLAY_ID.to_owned(),
+        src: src.to_owned(),
+        kind,
+        timing: coursecraft_course::Timing::default(),
+        trim: None,
+        cuts: Vec::new(),
+        rate: 1.0,
+    };
+    let now_mono = editor.timeline_mono_ms;
+    editor
+        .media_library
+        .player
+        .get_or_insert_with(TimelinePlayback::create_default)
+        .start_clip(PLAY_ID, &spec, bytes, 1.0, now_mono);
+    editor.media_library.now = Some(Playing {
+        src: src.to_owned(),
+        generation: editor.media.generation(),
+        playhead_ms: 0,
+        started_mono: now_mono,
+        has_position: false,
+    });
+}
+
+/// Move the player on, or stop it when another file is chosen or the clip ended.
+fn tick_player(editor: &mut Editor, ctx: &Context) {
+    let now_mono = editor.timeline_mono_ms;
+    let selected = editor.ui.media_library.selected.as_deref();
+    let runtime = &mut editor.media_library;
+    let (Some(now), Some(player)) = (runtime.now.as_mut(), runtime.player.as_mut()) else {
+        return;
+    };
+    if selected != Some(&now.src) || now.generation != editor.media.generation() {
+        runtime.stop_playing();
+        return;
+    }
+    let next = player.tick(now.playhead_ms, now_mono, u32::MAX);
+    let finished = !player.is_playing() || player.clip_finished();
+    now.has_position |= player.clip_has_position(PLAY_ID);
+    let timed_out = !now.has_position
+        && now_mono.saturating_sub(now.started_mono)
+            >= crate::timeline_playback::DEFAULT_VIDEO_DECODE_TIMEOUT_MS;
+    let failed =
+        player.clip_error(PLAY_ID).is_some() || (finished && now.playhead_ms == 0) || timed_out;
+    let no_device = player.has_no_device();
+    now.playhead_ms = next;
+    if failed {
+        let message = if no_device {
+            tl!("No audio output device")
+        } else {
+            tl!("Could not play this clip")
+        };
+        runtime.stop_playing();
+        editor.set_status(message);
+    } else if finished {
+        runtime.stop_playing();
+    }
+    ctx.request_repaint();
 }
 
 fn apply(editor: &mut Editor, action: Option<Action>) {
@@ -561,14 +1501,14 @@ fn apply(editor: &mut Editor, action: Option<Action>) {
         return;
     };
     match action {
+        Action::GoTo(reference) => go_to_place(editor, &reference),
+        Action::TogglePlay(src) => toggle_play(editor, &src),
         Action::Import => editor.request(EditorRequest::PickMediaFiles),
         Action::Insert(src) => insert_on_slide(editor, &src),
         Action::Replace(src) => editor.request(EditorRequest::ReplaceMediaFile { src }),
         Action::Export(src) => editor.request(EditorRequest::ExportMedia { src }),
         Action::DeleteSelected(src) => {
-            let references = media_references(&editor.session.course);
-            let licences = protected_sidecars(editor);
-            if editor.media.contains(&src) && used_count(&references, &licences, &src) == 0 {
+            if is_unused(editor, &src) {
                 editor.ui.media_library.confirm = Some(DeleteTarget::Selected(src));
             } else {
                 editor.set_status(tl!("That file is used; remove its references first."));
@@ -590,9 +1530,7 @@ fn show_confirm(editor: &mut Editor, ctx: &Context) {
     };
     let to_delete = match &target {
         DeleteTarget::Selected(src) => {
-            let references = media_references(&editor.session.course);
-            let licences = protected_sidecars(editor);
-            if editor.media.contains(src) && used_count(&references, &licences, src) == 0 {
+            if is_unused(editor, src) {
                 vec![src.clone()]
             } else {
                 Vec::new()
@@ -627,6 +1565,9 @@ fn show_confirm(editor: &mut Editor, ctx: &Context) {
         editor
             .media
             .retain(|(src, _)| !to_delete.iter().any(|deleted| deleted == src));
+        for src in &to_delete {
+            editor.media_library.kept.remove(src);
+        }
         editor.media_cache = coursecraft_render::MediaCache::new();
         editor.clear_transcript_cache();
         if editor
@@ -776,63 +1717,6 @@ fn go_to_place(editor: &mut Editor, reference: &MediaReference) {
     }
 }
 
-fn paint_thumbnail(
-    editor: &mut Editor,
-    ui: &mut Ui,
-    src: &str,
-    kind: MediaKindFilter,
-    selected: bool,
-) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::click());
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(
-            egui::Role::Button,
-            true,
-            craft_i18n::fmt(crate::tl!("Select media {name}"), &[("name", src)]),
-        )
-    });
-    let p = palette(ui.ctx());
-    let fill = if selected {
-        p.accent_subtle
-    } else if response.hovered() {
-        p.hover_raised
-    } else {
-        p.hover
-    };
-    ui.painter()
-        .rect_filled(rect, egui::CornerRadius::same(RADIUS_SM as u8), fill);
-    if kind == MediaKindFilter::Images {
-        let source = MemoryMediaSource::from_store(&editor.media);
-        if let MediaView::Ready { texture, size } =
-            editor
-                .media_cache
-                .texture_for(ui.ctx(), src, &source, (40, 40))
-        {
-            let dest = coursecraft_render::paint::image_dest_rect(
-                rect,
-                (size[0] as f32, size[1] as f32),
-                None,
-            )
-            .unwrap_or(rect);
-            ui.painter().image(
-                texture.id(),
-                dest,
-                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                Color32::WHITE,
-            );
-            return response;
-        }
-    }
-    ui.painter().text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        icon(kind.icon(), 22.0).text().to_owned(),
-        FontId::new(22.0, FontFamily::Name("phosphor".into())),
-        p.text_secondary,
-    );
-    response
-}
-
 pub(crate) fn kind_for(src: &str) -> MediaKindFilter {
     let extension = src
         .rsplit_once('.')
@@ -867,32 +1751,64 @@ fn reference_matches(reference: &str, src: &str) -> bool {
 }
 
 /// Optional font licences and transcripts belong to referenced media.
-fn protected_sidecars(editor: &Editor) -> std::collections::BTreeSet<String> {
+fn protected_sidecars(editor: &Editor) -> BTreeSet<String> {
     let course = &editor.session.course;
     let mut keys = coursecraft_course::font_licence_keys(course);
     keys.extend(coursecraft_course::transcript_sidecar_keys(course));
     keys
 }
 
-fn used_count(
-    references: &[MediaReference],
-    licences: &std::collections::BTreeSet<String>,
-    src: &str,
-) -> usize {
-    let refs = references
-        .iter()
-        .filter(|reference| reference_matches(&reference.src, src))
-        .count();
-    refs.saturating_add(usize::from(licences.contains(src)))
+/// How often each file is used, looked up without walking every reference for every file.
+struct Uses<'a> {
+    files: std::collections::HashMap<&'a str, usize>,
+    /// Web folders, which stand for every file under them.
+    folders: Vec<&'a str>,
+    sidecars: &'a BTreeSet<String>,
+}
+
+impl<'a> Uses<'a> {
+    fn new(references: &'a [MediaReference], sidecars: &'a BTreeSet<String>) -> Self {
+        let mut files = std::collections::HashMap::new();
+        let mut folders = Vec::new();
+        for reference in references {
+            if reference.src.ends_with('/') {
+                folders.push(reference.src.as_str());
+            } else {
+                *files.entry(reference.src.as_str()).or_insert(0) += 1;
+            }
+        }
+        Self {
+            files,
+            folders,
+            sidecars,
+        }
+    }
+
+    fn count(&self, src: &str) -> usize {
+        self.files.get(src).copied().unwrap_or(0)
+            + self
+                .folders
+                .iter()
+                .filter(|folder| src.starts_with(**folder))
+                .count()
+            + usize::from(self.sidecars.contains(src))
+    }
+}
+
+fn is_unused(editor: &Editor, src: &str) -> bool {
+    let references = media_references(&editor.session.course);
+    editor.media.contains(src)
+        && Uses::new(&references, &protected_sidecars(editor)).count(src) == 0
 }
 
 pub(crate) fn unused_srcs(editor: &Editor) -> Vec<String> {
     let references = media_references(&editor.session.course);
-    let licences = protected_sidecars(editor);
+    let sidecars = protected_sidecars(editor);
+    let uses = Uses::new(&references, &sidecars);
     editor
         .media
         .iter()
-        .filter(|(src, _)| used_count(&references, &licences, src) == 0)
+        .filter(|(src, _)| uses.count(src) == 0)
         .map(|(src, _)| src.clone())
         .collect()
 }

@@ -3521,7 +3521,7 @@ fn show_drag_drop(
     // The three option checkboxes
     ui.horizontal_wrapped(|ui| {
         let mut snap = editor.ui.question.snap_to_center;
-        if crate::widgets::checkbox(ui, &mut snap, crate::tl!("Snap to center")).changed() {
+        if crate::widgets::checkbox(ui, &mut snap, crate::tl!("Snap to centre")).changed() {
             editor.ui.question.snap_to_center = snap;
             structural.push((
                 "question.set_drag_options",

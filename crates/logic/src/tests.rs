@@ -3523,6 +3523,7 @@ fn move_on_path_and_animation_completes_suite() {
     obj.timing.start_ms = 0;
     obj.motion_paths = vec![
         MotionPath {
+            clock: Default::default(),
             start_ms: None,
             id: "p1".into(),
             points: vec![Point { x: 0.0, y: 0.0 }, Point { x: 200.0, y: 0.0 }],
@@ -3538,6 +3539,7 @@ fn move_on_path_and_animation_completes_suite() {
             speed_px_s: None,
         },
         MotionPath {
+            clock: Default::default(),
             start_ms: None,
             id: "p2".into(),
             points: vec![Point { x: 0.0, y: 0.0 }, Point { x: 0.0, y: 100.0 }],
@@ -3642,6 +3644,7 @@ fn motion_path_pausing_and_timeline_end_and_reset() {
     let obj = s.objects.iter_mut().find(|o| o.id == "btn-start").unwrap();
     obj.timing.start_ms = 0;
     obj.motion_paths = vec![MotionPath {
+        clock: Default::default(),
         start_ms: None,
         id: "p1".into(),
         points: vec![Point { x: 0.0, y: 0.0 }, Point { x: 200.0, y: 0.0 }],
@@ -3847,6 +3850,7 @@ fn entrance_trigger_ignores_path_and_exit_completions() {
         paragraph_starts_ms: None,
     });
     obj.motion_paths.push(MotionPath {
+        clock: Default::default(),
         start_ms: None,
         id: "path1".into(),
         points: vec![Point { x: 0.0, y: 0.0 }, Point { x: 100.0, y: 0.0 }],
@@ -3901,6 +3905,7 @@ fn motion_path_runtime_state_not_in_suspend_data() {
     let obj = s.objects.iter_mut().find(|o| o.id == "btn-start").unwrap();
     obj.timing.start_ms = 0;
     obj.motion_paths = vec![MotionPath {
+        clock: Default::default(),
         start_ms: None,
         id: "p1".into(),
         points: vec![Point { x: 0.0, y: 0.0 }, Point { x: 200.0, y: 0.0 }],
@@ -3945,6 +3950,14 @@ fn quiz_with(question: serde_json::Value) -> Course {
     let q = serde_json::from_value(question).unwrap();
     c.slide_mut("s-quiz").unwrap().question = Some(q);
     c
+}
+
+/// Leave the question to the player bar's Submit button.
+fn drop_own_submit(c: &mut Course) {
+    c.slide_mut("s-quiz")
+        .unwrap()
+        .triggers
+        .retain(|t| t.action != Action::SubmitQuestion);
 }
 
 fn open_quiz(c: &Course) -> Player<'_> {
@@ -5558,6 +5571,7 @@ fn the_bar_submit_grades_and_gives_way_to_navigation() {
 fn rel0190_f3_bar_submit_waits_while_a_choice_feedback_layer_is_visible() {
     let mut c = true_false_course();
     c.player.show_submit = true;
+    drop_own_submit(&mut c);
     {
         let slide = c.slide_mut("s-quiz").expect("quiz slide");
         slide.layers.push(
@@ -5615,6 +5629,7 @@ fn rel0190_f3_bar_submit_waits_while_a_freeform_object_feedback_layer_is_visible
         "object_feedback": [{ "object": "a", "layer": "fb-a" }]
     }));
     c.player.show_submit = true;
+    drop_own_submit(&mut c);
     add_objects(
         &mut c,
         serde_json::json!([
@@ -13583,6 +13598,7 @@ fn w01_next_wake_ms_immediate_during_entrance_exit_and_motion_path() {
         .find(|o| o.id == "btn-move")
         .expect("btn-move");
     btn.motion_paths = vec![MotionPath {
+        clock: Default::default(),
         start_ms: None,
         id: "p1".into(),
         points: vec![Point { x: 0.0, y: 0.0 }, Point { x: 120.0, y: 0.0 }],

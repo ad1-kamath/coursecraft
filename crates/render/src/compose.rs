@@ -3407,6 +3407,26 @@ fn drawn_state<'a>(player: &'a Player<'_>, object: &'a Object) -> &'a str {
     }
 }
 
+/// A button that is only an outline has a label meant for the slide behind it. When the hover
+/// or the pressed state fills the button, the label must read on that.
+fn read_on_state_fill(
+    style: Option<&mut ResolvedButtonTextStyle>,
+    runs: &mut [ResolvedTextRun],
+    own_fill: Option<egui::Color32>,
+    state_fill: Option<egui::Color32>,
+) {
+    let outlined = own_fill.is_some_and(|own| own.a() == 0);
+    let Some(fill) = state_fill.filter(|fill| outlined && fill.a() >= 128) else {
+        return;
+    };
+    if let Some(style) = style {
+        style.color = crate::paint::readable(style.color, fill, 4.5);
+    }
+    for run in runs {
+        run.color = crate::paint::readable(run.color, fill, 4.5);
+    }
+}
+
 fn compose_object_opts(
     object: &Object,
     current_state: &str,
@@ -3502,7 +3522,7 @@ fn compose_object_opts(
             let effective_style = style.as_ref();
             let text_style =
                 effective_style.map(|st| resolve_button_text_style(st, theme, default_txt_color));
-            let (resolved_label, runs, auto_ink) = resolve_button_label_runs(
+            let (resolved_label, mut runs, auto_ink) = resolve_button_label_runs(
                 label,
                 resolved_label,
                 effective_style,
@@ -3511,6 +3531,9 @@ fn compose_object_opts(
                 (default_txt_color, default_btn_color, theme),
                 opts.visited_links,
             );
+            let mut text_style = text_style;
+            let own_fill = fill_style.is_none().then(|| parse_color(fill)).flatten();
+            read_on_state_fill(text_style.as_mut(), &mut runs, own_fill, state_fill);
             Visual::Button {
                 label: resolved_label,
                 runs,
@@ -7122,6 +7145,7 @@ fn compose_inner(
     // Before `apply_panels`, which may insert scrollbar copies and so move the
     // index where the layer items start.
     raise_dropped_drag_items(player, slide, base_hidden, layers_start, &mut items);
+    raise_dropped_objects(player, slide, layers_start, &mut items);
     apply_panels(player, slide, &mut items, layers_start);
     remap_interactive_group_hits(player, &mut items);
     ground_charts(
@@ -7164,6 +7188,58 @@ fn raise_dropped_drag_items(
     *items = rest;
     items.extend(dropped);
     items.extend(layer_items);
+}
+
+/// A draggable object left on one of its targets paints and takes presses just above that
+/// target. It keeps its place among the other objects, and never leaves the base slide or the
+/// layers for the other. `layers_start` is the index of the first layer item.
+fn raise_dropped_objects(
+    player: &Player<'_>,
+    slide: &Slide,
+    layers_start: usize,
+    items: &mut Vec<DrawItem>,
+) {
+    if player.state().object_positions.is_empty() {
+        return;
+    }
+    let of = |item: &DrawItem, id: &str| matches!(&item.owner, ItemOwner::Object(o) if o == id);
+    let split = layers_start.min(items.len());
+    let mut dropped: Vec<(usize, &str, &[String])> = player
+        .state()
+        .object_positions
+        .keys()
+        .filter_map(|id| {
+            let drag = slide.object(id)?.0.drag.as_ref()?;
+            let at = items.iter().position(|item| of(item, id))?;
+            Some((at, id.as_str(), drag.targets.as_slice()))
+        })
+        .collect();
+    // The topmost goes first, so that two objects on one target keep their order.
+    dropped.sort_by_key(|(at, ..)| std::cmp::Reverse(*at));
+    for (_, id, targets) in dropped {
+        let Some(at) = items.iter().position(|item| of(item, id)) else {
+            continue;
+        };
+        let Some(centre) = items.get(at).map(|item| item.rect.center()) else {
+            continue;
+        };
+        let above = items.iter().enumerate().rposition(|(index, item)| {
+            index > at
+                && (index < split) == (at < split)
+                && targets
+                    .iter()
+                    .any(|target| target != id && of(item, target))
+                && item.rect.contains(centre)
+        });
+        let Some(above) = above else { continue };
+        let tail = items.split_off(above + 1);
+        let (own, rest): (Vec<_>, Vec<_>) = std::mem::take(items)
+            .into_iter()
+            .partition(|item| of(item, id));
+        *items = rest;
+        items.extend(own);
+        items.extend(tail);
+    }
 }
 
 /// Replace `%Name%` tokens in every text a draw item carries with the variable's value.

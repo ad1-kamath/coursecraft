@@ -96,6 +96,8 @@ pub(crate) struct NudgeBurst {
     pub ids: Vec<String>,
     /// `UiState::current_time` of the nudge.
     pub time: f64,
+    /// The keys resized the objects instead of moving them.
+    pub resize: bool,
 }
 
 /// A drawing tool in the gallery's Draw group.
@@ -486,6 +488,9 @@ pub struct CourseUiState {
     pub(crate) pending_undo_redo: bool,
     /// The last arrow-key nudge, so a held key stays one undo step.
     pub(crate) nudge_burst: Option<NudgeBurst>,
+    /// The slide and id of the shape just drawn: while it stays the only selected object,
+    /// typing goes into it.
+    pub(crate) fresh_shape: Option<(String, String)>,
     /// The slide at the moving end of a Shift+arrow range in the slide list.
     pub(crate) slides_cursor: Option<String>,
     /// Mouse-wheel distance gathered over the scene combo, not yet worth a step.
@@ -806,6 +811,7 @@ impl Default for CourseUiState {
             last_known_slides: Vec::new(),
             pending_undo_redo: false,
             nudge_burst: None,
+            fresh_shape: None,
             slides_cursor: None,
             scene_wheel_accum: 0.0,
             slides_scroll_stalled: 0,
@@ -1122,6 +1128,8 @@ pub struct UiState {
     /// cells or Shift+Arrow); `None` selects [`Self::table_cell`] alone.
     pub table_cell_focus: Option<(usize, usize)>,
     pub timeline: TimelineState,
+    /// The timeline's scale, a program setting.
+    pub timeline_scale: crate::TimelineScale,
     pub trigger_form: Option<TriggerFormState>,
     /// A Replace Picture waiting for the author to crop or keep the new shape.
     pub replace_crop: Option<crate::replace_crop::ReplaceCrop>,
@@ -1206,6 +1214,7 @@ impl Default for UiState {
             table_cell: None,
             table_cell_focus: None,
             timeline: TimelineState::default(),
+            timeline_scale: crate::TimelineScale::default(),
             trigger_form: None,
             replace_crop: None,
             last_shrunk_note: None,

@@ -750,13 +750,11 @@ pub fn show_translate_window(
     refresh_problems(editor);
     let gone = language_is_gone(editor);
 
-    let _screen = ctx.content_rect();
     let max_height = crate::dialog::dialog_area(ctx).height().max(300.0);
     let ready = editor.ai_ready();
     let units_count = editor.ui.translate.units.len();
     let translated = translated_count(editor);
     let attention = attention_count(editor);
-    let table_height = (max_height - 380.0).max(160.0);
     let only_attention = editor.ui.translate.only_attention;
     let visible: Vec<usize> = editor
         .ui
@@ -789,7 +787,8 @@ pub fn show_translate_window(
         frame
             .default_size(vec2(
                 crate::dialog::DIALOG_LARGE,
-                crate::dialog::DIALOG_LARGE_HEIGHT,
+                // Room for several texts, on a screen that has it.
+                (max_height * 0.9).clamp(crate::dialog::DIALOG_LARGE_HEIGHT, 800.0),
             ))
             .pinned_top()
             .fills()
@@ -970,14 +969,11 @@ pub fn show_translate_window(
                         ui.label(RichText::new(crate::tl!("Target")).strong());
                     });
 
-                    let avail_table_height = coursecraft_course::safe_clamp(
-                        ui.available_height() - 48.0,
-                        40.0,
-                        table_height,
-                    );
+                    // The rest of the window, so the list grows with it.
                     ScrollArea::vertical()
                         .id_salt("translate_review_rows")
-                        .max_height(avail_table_height)
+                        .auto_shrink([true, false])
+                        .max_height(ui.available_height().max(40.0))
                         .show_rows(ui, ROW_HEIGHT, visible.len(), |ui, range| {
                             for visible_index in range {
                                 let Some(&row_index) = visible.get(visible_index) else {

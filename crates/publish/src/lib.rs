@@ -55,6 +55,8 @@ mod language_tests;
 #[cfg(test)]
 mod m110_s6_tests;
 #[cfg(test)]
+mod m115_player_tests;
+#[cfg(test)]
 mod m85_compression_tests;
 #[cfg(test)]
 mod player_label_tests;
@@ -457,6 +459,10 @@ pub struct PackageInput<'a> {
 pub enum PublishError {
     #[error("player files must contain index.html")]
     MissingIndexHtml,
+    #[error(
+        "the web player and CourseCraft are from different versions, so the published course may not open. Build the player again with `cargo xtask build-player`, then publish again"
+    )]
+    OtherPlayer,
     #[error("unsafe path for object {object}: {src}")]
     UnsafePath { object: String, src: String },
     #[error("missing media file for object {object}: {src}")]
@@ -1625,6 +1631,20 @@ fn push_media_entry(
     Ok(done_bytes)
 }
 
+/// A player's wasm file is far larger than this; anything smaller is not one.
+const MIN_PLAYER_WASM: usize = 1024 * 1024;
+
+/// Whether the player was built from other sources than this program. Its wasm file carries
+/// the format it reads ([`coursecraft_course::FORMAT_STAMP`]); an old one carries none.
+fn is_other_player(player_files: &[PackageFile]) -> bool {
+    let stamp = coursecraft_course::FORMAT_STAMP.as_bytes();
+    player_files
+        .iter()
+        .filter(|f| f.path.to_ascii_lowercase().ends_with(".wasm"))
+        .filter(|f| f.bytes.len() >= MIN_PLAYER_WASM && f.bytes.starts_with(b"\0asm"))
+        .any(|f| !f.bytes.windows(stamp.len()).any(|part| part == stamp))
+}
+
 /// The files of the player folder, checked: every path is safe and `index.html` is there.
 fn player_package_files(
     player_files: &[PackageFile],
@@ -1659,6 +1679,9 @@ fn player_package_files(
 
     if !has_index {
         return Err(PublishError::MissingIndexHtml);
+    }
+    if is_other_player(player_files) {
+        return Err(PublishError::OtherPlayer);
     }
     Ok(files)
 }

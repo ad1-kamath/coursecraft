@@ -37,6 +37,7 @@ pub fn parse_csv(text: &str) -> std::result::Result<Vec<Vec<String>>, String> {
     let mut field = String::new();
     let mut quoted = false;
     let mut field_started = false;
+    let separator = separator_of(text);
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
         if quoted {
@@ -57,7 +58,7 @@ pub fn parse_csv(text: &str) -> std::result::Result<Vec<Vec<String>>, String> {
                 quoted = true;
                 field_started = true;
             }
-            ',' => {
+            c if c == separator => {
                 record.push(std::mem::take(&mut field));
                 field_started = false;
             }
@@ -78,6 +79,31 @@ pub fn parse_csv(text: &str) -> std::result::Result<Vec<Vec<String>>, String> {
     }
     finish_record(&mut records, &mut record, &mut field, &mut field_started)?;
     Ok(records)
+}
+
+/// What separates the columns: the comma, semicolon or tab the header row has most of outside
+/// quotes. Spreadsheets save with a semicolon wherever the comma is the decimal mark.
+fn separator_of(text: &str) -> char {
+    let (mut commas, mut semicolons, mut tabs) = (0usize, 0usize, 0usize);
+    let mut quoted = false;
+    for c in text.trim_start_matches(['\r', '\n']).chars() {
+        match c {
+            '"' => quoted = !quoted,
+            _ if quoted => {}
+            '\r' | '\n' => break,
+            ',' => commas += 1,
+            ';' => semicolons += 1,
+            '\t' => tabs += 1,
+            _ => {}
+        }
+    }
+    if semicolons > commas && semicolons >= tabs {
+        ';'
+    } else if tabs > commas {
+        '\t'
+    } else {
+        ','
+    }
 }
 
 fn finish_record(

@@ -2704,6 +2704,218 @@ fn select_dictionary_word(
     }
 }
 
+/// The text colour a table's style gives a cell, which its text is drawn in.
+fn table_style_text(
+    object: &coursecraft_course::Object,
+    cell: Option<(usize, usize)>,
+    theme: &coursecraft_course::Theme,
+) -> Option<coursecraft_course::Color> {
+    let ObjectKind::Table {
+        columns,
+        rows,
+        header_row,
+        total_row,
+        first_column,
+        last_column,
+        banded_rows,
+        banded_columns,
+        style,
+        ..
+    } = &object.kind
+    else {
+        return None;
+    };
+    let (row, column) = cell?;
+    let place = coursecraft_course::CellPlace::at(
+        row,
+        column,
+        rows.len(),
+        columns.len().max(rows.get(row)?.cells.len()),
+        coursecraft_course::TableStyleOptions {
+            header_row: *header_row,
+            total_row: *total_row,
+            first_column: *first_column,
+            last_column: *last_column,
+            banded_rows: *banded_rows,
+            banded_columns: *banded_columns,
+        },
+    );
+    coursecraft_course::cell_look(style.as_ref()?, place, &theme.text).text
+}
+
+/// Give the edit that just opened the keyboard, with all its text selected, so what is typed
+/// in this same frame replaces it.
+fn take_keyboard(ctx: &egui::Context, edit: &InlineEdit) {
+    let id = inline_edit_id(edit);
+    let mut state = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
+    state
+        .cursor
+        .set_char_range(Some(egui::text_selection::CCursorRange::two(
+            egui::text::CCursor::new(0),
+            egui::text::CCursor::new(edit.buffer.chars().count()),
+        )));
+    state.store(ctx, id);
+    ctx.memory_mut(|memory| {
+        memory.move_focus(egui::FocusDirection::None);
+        memory.request_focus(id);
+    });
+}
+
+/// Tab and Shift+Tab in a table cell: keep the cell and edit the next or the previous one.
+/// `false` when neither was pressed.
+///
+/// Fast typing can put letters and Tab in one frame: the letters before Tab go into this cell
+/// and the ones after it into the next.
+fn step_table_cell(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    t: &SlideTransform,
+    edit: &InlineEdit,
+) -> bool {
+    let tab = ui.input(|i| {
+        i.events
+            .iter()
+            .enumerate()
+            .find_map(|(index, event)| match event {
+                egui::Event::Key {
+                    key: egui::Key::Tab,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } if !modifiers.command && !modifiers.ctrl && !modifiers.alt => {
+                    Some((index, !modifiers.shift))
+                }
+                _ => None,
+            })
+    });
+    let Some((index, forward)) = tab else {
+        return false;
+    };
+    let after = ui.input_mut(|i| {
+        let mut after = i.events.split_off(index.min(i.events.len()));
+        if !after.is_empty() {
+            after.remove(0);
+        }
+        after
+    });
+    let typed_before = ui.input(|i| {
+        i.events.iter().any(|event| {
+            matches!(
+                event,
+                egui::Event::Text(_)
+                    | egui::Event::Paste(_)
+                    | egui::Event::Cut
+                    | egui::Event::Ime(_)
+                    | egui::Event::Key { pressed: true, .. }
+            )
+        })
+    });
+    if typed_before {
+        let mut pass = ui.new_child(egui::UiBuilder::new().max_rect(ui.max_rect()));
+        pass.set_clip_rect(Rect::NOTHING);
+        draw_inline_edit(editor, &mut pass, t);
+    }
+    let before = ui.input_mut(|i| std::mem::replace(&mut i.events, after));
+    let same_cell = editor
+        .ui
+        .inline_edit
+        .as_ref()
+        .is_some_and(|now| now.object == edit.object && now.cell == edit.cell);
+    if same_cell {
+        let next = editor
+            .session
+            .course
+            .slide(&edit.slide)
+            .and_then(|slide| slide.object(&edit.object))
+            .and_then(|(object, _)| {
+                edit.cell
+                    .and_then(|(row, column)| table_next_cell(object, row, column, forward))
+            });
+        commit_inline_edit(editor);
+        // A refused text stays open in its own cell.
+        if editor.ui.inline_edit.is_none()
+            && let Some((row, column)) = next
+        {
+            start_table_cell_edit(editor, &edit.object, row, column);
+            if let Some(opened) = editor.ui.inline_edit.clone() {
+                take_keyboard(ui.ctx(), &opened);
+                draw_inline_edit(editor, ui, t);
+            }
+        }
+    }
+    ui.input_mut(|i| {
+        let rest = std::mem::replace(&mut i.events, before);
+        i.events.extend(rest);
+    });
+    ui.ctx().request_repaint();
+    true
+}
+
+/// Typing with a shape just drawn, or with a table cell highlighted, opens its text with what
+/// was typed. Runs before the shortcuts, so no letter or Space acts on the course instead.
+pub(crate) fn type_into_selection(editor: &mut Editor, ui: &Ui) {
+    let selected = editor.selection.object.clone();
+    if editor.ui.fresh_shape.as_ref().is_some_and(|(slide, id)| {
+        *slide != editor.selection.slide
+            || selected.as_deref() != Some(id)
+            || editor.selection.is_multi()
+    }) {
+        editor.ui.fresh_shape = None;
+    }
+    let Some(id) = selected else {
+        return;
+    };
+    let shape = editor.ui.fresh_shape.is_some();
+    let cell = editor
+        .ui
+        .table_cell
+        .filter(|_| editor.ui.table_cell_focus.is_none() && !editor.selection.is_multi());
+    if (!shape && cell.is_none())
+        || editor.ui.inline_edit.is_some()
+        || editor.preview.is_some()
+        || editor.is_cropping()
+        || editor.ui.placement_tool.is_some()
+        || editor.ui.draw.is_some()
+        || editor.ui.path_edit.is_some()
+        || editor.ui.story_view
+        || editor.ui.last_active_area != crate::ActiveArea::Canvas
+        || editor.ui.timeline.focused
+        || editor.edit_keys_blocked()
+        || editor.field_had_keyboard
+        || ui.ctx().egui_wants_keyboard_input()
+        || ui.memory(|m| m.focused().is_some())
+        || egui::Popup::is_any_open(ui.ctx())
+    {
+        return;
+    }
+    let typed = ui.input(|i| {
+        // Alt+0 and Alt+1 are shortcuts, though they also type a character on some keyboards.
+        let scale_key = i.events.iter().any(|event| {
+            matches!(event, egui::Event::Key {
+                key: egui::Key::Num0 | egui::Key::Num1, pressed: true, modifiers, ..
+            } if modifiers.alt && !modifiers.ctrl)
+        });
+        let command = (i.modifiers.command || i.modifiers.ctrl) && !i.modifiers.alt;
+        !scale_key
+            && !command
+            && i.events
+                .iter()
+                .any(|event| matches!(event, egui::Event::Text(text) if !text.trim().is_empty()))
+    });
+    if !typed {
+        return;
+    }
+    if shape {
+        editor.ui.fresh_shape = None;
+        start_inline_edit(editor, &id);
+    } else if let Some((row, column)) = cell {
+        start_table_cell_edit(editor, &id, row, column);
+    }
+    if let Some(opened) = editor.ui.inline_edit.clone() {
+        take_keyboard(ui.ctx(), &opened);
+    }
+}
+
 pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransform) {
     let Some(edit) = editor.ui.inline_edit.clone() else {
         return;
@@ -2765,7 +2977,8 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
         return;
     };
     let live_resize = point_text || grow_text;
-    let text_color = coursecraft_render::parse_color(&style.color)
+    let styled = table_style_text(object, edit.cell, &editor.session.course.theme);
+    let text_color = coursecraft_render::parse_color(styled.as_ref().unwrap_or(&style.color))
         .unwrap_or_else(|| coursecraft_render::palette(ui.ctx()).text);
     let link_color = coursecraft_render::parse_color(&editor.session.course.theme.accent)
         .unwrap_or_else(|| coursecraft_render::palette(ui.ctx()).accent);
@@ -2803,24 +3016,8 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
         cancel_inline_edit(editor);
         return;
     }
-    if edit.cell.is_some() {
-        let forward =
-            ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Tab));
-        let backward =
-            ui.input_mut(|input| input.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab));
-        if forward || backward {
-            let next = edit
-                .cell
-                .and_then(|(row, column)| table_next_cell(object, row, column, forward));
-            if let Some(state) = editor.ui.inline_edit.as_mut() {
-                state.buffer = edit.buffer.clone();
-            }
-            commit_inline_edit(editor);
-            if let Some((row, column)) = next {
-                start_table_cell_edit(editor, &edit.object, row, column);
-            }
-            return;
-        }
+    if edit.cell.is_some() && step_table_cell(editor, ui, t, &edit) {
+        return;
     }
     // A table cell or a state extra is its own text field with its own undo history (`N109`).
     let edit_id = inline_edit_id(&edit);
@@ -2935,10 +3132,11 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
             egui::TextEdit::singleline(buffer)
         } else {
             let builder = egui::TextEdit::multiline(buffer).desired_rows(1);
-            if edit.cell.is_none() && !edit.is_button {
-                builder.lock_focus(true)
-            } else {
+            // In a table Tab goes to the next cell, not to the next control.
+            if edit.is_button {
                 builder
+            } else {
+                builder.lock_focus(true)
             }
         };
         let mut edit_builder = edit_builder

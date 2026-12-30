@@ -397,7 +397,7 @@ fn inspector_label_column_shows_the_long_labels() {
             "Navigation buttons",
             "When revisiting",
             "Return on miss",
-            "Snap to center",
+            "Snap to centre",
             "Content height",
             "Slide Background",
         ] {

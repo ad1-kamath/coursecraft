@@ -665,6 +665,7 @@ fn fixture_session() -> Session {
         },
     ];
     obj_shape.motion_paths = vec![MotionPath {
+        clock: Default::default(),
         start_ms: None,
         id: "mpath1".into(),
         points: vec![Point { x: 0.0, y: 0.0 }, Point { x: 100.0, y: 0.0 }],
@@ -1599,6 +1600,7 @@ fn command_cases() -> Vec<(&'static str, Json)> {
             "scene.update",
             json!({ "scene": "scene2", "title": "Renamed Scene 2" }),
         ),
+        ("scene.move", json!({ "scene": "scene2", "index": 0 })),
         ("scene.delete", json!({ "scene": "scene2" })),
         (
             "slide.add",

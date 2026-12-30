@@ -3288,6 +3288,46 @@ fn coverage_data_key(face: &CoveringFace) -> String {
     )
 }
 
+/// Arabic faces are drawn for lines far taller than Latin ones. Standing in for a Latin font,
+/// such a face keeps that font's baseline and line height instead of stretching every line to
+/// its own box; its letters fit in a Latin line. Returns the placing and the ending of the key
+/// the face is installed under, as it depends on the font the line is measured by. `None` for
+/// every other face, or when the boxes are about the same.
+fn latin_line_tweak(
+    primary: &FontData,
+    bytes: &[u8],
+    face_index: u32,
+    chars: &[char],
+) -> Option<(egui::epaint::text::FontTweak, String)> {
+    let arabic = *chars.iter().find(|ch| {
+        matches!(
+            **ch,
+            '\u{0620}'..='\u{064a}' | '\u{066e}'..='\u{06d3}' | '\u{0750}'..='\u{077f}'
+        )
+    })?;
+    if coursecraft_media::system_font_covers_chars(bytes, face_index, &[arabic]) != [true] {
+        return None;
+    }
+    let line = coursecraft_media::system_font_vertical_align_metrics(
+        primary.bytes(),
+        primary.index,
+        &['H', 'E', 'M'],
+    )?;
+    let face = coursecraft_media::system_font_vertical_align_metrics(bytes, face_index, &[arabic])?;
+    let above = (face.ascent_em - line.ascent_em).max(0.0);
+    let below =
+        ((face.row_height_em - face.ascent_em) - (line.row_height_em - line.ascent_em)).max(0.0);
+    let offset = line.ascent_em - face.ascent_em - 0.5 * (line.row_height_em - face.row_height_em);
+    if above + below < 0.1 || !offset.is_finite() {
+        return None;
+    }
+    let mut tweak = egui::epaint::text::FontTweak::default();
+    // Centred on the line, then moved onto the baseline.
+    tweak.set_baseline_fallback(false);
+    tweak.y_offset_factor = offset.clamp(-1.0, 1.0);
+    Some((tweak, format!(":line{:.0}", offset * 1000.0)))
+}
+
 /// Make sure every character of `text` can be drawn by some font in
 /// `family`'s fallback chain. On desktop (a system font provider is
 /// registered), each character no font in the chain covers is looked up
@@ -3429,17 +3469,52 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
     let mut added_faces: Vec<CoverageFace> = Vec::new();
     let chain = new_defs.families.entry(family.clone()).or_default().clone();
     let mut new_chain = chain.clone();
+    let primary = chain.first().and_then(|key| defs.font_data.get(key));
+    let reuse: Vec<String> = reuse
+        .into_iter()
+        .map(|key| {
+            let fitted = primary
+                .zip(defs.font_data.get(&key))
+                .and_then(|(line, data)| {
+                    let (tweak, ending) =
+                        latin_line_tweak(line, data.bytes(), data.index, &pending)?;
+                    Some((format!("{key}{ending}"), (**data).clone().tweak(tweak)))
+                });
+            let Some((fitted_key, data)) = fitted else {
+                return key;
+            };
+            new_defs
+                .font_data
+                .entry(fitted_key.clone())
+                .or_insert_with(|| Arc::new(data));
+            fitted_key
+        })
+        .collect();
+    let to_add: Vec<(CoveringFace, String, egui::epaint::text::FontTweak)> = to_add
+        .into_iter()
+        .map(|(face, key)| {
+            let fitted = primary.and_then(|line| {
+                latin_line_tweak(line, &face.data.bytes, face.data.face_index, &pending)
+            });
+            match fitted {
+                Some((tweak, ending)) => (face, format!("{key}{ending}"), tweak),
+                None => {
+                    let mut tweak = egui::epaint::text::FontTweak::default();
+                    tweak.set_baseline_fallback(true);
+                    (face, key, tweak)
+                }
+            }
+        })
+        .collect();
     let at = chain
         .iter()
         .position(|key| key.starts_with("phosphor"))
         .unwrap_or(chain.len());
     new_chain.splice(at..at, reuse);
-    for (face, data_key) in &to_add {
+    for (face, data_key, tweak) in &to_add {
         if !new_defs.font_data.contains_key(data_key) {
-            let mut font_data = shared_font_data(&face.data.bytes, face.data.face_index);
-            let mut tweak = egui::epaint::text::FontTweak::default();
-            tweak.set_baseline_fallback(true);
-            font_data = font_data.tweak(tweak);
+            let font_data =
+                shared_font_data(&face.data.bytes, face.data.face_index).tweak(tweak.clone());
             new_defs
                 .font_data
                 .insert(data_key.clone(), Arc::new(font_data));
@@ -3470,7 +3545,12 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
             .get_temp::<Arc<Vec<CoverageFace>>>(id)
             .map_or_else(Vec::new, |faces| (*faces).clone());
         for face in added_faces {
-            if !recorded.iter().any(|seen| seen.data_key == face.data_key) {
+            // The same face may be placed on the lines of several fonts.
+            let known = |seen: &CoverageFace| {
+                seen.data_key == face.data_key
+                    || (seen.face_index == face.face_index && seen.bytes == face.bytes)
+            };
+            if !recorded.iter().any(known) {
                 recorded.push(face);
             }
         }
@@ -3478,7 +3558,7 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
     });
     let marker_key = to_add
         .first()
-        .map_or_else(|| "inter_regular".to_owned(), |(_, key)| key.clone());
+        .map_or_else(|| "inter_regular".to_owned(), |(_, key, _)| key.clone());
     set_fonts_and_track(ctx, new_defs, &marker_key);
     ctx.request_repaint();
 }
@@ -4293,6 +4373,8 @@ fn metric_aliases(name: &str) -> &'static [&'static str] {
         "arial" | "helvetica" | "helvetica neue" => &["Liberation Sans", "Arimo"],
         "times new roman" | "times" => &["Liberation Serif", "Tinos"],
         "courier new" | "courier" => &["Liberation Mono", "Cousine"],
+        "calibri" => &["Carlito"],
+        "cambria" => &["Caladea"],
         _ => &[],
     }
 }
@@ -4322,7 +4404,7 @@ fn alias_face(
 }
 
 /// Bold or heavier text in one of the core families (Arial, Times New Roman,
-/// Courier New and their peers) installed with light faces only: drawn with an
+/// Courier New, Calibri, Cambria and their peers) installed with light faces only: drawn with an
 /// installed metric-compatible family's bold instead of the regular face. `None`
 /// otherwise, and then a family's only face draws its bold text too.
 fn heavy_fallback(

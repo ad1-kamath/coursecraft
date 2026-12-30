@@ -1250,6 +1250,14 @@ impl TimelinePlayback {
         self.backend.video_frame(object)
     }
 
+    /// How long `object` plays once trimmed and cut, when its file has been read.
+    #[must_use]
+    pub fn clip_length_for(&self, object: &str) -> Option<u64> {
+        let track = self.tracks.iter().find(|track| track.object_id == object)?;
+        track.media_duration_ms?;
+        track_clip_map(track).clip_length_ms()
+    }
+
     /// Whether the canvas has a frame in flight for `playhead_ms`:
     /// any video in the window whose frame has not arrived yet, or whose
     /// newest frame is not the one at the playhead (a seek is still in

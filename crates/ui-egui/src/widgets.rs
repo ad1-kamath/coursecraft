@@ -405,6 +405,20 @@ pub(crate) fn text_field(ui: &mut Ui, edit: egui::TextEdit<'_>) -> Response {
     with_control_border(ui, |ui| ui.add(edit))
 }
 
+/// Draw a slider with a rail that shows on the panel, on both sides of the knob.
+pub(crate) fn with_slider_rail<R>(ui: &mut Ui, f: impl FnOnce(&mut Ui) -> R) -> R {
+    let rail = palette(ui.ctx()).text_tertiary;
+    let before = std::mem::replace(&mut ui.visuals_mut().widgets.inactive.bg_fill, rail);
+    let shown = f(ui);
+    ui.visuals_mut().widgets.inactive.bg_fill = before;
+    shown
+}
+
+/// Width of `count` icon buttons at the end of a line, with the gap before each.
+pub(crate) fn icon_buttons_width(ui: &Ui, count: u8) -> f32 {
+    f32::from(count) * (CONTROL_COMPACT + ui.spacing().item_spacing.x)
+}
+
 /// Sized text field (`ui.add_sized` equivalent) with the resting 3:1 control outline.
 pub(crate) fn text_field_sized(
     ui: &mut Ui,

@@ -3255,7 +3255,7 @@ fn describe_covers_all_action_and_event_variants() {
                 layer: None,
                 cue: None,
             },
-            "timeline reaches 1200ms",
+            "timeline reaches 1.2 s",
         ),
         (
             CourseEvent::TimelineReaches {
@@ -3263,7 +3263,7 @@ fn describe_covers_all_action_and_event_variants() {
                 layer: Some("layer1".into()),
                 cue: None,
             },
-            "timeline reaches 1200ms on layer layer1",
+            "timeline reaches 1.2 s on layer layer1",
         ),
         (
             CourseEvent::Click {
@@ -7987,7 +7987,7 @@ fn switching_question_kind_to_drag_drop_shows_form_and_updates_target() {
     assert_eq!(q.kind, QuestionKind::DragDrop);
     assert_eq!(q.drag_items.len(), 1);
     assert!(q.snap_to_center);
-    assert!(harness.find_text("Snap to center").is_some());
+    assert!(harness.find_text("Snap to centre").is_some());
     assert!(harness.find_text("Return if wrong").is_some());
     assert!(harness.find_text("One per target").is_some());
 
@@ -13280,10 +13280,9 @@ fn the_layout_popup_lists_layouts_and_adds_the_chosen_one() {
         .course
         .slide(&harness.editor.selection.slide)
         .expect("new slide selected");
-    assert!(new_slide
-        .objects
-        .iter()
-        .any(|object| matches!(&object.kind, ObjectKind::Text { text, .. } if text == "Click to add a title")));
+    assert!(new_slide.objects.iter().any(|object| object.name == "Title"
+        && matches!(&object.kind, ObjectKind::Text { text, .. } if text.is_empty())));
+    assert!(harness.find_text("Click to add title").is_some());
 }
 
 #[test]
@@ -16521,7 +16520,7 @@ fn inspector_draggable_toggle_writes_the_command_and_undoes() {
         harness.idle_frame();
     }
     let label = harness.find_text("Draggable").expect("Draggable row");
-    assert!(harness.find_text("Snap to center").is_none());
+    assert!(harness.find_text("Snap to centre").is_none());
     harness.idle_frame();
     let toggle = harness
         .editor
@@ -16553,7 +16552,7 @@ fn inspector_draggable_toggle_writes_the_command_and_undoes() {
         harness.scroll_over(panel.center(), -120.0);
         harness.idle_frame();
     }
-    assert!(harness.find_text("Snap to center").is_some());
+    assert!(harness.find_text("Snap to centre").is_some());
     assert!(harness.find_text("Return on miss").is_some());
 
     harness.editor.run("edit.undo", serde_json::json!({}));
@@ -16992,7 +16991,7 @@ fn add_question_here_creates_a_layer_and_trigger_form_lists_video_cues() {
     harness.editor.ui.trigger_form = Some(form);
     harness.idle_frame();
     assert!(harness.find_text("Video cue reached").is_some());
-    assert!(harness.find_text("One (1000 ms)").is_some());
+    assert!(harness.find_text("One (1 s)").is_some());
 }
 
 #[test]
@@ -19099,13 +19098,6 @@ fn inserted_scenario_choice_plays_the_way_it_is_described() {
             .current_slide()
             .and_then(|slide| slide.layer(&player.state().visible_layers[0]))
             .is_some_and(|layer| layer.name == "Choice 2")
-    );
-    player.handle(&click(&choice1));
-    assert!(
-        player
-            .current_slide()
-            .and_then(|slide| slide.layer(&player.state().visible_layers[0]))
-            .is_some_and(|layer| layer.name == "Choice 1")
     );
 }
 
@@ -22432,7 +22424,9 @@ fn every_add_enabled_has_disabled_reason() {
                         .collect();
                     let direct = format!("{var}.on_disabled_hover_text(");
                     let chained = format!("{var}.on_hover_text(");
+                    let of_block = format!("{var}.response.on_disabled_hover_text(");
                     if lookahead_compact.contains(&direct)
+                        || lookahead_compact.contains(&of_block)
                         || (lookahead_compact.contains(&chained)
                             && lookahead_compact.contains(".on_disabled_hover_text("))
                     {

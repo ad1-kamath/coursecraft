@@ -153,7 +153,6 @@
 	A draw slide has no question of its own	Um slide de sorteio não tem pergunta própria
 	A draw slide has no question.	Um slide de sorteio não tem pergunta.
 	A failed quiz shows as failed, even after the course was completed.	Um quiz reprovado aparece como reprovado, mesmo depois de o curso ser concluído.
-	A file is kept as it is when re-encoding would not make it smaller. Resources are never re-encoded.	Um arquivo fica como está se a recodificação não o deixar menor. Recursos nunca são recodificados.
 	A free, natural-sounding voice that runs on this computer, with no account and no internet once downloaded. It makes audio slower than real time.	Uma voz gratuita e natural que roda neste computador, sem conta e sem internet depois de baixada. Gera o áudio mais devagar que em tempo real.
 	A friendly look: cream pages, soft rounded shapes and two warm accents.	Visual acolhedor: páginas em tom creme, formas arredondadas suaves e duas cores de destaque quentes.
 	A labelled dot with a short note.	Um ponto com rótulo e uma nota curta.
@@ -411,7 +410,7 @@
 	Align bullets to cues	Alinhar marcadores às marcas
 	Align cell text to the bottom of the cell.	Alinhe o texto da célula na parte de baixo.
 	Align cell text to the top of the cell.	Alinhe o texto da célula no topo da célula.
-	Align center	Alinhar ao centro
+	Align centre	Alinhar ao centro
 	Align left	Alinhar à esquerda
 	Align middle	Centralizar verticalmente
 	Align objects	Alinhar objetos
@@ -717,7 +716,6 @@
 	Body text sample	Exemplo de texto do corpo
 	Bold	Negrito
 	Book	Livro
-	Boolean	Booleano
 	Border diagram	Diagrama de bordas
 	Borders	Bordas
 	Bottom	Inferior
@@ -768,7 +766,6 @@
 	Button Styles	Estilos de botão
 	Button Tools	Ferramentas de botão
 	Button label	Rótulo do botão
-	Button set	Conjunto de botões
 	Button text style is shared by all states	O estilo de texto do botão é o mesmo em todos os estados
 	Buttons	Botões
 	Buttons with the same set name act as radio buttons: choosing one deselects the others.	Botões com o mesmo nome de conjunto funcionam como botões de opção: escolher um desmarca os outros.
@@ -807,7 +804,7 @@
 	Cannot delete state	Não dá para excluir o estado
 	Cannot divide by zero	Não dá para dividir por zero
 	Canvas	Tela
-	Capitalize Each Word	Iniciais em maiúscula
+	Capitalise Each Word	Iniciais em maiúscula
 	Caps	Pontas
 	Caption	Legenda
 	Caption file not found in the media library.	Arquivo de legendas não encontrado na biblioteca de mídia.
@@ -833,9 +830,8 @@
 	Cell Margins	Margens das células
 	Cell Size	Tamanho da célula
 	Cent	Centavo
-	Center	Centro
-	Center Vertically	Centralizar verticalmente
 	Centre	Centralizar
+	Centre Vertically	Centralizar verticalmente
 	Centre X	Centro X
 	Centre Y	Centro Y
 	Centre cell text vertically within the cell.	Centralize o texto da célula na vertical.
@@ -1085,7 +1081,6 @@
 	Collapse section	Recolher seção
 	Collapse weights for {family}	Recolher pesos de {family}
 	Collate	Intercalar
-	Color	Cor
 	Colour	Cor
 	Colour pulse	Pulso de cor
 	Colour ring	Anel colorido
@@ -1370,7 +1365,7 @@
 	Cue {n}: invalid end time.	Marca {n}: tempo final inválido.
 	Cue {n}: invalid start time.	Marca {n}: tempo inicial inválido.
 	Cue: {name}	Marca: {name}
-	Cue: {name} ({ms} ms)	Marca: {name} ({ms} ms)
+	Cue: {name} ({time})	Marca: {name} ({time})
 	Cues	Marcas
 	Currency sign	Símbolo de moeda
 	Current size (no change).	Tamanho atual (sem alteração).
@@ -1388,7 +1383,7 @@
 	Custom	Personalizado
 	Custom interactive question graded by slide triggers.	Pergunta interativa personalizada, avaliada por gatilhos do slide.
 	Custom question (graded by a condition)	Pergunta personalizada (avaliada por uma condição)
-	Customize Quick Access Toolbar	Personalizar Barra de Ferramentas de Acesso Rápido
+	Customise Quick Access Toolbar	Personalizar Barra de Ferramentas de Acesso Rápido
 	Custom…	Personalizado…
 	Cut	Recortar
 	Cut / Copy / Paste / Select all	Recortar / Copiar / Colar / Selecionar tudo
@@ -1747,7 +1742,6 @@
 	Enable quiz grading and passing percentage	Ativar nota do quiz e porcentagem de aprovação
 	Enabled	Ativado
 	End	Fim
-	End (ms)	Fim (ms)
 	End action button	Botão de ação Fim
 	End angle	Ângulo final
 	End empty = to the end of the file	Fim vazio = até o fim do arquivo
@@ -1906,7 +1900,6 @@
 	Field notes	Notas de campo
 	Figure eight	Forma de oito
 	File	Arquivo
-	File name	Nome do arquivo
 	File not found: {path}	Arquivo não encontrado: {path}
 	File not in the course. Choose image…	O arquivo não está no curso. Escolher imagem…
 	File open is unavailable in this host	Abrir arquivos não está disponível aqui
@@ -2205,7 +2198,6 @@
 	Home	Início
 	Home action button	Botão de ação Início
 	Hops up and lands	Pula e aterrissa
-	Horiz	Horiz.
 	Horizontal	Horizontal
 	Horizontal line	Linha horizontal
 	Horizontal scroll	Pergaminho horizontal
@@ -2260,7 +2252,6 @@
 	Image	Imagem
 	Image shape	Forma da imagem
 	Image {number} of {total}	Imagem {number} de {total}
-	Images	Imagens
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)	Imagens (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)	Imagens (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)
 	Import	Importar
@@ -2638,7 +2629,7 @@
 	Light 1	Claro 1
 	Light 2	Claro 2
 	Light 3	Claro 3
-	Light Gray	Cinza-claro
+	Light Grey	Cinza-claro
 	Lightbox	Lightbox
 	Lightbox slide	Slide no lightbox
 	Lightbox slide cannot be empty	O slide do lightbox não pode ficar vazio
@@ -2916,8 +2907,8 @@
 	Move the playhead over the selected clip first	Primeiro mova a posição atual sobre o clipe selecionado
 	Move the points of the selected freeform.	Mover os pontos da forma livre selecionada.
 	Move the selected object along a path. The arrow lists shapes and Draw Path.	Mover o objeto selecionado por um caminho. A seta lista as formas e Desenhar caminho.
-	Move the timeline of layer {layer} to {ms}ms	Mover a linha do tempo da camada {layer} para {ms}ms
 	Move the timeline of layer {layer} to {point}	Mover a linha do tempo da camada {layer} para {point}
+	Move the timeline of layer {layer} to {time}	Mover a linha do tempo da camada {layer} para {time}
 	Move to Scene	Mover para cena
 	Move to bank	Mover para banco
 	Move to layer	Mover para a camada
@@ -2927,8 +2918,8 @@
 	Move up	Mover para cima
 	Move {object} along {path}	Mover {object} seguindo {path}
 	Move {object} back to start	Voltar {object} ao início
-	Move {timeline} to {ms}ms	Mover {timeline} para {ms}ms
 	Move {timeline} to {point}	Mover {timeline} para {point}
+	Move {timeline} to {time}	Mover {timeline} para {time}
 	Move, tab, float and close the panels. Off keeps them fixed.	Mova, agrupe em guias, solte e feche os painéis. Desativado, eles ficam fixos.
 	Move/resize object	Mover/redimensionar objeto
 	Moved and resized objects line up with guides and other objects.	Objetos movidos e redimensionados se alinham às guias e a outros objetos.
@@ -3122,12 +3113,11 @@
 	No slides yet	Nenhum slide ainda
 	No spelling dictionary was found for {lang}, so nothing is marked.	Nenhum dicionário ortográfico encontrado para {lang}, então nada é marcado.
 	No style	Sem estilo
-	No styles yet	Ainda não há estilos
 	No suggestions	Nenhuma sugestão
 	No symbol	Proibido
 	No symbol matches the search.	Nenhum símbolo corresponde à pesquisa.
 	No target (distractor)	Sem destino (distrator)
-	No text found to summarize.	Nenhum texto encontrado para resumir.
+	No text found to summarise.	Nenhum texto encontrado para resumir.
 	No text on this slide to sync.	Não há texto neste slide para sincronizar.
 	No title	Sem título
 	No transcript is available for this clip.	Não há transcrição disponível para este clipe.
@@ -3261,7 +3251,6 @@
 	On the slide	No slide
 	On this computer	Neste computador
 	On this slide	Neste slide
-	On timeline	Na linha do tempo
 	On touch screens, swipe left for Next and right for Previous.	Em telas sensíveis ao toque, deslize para a esquerda para Próximo e para a direita para Anterior.
 	Once completed, the course stays completed; a failed quiz still records its score.	Depois de concluído, o curso continua concluído; um quiz reprovado ainda registra a pontuação.
 	Once open, the course plays on without a connection. It cannot be opened from the LMS without one.	Depois de aberto, o curso continua funcionando sem conexão. Ele não pode ser aberto pelo LMS sem conexão.
@@ -3273,7 +3262,6 @@
 	One per target	Um por destino
 	One quarter	Um quarto
 	One way takes {seconds} s	Um sentido leva {seconds} s
-	Only a relative path can move on: turn Relative on	Só um caminho relativo pode prosseguir: ative Relativo
 	Only available for Tablet or Phone	Só disponível para Tablet ou Celular
 	Only clips have captions in this language. Remove them in the clip's properties.	Só os clipes têm legendas neste idioma. Remova-as nas propriedades do clipe.
 	Only if a condition is true	Somente se uma condição for verdadeira
@@ -3412,8 +3400,6 @@
 	PDF for review…	PDF para revisão…
 	PNG	PNG
 	PNG image (*.png)	Imagem PNG (*.png)
-	Package size: {before} → about {after}	Tamanho do pacote: {before} → cerca de {after}
-	Package size: {size}	Tamanho do pacote: {size}
 	Padding	Preenchimento interno
 	Pair left	Lado esquerdo do par
 	Pair prompts on the left with matching items on the right.	Combine os enunciados da esquerda com os itens da direita.
@@ -3449,7 +3435,6 @@
 	Paste Special	Colar especial
 	Paste Special…	Colar especial…
 	Paste a document first	Cole um documento primeiro
-	Paste an outline: `#` starts a scene, `##` a slide, `-` a body line, `>` speaker notes, `?` a question and `[x]` / `[ ]` its choices.	Cole uma estrutura: `#` inicia uma cena, `##` um slide, `-` uma linha de conteúdo, `>` notas do apresentador, `?` uma pergunta e `[x]` / `[ ]` suas opções.
 	Paste as	Colar como
 	Paste chart data	Colar dados do gráfico
 	Paste clipboard items using the destination theme formatting.	Cole os itens usando a formatação do tema de destino.
@@ -3500,7 +3485,6 @@
 	Pause timer	Pausar cronômetro
 	Pause timer {timer}	Pausar o cronômetro {timer}
 	Pause {timeline}	Pausar a {timeline}
-	Peak resume data: {peak} / {limit} chars	Pico dos dados de retomada: {peak} / {limit} caracteres
 	Peek in	Surgir pela borda
 	Peek out	Sair pela borda
 	Pen	Caneta
@@ -3824,8 +3808,6 @@
 	Regroup	Reagrupar
 	Regular	Regular
 	Rejected rows: {n}	Linhas rejeitadas: {n}
-	Relative	Relativo
-	Relative, orient, reverse and play back for the object's motion path.	Relativo, orientar, inverter e voltar ao início da trajetória do objeto.
 	Remainder (modulo)	Resto (módulo)
 	Remove	Remover
 	Remove All Cue Points	Remover todas as marcas de tempo
@@ -4258,8 +4240,6 @@
 	Select a clip on this timeline first	Primeiro selecione um clipe nesta linha do tempo
 	Select a copy of a component to see what it follows	Selecione uma cópia de um componente para ver o que ela acompanha
 	Select a draw slide to change its bank and count	Selecione um slide de sorteio para mudar o banco e a quantidade
-	Select a file to replace	Selecione um arquivo para substituir
-	Select a file to save	Selecione um arquivo para salvar
 	Select a former group member with at least one other former member on this layer	Selecione um membro de um grupo anterior com pelo menos outro membro antigo nesta camada
 	Select a group first	Selecione um grupo primeiro
 	Select a layer first	Selecione uma camada primeiro
@@ -4330,7 +4310,6 @@
 	Select an object to delete	Selecione um objeto para excluir
 	Select an object to duplicate	Selecione um objeto para duplicar
 	Select an object with a motion path	Selecione um objeto com trajetória de movimento
-	Select an unused file to delete	Selecione um arquivo não usado para excluir
 	Select anything to edit it here.	Selecione qualquer coisa para editar aqui.
 	Select at least one matched item to sync.	Selecione pelo menos um item correspondente para sincronizar.
 	Select at least one question to insert.	Selecione pelo menos uma pergunta para inserir.
@@ -4410,7 +4389,7 @@
 	Set case sensitive	Definir diferenciação de maiúsculas
 	Set chart data	Definir dados do gráfico
 	Set chart options	Definir opções do gráfico
-	Set chart series color	Definir cor da série do gráfico
+	Set chart series colour	Definir cor da série do gráfico
 	Set comment status	Definir status do comentário
 	Set default shape	Definir forma padrão
 	Set drag	Definir arraste
@@ -4704,7 +4683,6 @@
 	Slides can't be pasted as text	Slides não podem ser colados como texto
 	Slides from Outline…	Slides a partir de estrutura…
 	Slides from a .pptx file.	Slides de um arquivo .pptx.
-	Slides from a text or Markdown document.	Slides a partir de um documento de texto ou Markdown.
 	Slides from outline	Slides a partir de estrutura
 	Slides from outline…	Slides a partir de estrutura…
 	Slides in the menu	Slides no menu
@@ -4723,7 +4701,7 @@
 	Snap moved and resized objects to the grid.	Faça objetos movidos e redimensionados se alinharem à grade.
 	Snap to Grid	Alinhar à grade
 	Snap to Guides	Alinhar às guias
-	Snap to center	Encaixar no centro
+	Snap to centre	Encaixar no centro
 	Snap to grid	Alinhar à grade
 	Snap to guides	Alinhar às guias
 	Snip diagonal	Cantos cortados na diagonal
@@ -4772,7 +4750,7 @@
 	Speak its words again, with the same voice or another	Narrar o texto novamente, com a mesma voz ou outra
 	Special Text	Texto especial
 	Specific slide	Slide específico
-	Specific time (ms)	Tempo específico (ms)
+	Specific time	Tempo específico
 	Speech Models…	Modelos de fala…
 	Speech bubble	Balão de fala
 	Speech models on this computer	Modelos de fala neste computador
@@ -4800,7 +4778,6 @@
 	Spotlight Tools	Ferramentas do destaque de foco
 	Spotlight style	Estilo do destaque de foco
 	Square	Quadrado
-	Src	Origem
 	Stack	Empilhar
 	Stacked	Empilhadas
 	Stacked bar chart	Gráfico de barras empilhadas
@@ -4813,7 +4790,6 @@
 	Stars and Banners	Estrelas e faixas
 	Start	Início
 	Start "{name}" here	Começar "{name}" aqui
-	Start (ms)	Início (ms)
 	Start Section	Iniciar seção
 	Start and duration must be numbers.	Início e duração precisam ser números.
 	Start angle	Ângulo inicial
@@ -4824,7 +4800,6 @@
 	Start over	Começar de novo
 	Start screen	Tela inicial
 	Start selected objects here	Começar os objetos selecionados aqui
-	Start the path by itself at its start time. Off: only a trigger starts it.	Iniciar a trajetória sozinha no tempo de início. Desativado: só um gatilho a inicia.
 	Start this bullet here	Começar este marcador aqui
 	Start time for {name}	Tempo de início de {name}
 	Start timer	Iniciar cronômetro
@@ -5295,7 +5270,6 @@
 	This language has no texts to translate	Este idioma não tem textos para traduzir
 	This language uses a script the bundled font may not draw. The translation will still be saved.	Este idioma usa um sistema de escrita que a fonte integrada pode não exibir. A tradução será salva mesmo assim.
 	This layer	Esta camada
-	This layer (owner)	Esta camada (atual)
 	This layer has no text box	Esta camada não tem caixa de texto
 	This look has a problem that stops it being saved as a pack.	Este visual tem um problema que impede salvar como pacote.
 	This object already has the maximum of {max} states. Skipped 1 file.	Este objeto já tem o máximo de {max} estados. 1 arquivo foi ignorado.
@@ -5376,7 +5350,7 @@
 	Tick the drag items and choose the target each belongs on.	Marque os itens de arrastar e escolha o destino de cada um.
 	Tick the objects that are answers, then mark the correct one.	Marque os objetos que são respostas e depois indique a correta.
 	Tile	Lado a lado
-	Time (ms)	Tempo (ms)
+	Time	Tempo
 	Time limit	Limite de tempo
 	Timed by	Definida por
 	Timeline	Linha do tempo
@@ -5608,7 +5582,6 @@
 	Use Destination Theme	Usar o tema de destino
 	Use a rectangular cutout around each target object.	Use um recorte retangular em volta de cada objeto de destino.
 	Use a rounded rectangular cutout around each target object.	Use um recorte retangular arredondado em volta de cada objeto de destino.
-	Use a tag such as en, fr or pt-BR.	Use um código como en, fr ou pt-BR.
 	Use a tag such as fr, en-GB or pt-BR.	Use um código como fr, en-GB ou pt-BR.
 	Use a text box for an answer	Use uma caixa de texto para uma resposta
 	Use an elliptical cutout around each target object.	Use um recorte em elipse em volta de cada objeto de destino.
@@ -5639,7 +5612,6 @@
 	Use usual corners	Usar os cantos habituais
 	Used as your name on replies in the Comments panel.	Usado como seu nome nas respostas do painel Comentários.
 	Used by	Usado por
-	Used by screen readers. For example en, fr or pt-BR.	Usado por leitores de tela. Por exemplo, en, fr ou pt-BR.
 	Used by triggers, conditions or objects; remove those uses to change its type	Usada por gatilhos, condições ou objetos; remova esses usos para mudar o tipo
 	Used by {count}	Usado por {count}
 	Used {n} times by triggers, conditions or objects; remove those uses first	Usada {n} vezes por gatilhos, condições ou objetos; remova esses usos primeiro
@@ -5653,7 +5625,6 @@
 	User submits	O usuário envia
 	Uses	Usos
 	Uses: {n}	Usos: {n}
-	VAlign	Alinh. V
 	VP9 (WebM)	VP9 (WebM)
 	Value	Valor
 	Value Labels	Rótulos de valor
@@ -5676,14 +5647,12 @@
 	Variant name	Nome da variante
 	Variant {n}	Variante {n}
 	Veil	Véu
-	Veil Color	Cor do véu
+	Veil Colour	Cor do véu
 	Version History…	Histórico de versões…
 	Version history	Histórico de versões
 	Version history…	Histórico de versões…
 	Version {version}	Versão {version}
 	Versions to keep	Versões a manter
-	Vert 270	Vert. 270
-	Vert 90	Vert. 90
 	Vertical	Vertical
 	Vertical align	Alinhamento vertical
 	Vertical line	Linha vertical
@@ -6082,7 +6051,7 @@
 	this scene	esta cena
 	timeline ends on layer {layer}	a linha do tempo termina na camada {layer}
 	timeline reaches {cue} on layer {layer}	a linha do tempo chega à {cue} na camada {layer}
-	timeline reaches {ms}ms on layer {layer}	a linha do tempo chega a {ms} ms na camada {layer}
+	timeline reaches {time} on layer {layer}	a linha do tempo chega a {time} na camada {layer}
 	timeline starts on layer {layer}	a linha do tempo começa na camada {layer}
 	timeline target	destino da linha do tempo
 	timer {timer} ends	o cronômetro {timer} termina
@@ -6112,7 +6081,6 @@
 	{collected}…	{collected}…
 	{count}	{count}
 	{count} triggers use "{name}". Deleting this cue also removes those triggers.	{count} gatilhos usam "{name}". Excluir esta marca também remove esses gatilhos.
-	{count} uses	{count} usos
 	{cur_cols}	{cur_cols}
 	{done} of {total}	{done} de {total}
 	{done} of {total} MB	{done} de {total} MB
@@ -6168,7 +6136,7 @@
 	{master_title} — {layout_title}	{master_title} — {layout_title}
 	{matches} on {slides}	{matches} em {slides}
 	{mb} MB	{mb} MB
-	{media} reaches {ms}ms	{media} atinge {ms}ms
+	{media} reaches {time}	{media} atinge {time}
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (grupo de botões)
@@ -6178,7 +6146,6 @@
 	{name} ({count})	{name} ({count})
 	{name} ({kind})	{name} ({kind})
 	{name} ({layer})	{name} ({layer})
-	{name} ({ms} ms)	{name} ({ms} ms)
 	{name} ({role})	{name} ({role})
 	{name} ({slide}): This PDF's folder has other files; the PDF is shown locked down and may not display in Chrome or Edge.	{name} ({slide}): a pasta deste PDF tem outros arquivos; o PDF é mostrado com restrições e pode não aparecer no Chrome ou Edge.
 	{name} ({slide}): runs locked down. Tick "Trust this content" if it needs saved progress.	{name} ({slide}): roda com restrições. Marque "Confiar neste conteúdo" se precisar salvar o progresso.
@@ -6320,8 +6287,7 @@
 	{target} is in an interactive group, so items dropped on it are never counted. Ungroup it or turn the group's interactivity off.	{target} está em um grupo interativo, então itens soltos nele nunca contam. Desagrupe ou desative a interatividade do grupo.
 	{text} on {background}	{text} sobre {background}
 	{timeline} reaches {cue}	a {timeline} chega à {cue}
-	{timeline} reaches {ms}ms	a {timeline} chega a {ms} ms
-	{title} ({id})	{title} ({id})
+	{timeline} reaches {time}	a {timeline} chega a {time}
 	{title}: {reason} — needs a manual test	{title}: {reason} — precisa de teste manual
 	{translated} translated, {attention} need attention.	Traduzidos: {translated}; precisam de atenção: {attention}.
 	{type}. Uses: {n}	{type}. Usos: {n}
@@ -6907,4 +6873,4 @@ timeline target	this layer	linha do tempo desta camada
 timeline target	timeline	linha do tempo
 verb	Format	Formatar
 verb	Open…	Abrir…
-# end-of-catalog 6896
+# end-of-catalog 6862

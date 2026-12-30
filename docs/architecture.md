@@ -4,7 +4,7 @@ CourseCraft follows the conventions of the ArtCraft Crafting Apps (PhotoCraft, V
 
 ## Principles
 
-1. **Rust only.** The desktop editor will be egui/eframe on wgpu. The player and web editor are the same Rust compiled to WebAssembly. No Tauri, Electron or webview shells. The single exception will be the few lines of JavaScript glue wasm-bindgen generates for the LMS bridge. SCORM's API object lives in JavaScript, so this can't be avoided.
+1. **Rust only.** The desktop editor will be egui/eframe on wgpu. The player and web editor are the same Rust compiled to WebAssembly. No Tauri, Electron or webview shells. The single exception will be the few lines of JavaScript glue wasm-bindgen generates for the LMS bridge. SCORM's API object lives in JavaScript, so this can't be avoided. This rule covers the product. The public website in `website/` is a separate static site (VitePress); nothing in the product depends on it.
 2. **One runtime.** `coursecraft-logic` is the player. The editor preview, the CLI `simulate` command and published LMS packages all run it, so preview equals published.
 3. **Everything is a command.** Edits go through `coursecraft-engine` by command id, and the UI, CLI, control channel and MCP all dispatch the same way. Commands are atomic, undoable, and refuse to break a valid course.
 4. **Never crash.** Non-test code has no `unwrap`, `expect`, `panic!` or `unsafe`. Hostile files and params produce errors. The runtime turns run-time surprises into `warning` effects and keeps the learner moving.

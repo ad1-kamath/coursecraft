@@ -726,15 +726,30 @@ fn style_tile(ui: &mut Ui, style: &QuickStyle, background: Color32, name: &str) 
 // Background Styles
 // ---------------------------------------------------------------------------
 
-/// Give the slide (or the master being edited) this background, or the theme's.
-fn set_background(editor: &mut Editor, hex: Option<&str>) {
-    let slide = editor.selection.slide.clone();
-    let mut params = json!({ "slide": slide, "background": hex, "fill_style": null });
-    if hex.is_none() {
-        // Back to the theme: the slide's own layers go too. A colour keeps them over it.
-        params["layers"] = Json::Null;
+/// Give every selected slide (or the master being edited) this background, or the theme's, as
+/// one undo step.
+pub(crate) fn set_background(editor: &mut Editor, hex: Option<&str>) {
+    let slides = if editor.selection.also_slides.is_empty() {
+        vec![editor.selection.slide.clone()]
+    } else {
+        editor.selected_slides_in_order()
+    };
+    let mut steps: Vec<(String, Json)> = slides
+        .into_iter()
+        .map(|slide| {
+            let mut params = json!({ "slide": slide, "background": hex, "fill_style": null });
+            if hex.is_none() {
+                // Back to the theme: the slide's own layers go too. A colour keeps them over it.
+                params["layers"] = Json::Null;
+            }
+            ("slide.set_background".to_owned(), params)
+        })
+        .collect();
+    if steps.len() > 1 {
+        editor.run_batch(&steps);
+    } else if let Some((id, params)) = steps.pop() {
+        editor.run(&id, params);
     }
-    editor.run("slide.set_background", params);
 }
 
 /// Background Styles ▾: the theme's own background, tones of its colours and the palette.
@@ -744,8 +759,18 @@ fn background_menu(editor: &mut Editor, ui: &mut Ui) {
         return;
     };
     let own = slide.background.as_ref().map(|c| c.0.clone());
-    let has_own =
-        own.is_some() || slide.background_fill.is_some() || !slide.background_layers.is_empty();
+    // Any selected slide with a background of its own can go back to the theme's.
+    let has_own = std::iter::once(slide)
+        .chain(
+            editor
+                .selection
+                .also_slides
+                .iter()
+                .filter_map(|id| editor.session.course.slide(id)),
+        )
+        .any(|s| {
+            s.background.is_some() || s.background_fill.is_some() || !s.background_layers.is_empty()
+        });
     let theme = &editor.session.course.theme;
     let parse = |slot: ThemeColorSlot| {
         coursecraft_render::parse_color(&theme.effective_slot(slot)).unwrap_or(Color32::GRAY)

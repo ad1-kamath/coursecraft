@@ -298,14 +298,14 @@ fn escape_during_a_drawing_adds_no_path() {
 }
 
 #[test]
-fn a_shape_from_the_menu_starts_at_the_playhead() {
+fn a_shape_from_the_menu_starts_when_the_object_appears() {
     let mut h = harness();
     h.editor.ui.timeline.playhead_ms = 700;
     crate::ribbon::motion_presets::add(&mut h.editor, json!({ "preset": "circle" }));
     let path = paths(&h).remove(0);
     assert_eq!(path.points.len(), 5);
     assert_eq!(path.controls.len(), 4);
-    assert_eq!(path.start_ms, Some(700));
+    assert_eq!(path.start_ms, Some(0));
 }
 
 #[test]

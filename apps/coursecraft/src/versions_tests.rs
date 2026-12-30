@@ -69,6 +69,12 @@ fn timestamps_are_utc_and_readable() {
         "2026-11-11 15:30:45 UTC"
     );
     assert_eq!(versions::display_when("odd"), "odd");
+    let two_ahead = chrono::FixedOffset::east_opt(2 * 3600).unwrap();
+    assert_eq!(
+        versions::when_in("20261111-233045-2", &two_ahead),
+        "2026-11-12 01:30:45"
+    );
+    assert_eq!(versions::when_in("odd", &two_ahead), "odd");
     assert!(versions::id_is_valid("20261111-153045-2"));
     assert!(!versions::id_is_valid("../x"));
     assert!(!versions::id_is_valid(""));
@@ -239,7 +245,7 @@ fn open_as_copy_leaves_the_original_alone_and_has_no_path() {
     assert!(app.project.is_dirty(&app.editor.session), "needs a Save As");
     let title = app.editor.session.course.title.clone();
     assert!(title.starts_with("Versions (restored "), "{title}");
-    assert!(title.ends_with("UTC)"), "{title}");
+    assert!(!title.contains("UTC"), "the machine's own time: {title}");
     assert_eq!(
         std::fs::read(&project).unwrap(),
         original,

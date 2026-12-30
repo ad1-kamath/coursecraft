@@ -28,7 +28,7 @@ pub use inline_edit::InlineEdit;
 #[allow(unused_imports)]
 pub(crate) use inline_edit::{
     apply_inline_edit_style_shortcut, commit_inline_edit, inline_edit_frame,
-    inline_edit_slide_rect, inline_edit_visuals, start_inline_edit,
+    inline_edit_slide_rect, inline_edit_visuals, start_inline_edit, type_into_selection,
 };
 #[cfg(test)]
 pub(crate) use inline_edit::{
@@ -1768,8 +1768,10 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             };
             if layer_is_empty
                 && editor.ui.placement_tool.is_none()
+                // A slide that draws from a bank shows what it draws; the card would cover it.
                 && (editor.selection.layer.is_some()
-                    || !slide_invites_content(&editor.session.course, slide))
+                    || (slide.draw.is_none()
+                        && !slide_invites_content(&editor.session.course, slide)))
             {
                 draw_empty_slide_hint(editor, ui, &t);
             }

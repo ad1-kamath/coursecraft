@@ -2339,12 +2339,14 @@ fn check_tracking(course: &Course, cx: &mut Ctx<'_>) {
     }
 }
 
+/// The warning for a course that never reports a result. It says nothing to an output
+/// that no LMS receives.
+pub const NO_RESULT_WARNING: &str =
+    "this course never reports a result to the LMS: add a Finish button on the last slide";
+
 fn check_course_results(course: &Course, cx: &mut Ctx<'_>) {
     if !course.reports_result() {
-        cx.warn_at(
-            "scenes",
-            "this course never reports a result to the LMS: add a Finish button on the last slide",
-        );
+        cx.warn_at("scenes", crate::NO_RESULT_WARNING);
     }
 }
 

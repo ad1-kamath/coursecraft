@@ -101,6 +101,15 @@ impl ModelId {
         self.family() == ModelFamily::Whisper
     }
 
+    /// Whether the model transcribes the course's language, not English alone.
+    #[must_use]
+    pub fn several_languages(self) -> bool {
+        matches!(
+            self,
+            Self::WhisperLargeV3Turbo | Self::CohereTranscribe2Nano | Self::CohereTranscribe2
+        )
+    }
+
     /// The measured chunk overlap for this model (step b2); 2 s when the
     /// model has no registry entry.
     #[must_use]

@@ -151,6 +151,12 @@ pub trait MediaSource {
     fn media_position_ms(&self, _object: &str) -> Option<u64> {
         None
     }
+    /// How long `object` plays once trimmed and cut, for the control bar drawn on its
+    /// picture while the slide is edited.
+    fn clip_length_ms(&self, _object: &str) -> Option<u64> {
+        None
+    }
+
     /// Total duration in milliseconds for `object`, if known.
     fn media_duration_ms(&self, _object: &str) -> Option<u64> {
         None
@@ -515,6 +521,9 @@ pub struct MediaCache {
     lottie_image_bytes: u64,
     frame: u64,
     use_counter: u64,
+    /// Source pixels decoded in one frame before the other pictures wait.
+    decode_budget: Option<u64>,
+    decoded_this_frame: u64,
     picture_uses: HashMap<String, PictureUse>,
     /// Interactive resize-drag debounce for SVG re-rasterisation (`false` for offscreen export).
     svg_debounce: bool,
@@ -588,6 +597,8 @@ impl Default for MediaCache {
             use_counter: 0,
             picture_uses: HashMap::new(),
             svg_debounce: true,
+            decode_budget: None,
+            decoded_this_frame: 0,
             #[cfg(test)]
             lottie_cache_hits: 0,
         }
@@ -615,11 +626,35 @@ impl MediaCache {
     /// evicted, even if the cache is over budget for that frame.
     pub fn begin_frame(&mut self) {
         self.frame = self.frame.saturating_add(1);
+        self.decoded_this_frame = 0;
         if !self.arc_hashes.is_empty() {
             self.arc_hashes
                 .retain(|_, entry| entry.weak.strong_count() > 0);
         }
         self.prune_stale_videos();
+    }
+
+    /// Spread the decoding of pictures over frames: once `pixels` source pixels were decoded
+    /// in a frame, the other pictures wait for the next one and show as loading (or as they
+    /// were). At least one is decoded in every frame. `None`, the default, decodes each
+    /// picture when it is first drawn, which exports and still pictures need.
+    pub fn set_decode_budget(&mut self, pixels: Option<u64>) {
+        self.decode_budget = pixels;
+    }
+
+    /// Whether a picture of `bytes` must wait for the next frame. Counts it when not.
+    fn over_decode_budget(&mut self, bytes: &[u8]) -> bool {
+        let Some(budget) = self.decode_budget else {
+            return false;
+        };
+        let pixels = coursecraft_media::picture_size(bytes)
+            .map_or(0, |(w, h)| u64::from(w).saturating_mul(u64::from(h)));
+        let after = self.decoded_this_frame.saturating_add(pixels);
+        if self.decoded_this_frame > 0 && after > budget {
+            return true;
+        }
+        self.decoded_this_frame = after;
+        false
     }
 
     fn prune_stale_videos(&mut self) {
@@ -1924,6 +1959,11 @@ impl MediaCache {
                         );
                         self.entries
                             .insert(key.to_owned(), MediaEntry::Texture(handle, natural_size));
+                    } else if self.over_decode_budget(&bytes) {
+                        if !matches!(self.entries.get(key), Some(MediaEntry::Texture(..))) {
+                            self.entries.insert(key.to_owned(), MediaEntry::Loading);
+                        }
+                        ctx.request_repaint();
                     } else {
                         let max_dim = self.tier_max_dim(requested_tier);
                         match decode_image_fitted(&bytes, max_dim, &self.limits) {

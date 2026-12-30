@@ -507,8 +507,25 @@ pub(super) fn shift_emphasis_slice(
     }
 }
 
-fn shift_emphasis_with_start(obj: &mut Object, new_start: u32) {
-    shift_emphasis_slice(&mut obj.emphasis, obj.timing.start_ms, new_start);
+/// Move everything on `obj` that is timed from its start: its emphasis, and the motion paths on
+/// the object's timeline. Paths on the slide's timeline stay. Call it before the start changes.
+pub(super) fn shift_effects_with_start(obj: &mut Object, new_start: u32) {
+    let old_start = obj.timing.start_ms;
+    shift_emphasis_slice(&mut obj.emphasis, old_start, new_start);
+    for path in &mut obj.motion_paths {
+        if path.clock != coursecraft_course::MotionPathClock::Object {
+            continue;
+        }
+        if let Some(start) = &mut path.start_ms {
+            *start = if new_start >= old_start {
+                start
+                    .saturating_add(new_start - old_start)
+                    .min(coursecraft_course::MAX_TIMELINE_DURATION_MS)
+            } else {
+                start.saturating_sub(old_start - new_start)
+            };
+        }
+    }
 }
 
 /// One group's emphasis-anchor: its minimum member start before a timing
@@ -684,7 +701,7 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
         super::text::sync_text_frame(obj);
     }
     if let Some(t) = timing {
-        shift_emphasis_with_start(obj, t.start_ms);
+        shift_effects_with_start(obj, t.start_ms);
         obj.timing = t;
     }
     if let Some(is) = initial_state {

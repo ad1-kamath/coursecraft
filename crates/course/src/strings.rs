@@ -686,8 +686,8 @@ fn walk_object<S: StringSink>(
     object: &Object,
 ) {
     let object_place = if S::NEEDS_LABELS {
-        let name = if object.name.is_empty() {
-            object.id.as_str()
+        let name = if object.name.trim().is_empty() {
+            crate::object_words::kind_name(&object.kind)
         } else {
             object.name.as_str()
         };

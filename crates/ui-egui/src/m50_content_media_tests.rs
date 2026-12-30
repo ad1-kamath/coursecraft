@@ -539,7 +539,7 @@ fn m50_s5_media_library_aspect_ratio_ttc_otc_fonts_and_media_fit() {
     assert_eq!(kind_for("font.ttc"), MediaKindFilter::Fonts);
     assert_eq!(kind_for("font.otc"), MediaKindFilter::Fonts);
 
-    // 2. Wide image thumbnail in Media Library keeps its 2:1 aspect ratio instead of stretching 40x40.
+    // 2. Wide image thumbnail in Media Library keeps its 2:1 aspect ratio instead of filling the tile.
     let (mut h, slide_id) = blank_harness();
     let wide_svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"><rect width="200" height="100" fill="#ff0000"/></svg>"##;
     h.editor.media.push(
@@ -569,8 +569,8 @@ fn m50_s5_media_library_aspect_ratio_ttc_otc_fonts_and_media_fit() {
     assert!(
         image_rects
             .iter()
-            .any(|r| { (r.width() - 40.0).abs() < 1.0 && (r.height() - 20.0).abs() < 1.0 }),
-        "expected wide_banner.svg thumbnail to paint at ~40x20 (2:1), got rects: {image_rects:?}"
+            .any(|r| { r.width() > 100.0 && (r.width() - r.height() * 2.0).abs() < 2.0 }),
+        "expected wide_banner.svg thumbnail to paint at 2:1, got rects: {image_rects:?}"
     );
 
     // 3. Inserting long audio from Media Library lengthens base slide in one undo step.

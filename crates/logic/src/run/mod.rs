@@ -187,16 +187,17 @@ fn is_clip_watched_at_furthest(furthest_clip_ms: f64, len: f64) -> bool {
     len == 0.0 || (furthest_clip_ms > 0.0 && furthest_clip_ms + video_end_tolerance_ms(len) >= len)
 }
 
-fn cmp_op_symbol(op: CmpOp) -> &'static str {
+/// A comparison in the words of the trigger list.
+fn cmp_op_words(op: CmpOp) -> &'static str {
     match op {
-        CmpOp::Eq => "==",
-        CmpOp::Ne => "!=",
+        CmpOp::Eq => "equals",
+        CmpOp::Ne => "does not equal",
         CmpOp::Lt => "<",
         CmpOp::Le => "<=",
         CmpOp::Gt => ">",
         CmpOp::Ge => ">=",
         CmpOp::Contains => "contains",
-        CmpOp::EqIgnoreCase => "== (ignore case)",
+        CmpOp::EqIgnoreCase => "equals (ignore case)",
         CmpOp::ContainsIgnoreCase => "contains (ignore case)",
         CmpOp::StartsWith => "starts with",
         CmpOp::StartsWithIgnoreCase => "starts with (ignore case)",
@@ -2042,11 +2043,11 @@ impl<'c> Player<'c> {
 
     /// The operator and the compared value in words; `is_empty` has no value.
     fn compare_words(&self, op: CmpOp, value: &ValueSource) -> String {
-        let symbol = cmp_op_symbol(op);
+        let words = cmp_op_words(op);
         if op == CmpOp::IsEmpty {
-            symbol.to_owned()
+            words.to_owned()
         } else {
-            format!("{symbol} {}", self.format_value_source(value))
+            format!("{words} {}", self.format_value_source(value))
         }
     }
 

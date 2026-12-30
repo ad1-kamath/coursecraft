@@ -977,7 +977,11 @@ fn show_scene_header(
     let scene_label = craft_i18n::fmt(crate::tl!("Scene {title}"), &[("title", title)]);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, scene_label.clone()));
     let resp = crate::widgets::with_pointer(resp, editor.ui.course_map.rename.is_none());
-    if resp.double_clicked() {
+    let mut rename = resp.double_clicked();
+    resp.context_menu(|ui| {
+        rename |= crate::slides::show_map_scene_menu(editor, ui, scene_id);
+    });
+    if rename {
         editor.ui.course_map.slide_rename = None;
         editor.ui.course_map.slide_rename_edit_rect = None;
         editor.ui.course_map.pending_scroll_to_slide = None;

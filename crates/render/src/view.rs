@@ -3467,6 +3467,106 @@ impl SlideView {
     }
 }
 
+/// Whether `input` is an act of the learner that may run triggers or leave the slide, so what
+/// is typed in a field is saved before it.
+fn is_act(input: &Input) -> bool {
+    matches!(
+        input,
+        Input::Click { .. }
+            | Input::DoubleClick { .. }
+            | Input::RightClick { .. }
+            | Input::SlideBackgroundClick
+            | Input::LinkClicked { .. }
+            | Input::CustomButton { .. }
+            | Input::Menu
+            | Input::OpenResource { .. }
+            | Input::OpenMenuLink { .. }
+            | Input::SelectChoice { .. }
+            | Input::HotspotClicked { .. }
+            | Input::MarkerToggled { .. }
+            | Input::VideoPlayPause { .. }
+            | Input::ObjectDropped { .. }
+            | Input::DragDropped { .. }
+            | Input::Submit
+            | Input::Next
+            | Input::Previous
+            | Input::SwipeNext
+            | Input::SwipePrevious
+            | Input::GoTo { .. }
+            | Input::CloseLightbox
+            | Input::ExitReview
+    )
+}
+
+/// The object an act was on, when it was on one.
+fn acted_on(input: &Input) -> Option<&str> {
+    match input {
+        Input::Click { object } | Input::DoubleClick { object } | Input::RightClick { object } => {
+            Some(object)
+        }
+        _ => None,
+    }
+}
+
+impl SlideView {
+    /// Put the text the learner typed before the acts among `inputs`, so that their triggers
+    /// read it and it is not lost when they leave the slide. The host does not wait for the
+    /// field to lose the focus: a long press may leave it there.
+    pub(crate) fn save_text_first(
+        &mut self,
+        player: &Player<'_>,
+        focus: &mut crate::focus::FocusManager,
+        inputs: &mut Vec<Input>,
+    ) {
+        if !inputs.iter().any(is_act) {
+            return;
+        }
+        let Some(slide) = player.current_slide() else {
+            return;
+        };
+        let is_entry = |object: &str| {
+            slide.object(object).is_some_and(|(obj, _)| {
+                matches!(obj.kind, coursecraft_course::ObjectKind::TextEntry { .. })
+            })
+        };
+        let (mut first, rest): (Vec<_>, Vec<_>) =
+            std::mem::take(inputs)
+                .into_iter()
+                .partition(|input| match input {
+                    Input::TextEntered { .. } => true,
+                    Input::SetInputValue { object, .. } => is_entry(object),
+                    _ => false,
+                });
+        // A click in the field itself does not leave it.
+        let keeps = |object: &str| {
+            rest.iter()
+                .filter(|input| is_act(input))
+                .all(|input| acted_on(input) == Some(object))
+        };
+        first.extend(focus.take_pending_text(keeps));
+        self.text_buffers.retain(|(on, object), text| {
+            if on != &slide.id || keeps(object) {
+                return true;
+            }
+            let shown = self.last_items.iter().find_map(|item| match &item.visual {
+                Visual::TextEntry { text, .. } if item.hit == Hit::Object(object.clone()) => {
+                    Some(text)
+                }
+                _ => None,
+            });
+            if shown.is_some_and(|shown| shown != text) {
+                first.push(Input::SetInputValue {
+                    object: object.clone(),
+                    value: Value::Text(text.clone()),
+                });
+            }
+            false
+        });
+        first.extend(rest);
+        *inputs = first;
+    }
+}
+
 fn video_behind_dialog_scrim(items: &[DrawItem], object_id: &str) -> bool {
     let Some(idx) = items.iter().position(|item| {
         !item.is_state_extra && matches!(&item.hit, Hit::Object(id) if id == object_id)

@@ -2520,7 +2520,8 @@ fn has_label(object: &Object) -> bool {
 }
 
 fn snippet(text: &str) -> String {
-    let text = text.trim();
+    // One line, so the message reads as a sentence.
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut short: String = text.chars().take(40).collect();
     if text.chars().count() > 40 {
         short.push_str("...");

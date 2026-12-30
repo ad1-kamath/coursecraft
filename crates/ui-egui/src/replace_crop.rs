@@ -249,7 +249,7 @@ pub fn show_replace_crop(editor: &mut Editor, ctx: &Context) {
                 let slider = egui::Slider::new(&mut scale, MIN_CROP_SCALE..=1.0)
                     .text(tl!("Crop size"))
                     .show_value(false);
-                if ui.add(slider).changed() {
+                if crate::widgets::with_slider_rail(ui, |ui| ui.add(slider)).changed() {
                     pending.crop =
                         scaled_crop(pending.crop, pending.natural, frame_aspect, scale);
                 }

@@ -4,8 +4,30 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
-Small fixes to what 0.23.0 brought.
+Many fixes to what 0.23.0 brought, and some work made shorter: finding a picture among hundreds, timing a motion path, formatting a table, updating CourseCraft on Windows.
 
+- **Media Library:** it opens at once, also with hundreds of large photos. Filter by kind, choose the order, see the files as a grid or a list, and find beside the chosen file its preview, its size and links to the slides that use it. The whole window works from the keyboard. A file you import there stays in the course when you save, used or not.
+- **Motion paths keep time with their object:** when you move an object's bar on the timeline, a path that starts by itself moves with it. **Starts** can count from the slide's timeline instead, and **Path position** says whether the path moves with the object or stays fixed on the slide. A course with a path that follows the slide's timeline saves as format version 2 and does not open in CourseCraft 0.23.0 or earlier.
+- **What learners type is kept:** a text or number typed in a field is saved, and the triggers that watch it run, before the click that follows does its work. Before, a click on Next or Submit could come first and use the old value.
+- **The Windows installer closes CourseCraft itself:** also the copy without a window that an AI assistant starts, which used to stop the installation. An open editor is asked to close first, so you can save your work. The editor's process now ends within seconds after its window closes.
+- **Main language of a course:** change it in Slides › Translations › Languages with **Change…**, or in File › Course Info…, from a list you can search. It translates nothing. Lists of languages put a language before its regional forms.
+- **Fixed scale on the timeline:** a second is as wide on every slide. The button is beside Duration; Alt+0 shows the whole slide and Alt+1 goes back to the normal fixed scale. Moving the bar of a paragraph pushes the next ones instead of passing over them.
+- **Select and resize:** a selection box drawn upwards takes only the objects entirely inside it, one drawn downwards everything it touches. Ctrl with the arrow keys resizes the selected objects by one pixel, with Shift by ten.
+- **Tables:** with several cells selected, font, size, colour and alignment change in all of them. Typing on a highlighted cell replaces its text, and quick typing around Tab goes to the right cells.
+- **Less clicking for text:** type into a shape right after drawing it, use Ctrl+B, Ctrl+I and Ctrl+U on a whole selected text box, and make or update a text style from the look of the selected box. Symbols and references replace the selected words.
+- **Move scenes:** right-click the name of a scene for Move Scene Up and Move Scene Down, or drag the name in the Slides panel.
+- **A message for each answer:** with feedback by choice, a line says which answers share a text, and **Separate text for** gives one its own.
+- **Ready-made interactions:** they start below the slide's title, their panels are solid, and their text is readable on every theme.
+- **Questions from a spreadsheet:** the columns can be separated by commas, semicolons or tabs.
+- **Questions and results:** a question slide with a Submit button of its own no longer shows a second one on the player bar. The Print button of a new certificate is inside its border. Text lines of a question slide in an imported outline are kept.
+- **Check course:** accessibility findings are grouped by slide. The status bar counts problems, and accessibility errors and warnings, together, and leaves out notes and advice on unfinished work. Media that are in the course are no longer reported as missing.
+- **Preview › Why?:** conditions are written in words, and **Open trigger** goes to the trigger it explains.
+- **Publishing:** Package size includes the player, about 5 to 6 MB. The warning that an LMS would get no result shows only when you publish for an LMS.
+- **Translating:** the translation box on the slide opens with the cursor in it. Exported files leave out the player's words that CourseCraft already knows in that language.
+- **Voice and captions:** Record narration shows the slide's notes while you record. Transcription follows the course's main language with the models that know it. Only one of the sound and caption windows opens at a time.
+- **Times in seconds:** Properties, triggers and review documents write 1.5 s, no longer 1500 ms. Version History and comments use your computer's own time.
+- **The player:** a dropped object is drawn above its target, the label of an outlined button stays readable when the button fills with colour, keyboard focus reaches a layer whose objects appear late, long tab names go on a second row, and text in Arabic script no longer changes the height of its line.
+- **Easier to find and read:** the Keyboard shortcuts window lists all of them, Command Search opens while you type and finds Course Info, and the accent colours of the themes Lagoon, Meadow, Ember and Ink have more contrast in new courses.
 - **Autosave keeps what you are typing in a panel:** text in Properties, notes, the question form, the states list or a translation box reaches the autosave while you are still in the field. Before, a crash lost it.
 - **Chart translations and colours stay with their row:** in the chart data window, a row or series you move, add or delete keeps its own translation, also when two are identical, and its own colour when the course changes meanwhile. Scripts can say where each row came from with `categories_from` and `series_from` in `chart.set_data`.
 - **Works offline, renamed courses:** when a learner's browser has no room for a course in an LMS, the copy kept under the course's old title is deleted to make room.

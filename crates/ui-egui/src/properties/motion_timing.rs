@@ -5,7 +5,107 @@ use coursecraft_course::{MAX_MOTION_REPEAT, MOTION_SPEED_RANGE, MotionPath, Moti
 use egui::{Ui, vec2};
 use serde_json::{Value as Json, json};
 
+use crate::ribbon::path_options::{POSITIONS, PathStart};
+
 use super::{configure_duration_drag, inspector_row, secs_to_clamped_ms};
+
+/// **Starts**, and **Start** in seconds for a path that starts by itself; returns the
+/// `object.update_motion_path` values to run. `appears_ms` is the object's start on its timeline,
+/// which is `duration_ms` long.
+pub(super) fn start_rows(
+    ui: &mut Ui,
+    path: &MotionPath,
+    appears_ms: u32,
+    duration_ms: u32,
+) -> Option<Json> {
+    let mut out = None;
+    let now = PathStart::of(path);
+    inspector_row(ui, "Starts", |ui| {
+        let width = ui.available_width().max(30.0);
+        crate::widgets::styled_combo(ui, format!("mp_starts_{}", path.id), width)
+            .selected_text(tl!(now.label()))
+            .show_ui(ui, |ui| {
+                for choice in PathStart::ALL {
+                    let picked = ui
+                        .selectable_label(now == choice, tl!(choice.label()))
+                        .on_hover_text(tl!(choice.help()))
+                        .clicked();
+                    if picked && now != choice {
+                        out = Some(choice.change(path, appears_ms));
+                    }
+                }
+            })
+            .response
+            .on_hover_text(tl!(now.help()));
+    });
+    let start_ms = path.start_ms?;
+    // Seconds shown count from here; a path that starts before its object shows a minus.
+    let zero_ms = if now == PathStart::ObjectTimeline {
+        appears_ms
+    } else {
+        0
+    };
+    // A start at or past the end of the timeline is never reached.
+    let last_ms = duration_ms.saturating_sub(1).max(start_ms);
+    inspector_row(ui, "Start", |ui| {
+        let id = ui.make_persistent_id(("mp_start", path.id.as_str()));
+        let secs = |ms: u32| (f64::from(ms) - f64::from(zero_ms)) / 1000.0;
+        let (resp, committed) = crate::grid_panel::committed_drag(ui, id, secs(start_ms), |d| {
+            d.speed(0.05)
+                .range(secs(0)..=secs(last_ms))
+                .custom_formatter(|v, _| super::format_duration_secs(v))
+                .custom_parser(super::parse_duration_secs)
+        });
+        resp.on_hover_text(if now == PathStart::ObjectTimeline {
+            tl!("Seconds after the object appears")
+        } else {
+            tl!("Seconds after the slide or layer starts")
+        });
+        if let Some(secs) = committed {
+            let ms = secs_to_clamped_ms(secs + f64::from(zero_ms) / 1000.0, 0..=last_ms);
+            if ms != start_ms {
+                out = Some(json!({ "start_ms": ms }));
+            }
+        }
+    });
+    if start_ms >= duration_ms {
+        let p = coursecraft_render::palette(ui.ctx());
+        let caption = coursecraft_render::caption(tl!(
+            "The timeline ends before this start, so the path never plays. Start it earlier or make the timeline longer."
+        ))
+        .color(p.text_secondary);
+        ui.add(egui::Label::new(caption).wrap());
+    }
+    out
+}
+
+/// **Path position**; returns the `object.update_motion_path` values to run.
+pub(super) fn position_row(ui: &mut Ui, path: &MotionPath) -> Option<Json> {
+    let mut out = None;
+    inspector_row(ui, "Path position", |ui| {
+        let width = ui.available_width().max(30.0);
+        let (now, help) = POSITIONS
+            .iter()
+            .find(|(relative, ..)| *relative == path.relative)
+            .map_or(("", ""), |(_, label, help)| (*label, *help));
+        crate::widgets::styled_combo(ui, format!("mp_position_{}", path.id), width)
+            .selected_text(tl!(now))
+            .show_ui(ui, |ui| {
+                for (relative, label, help) in POSITIONS {
+                    let picked = ui
+                        .selectable_label(path.relative == relative, tl!(label))
+                        .on_hover_text(tl!(help))
+                        .clicked();
+                    if picked && path.relative != relative {
+                        out = Some(json!({ "relative": relative }));
+                    }
+                }
+            })
+            .response
+            .on_hover_text(tl!(help));
+    });
+    out
+}
 
 /// **When started again**; returns the `object.update_motion_path` values to run.
 pub(super) fn restart_row(ui: &mut Ui, path: &MotionPath) -> Option<Json> {
@@ -31,7 +131,7 @@ pub(super) fn restart_row(ui: &mut Ui, path: &MotionPath) -> Option<Json> {
                     let picked = ui
                         .add_enabled(can, item)
                         .on_disabled_hover_text(tl!(
-                            "Only a relative path can move on: turn Relative on"
+                            "Only a path relative to the object can move on: change Path position"
                         ))
                         .clicked();
                     if picked {

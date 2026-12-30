@@ -128,11 +128,3 @@ fn preview_opened_on_a_slide_plays_the_transition_into_it() {
         assert!(active(&h), "replay plays it again");
     }
 }
-
-#[test]
-fn a_new_path_never_starts_at_the_end_of_the_timeline() {
-    let timing = coursecraft_course::Timing::default();
-    let start = |playhead| crate::properties::path_start_at(playhead, &timing, 5000);
-    assert_eq!(start(2000), 2000);
-    assert_eq!(start(5000), 0, "where a full Play leaves the playhead");
-}

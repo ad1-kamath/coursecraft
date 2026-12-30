@@ -292,8 +292,8 @@ pub(super) fn slide_sync_to_transcript(s: &mut Session, p: &Json) -> Result<Json
         let obj = find_object_mut(slide, &entry.object)?;
         if let Some(new_start) = entry.start_ms {
             let old_start = obj.timing.start_ms;
+            super::object::shift_effects_with_start(obj, new_start);
             obj.timing.start_ms = new_start;
-            super::object::shift_emphasis_slice(&mut obj.emphasis, old_start, new_start);
             if entry.end_ms.is_none()
                 && let Some(old_end) = obj.timing.end_ms
                 && old_end <= new_start

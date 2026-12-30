@@ -74,10 +74,11 @@ pub struct Version {
 }
 
 impl Version {
-    /// The date and time for people, such as `2026-11-11 15:30:45 UTC`.
+    /// The date and time for people, in the machine's time zone, such as
+    /// `2026-11-11 15:30:45`.
     #[must_use]
     pub fn when(&self) -> String {
-        display_when(&self.id)
+        local_when(&self.id)
     }
 }
 
@@ -126,6 +127,26 @@ pub fn display_when(id: &str) -> String {
         }
         _ => id.to_string(),
     }
+}
+
+/// The moment of an id on the machine's own clock, such as `2026-11-11 16:30:45`; the id
+/// itself when it is not a timestamp.
+#[must_use]
+pub fn local_when(id: &str) -> String {
+    when_in(id, &chrono::Local)
+}
+
+/// [`local_when`] in a given time zone.
+pub(crate) fn when_in<Zone: chrono::TimeZone>(id: &str, zone: &Zone) -> String {
+    id.get(..15)
+        .and_then(|stamp| chrono::NaiveDateTime::parse_from_str(stamp, "%Y%m%d-%H%M%S").ok())
+        .map_or_else(
+            || id.to_string(),
+            |utc| {
+                let there = zone.from_utc_datetime(&utc).naive_local();
+                there.format("%Y-%m-%d %H:%M:%S").to_string()
+            },
+        )
 }
 
 /// `1.2 MB`, `850 KB`, `12 bytes`.

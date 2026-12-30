@@ -255,8 +255,8 @@ fn t7_5_trigger_editor_event_ms_unit_colon_free_conditions_and_cmd_enter_undo() 
     let report = h.layout_report(1);
 
     assert!(
-        report.painted(" ms"),
-        "event_ms DragValue must display ' ms' unit suffix"
+        report.painted("2.5 s"),
+        "event_ms DragValue must show seconds"
     );
     assert!(
         !report.painted("the following:"),

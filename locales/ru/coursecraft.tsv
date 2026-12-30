@@ -153,7 +153,6 @@
 	A draw slide has no question of its own	У слайда выборки нет собственного вопроса
 	A draw slide has no question.	У слайда выборки нет вопроса.
 	A failed quiz shows as failed, even after the course was completed.	Если тест не сдан, статус будет «Не пройдено», даже если курс уже завершён.
-	A file is kept as it is when re-encoding would not make it smaller. Resources are never re-encoded.	Файл остаётся без изменений, если перекодирование не уменьшает его размер. Ресурсы не перекодируются.
 	A free, natural-sounding voice that runs on this computer, with no account and no internet once downloaded. It makes audio slower than real time.	Бесплатный естественно звучащий голос, который работает на этом компьютере — без учётной записи и интернета после скачивания. Аудио создаётся медленнее реального времени.
 	A friendly look: cream pages, soft rounded shapes and two warm accents.	Дружелюбный стиль: кремовые страницы, мягкие скруглённые формы и два тёплых акцента.
 	A labelled dot with a short note.	Точка с подписью и короткой заметкой.
@@ -411,7 +410,7 @@
 	Align bullets to cues	Выровнять пункты по меткам
 	Align cell text to the bottom of the cell.	Выровнять текст в ячейке по нижнему краю.
 	Align cell text to the top of the cell.	Выровнять текст в ячейке по верхнему краю.
-	Align center	Выровнять по центру
+	Align centre	Выровнять по центру
 	Align left	Выровнять по левому краю
 	Align middle	Выровнять по середине
 	Align objects	Выровнять объекты
@@ -717,7 +716,6 @@
 	Body text sample	Пример основного текста
 	Bold	Полужирный
 	Book	Книга
-	Boolean	Логический
 	Border diagram	Схема границ
 	Borders	Границы
 	Bottom	Снизу
@@ -768,7 +766,6 @@
 	Button Styles	Стили кнопок
 	Button Tools	Инструменты кнопки
 	Button label	Надпись на кнопке
-	Button set	Набор кнопок
 	Button text style is shared by all states	Стиль текста кнопки общий для всех состояний
 	Buttons	Кнопки
 	Buttons with the same set name act as radio buttons: choosing one deselects the others.	Кнопки с одинаковым названием набора работают как переключатели: выбор одной снимает выбор с остальных.
@@ -807,7 +804,7 @@
 	Cannot delete state	Нельзя удалить состояние
 	Cannot divide by zero	На ноль делить нельзя
 	Canvas	Холст
-	Capitalize Each Word	Каждое Слово С Прописной
+	Capitalise Each Word	Каждое Слово С Прописной
 	Caps	Прописные
 	Caption	Выноска
 	Caption file not found in the media library.	Файл субтитров не найден в медиатеке.
@@ -833,9 +830,8 @@
 	Cell Margins	Поля ячеек
 	Cell Size	Размер ячейки
 	Cent	Цент
-	Center	По центру
-	Center Vertically	По центру по вертикали
 	Centre	По центру
+	Centre Vertically	По центру по вертикали
 	Centre X	Центр X
 	Centre Y	Центр Y
 	Centre cell text vertically within the cell.	Выровнять текст в ячейке по центру по вертикали.
@@ -1085,7 +1081,6 @@
 	Collapse section	Свернуть раздел
 	Collapse weights for {family}	Свернуть начертания {family}
 	Collate	Сопоставление
-	Color	Цвет
 	Colour	Цвет
 	Colour pulse	Цветовая пульсация
 	Colour ring	Цветное кольцо
@@ -1370,7 +1365,7 @@
 	Cue {n}: invalid end time.	Реплика {n}: неверное время окончания.
 	Cue {n}: invalid start time.	Реплика {n}: неверное время начала.
 	Cue: {name}	Метка: {name}
-	Cue: {name} ({ms} ms)	Метка: {name} ({ms} мс)
+	Cue: {name} ({time})	Метка: {name} ({time})
 	Cues	Метки времени
 	Currency sign	Знак валюты
 	Current size (no change).	Текущий размер (без изменений).
@@ -1388,7 +1383,7 @@
 	Custom	Свой
 	Custom interactive question graded by slide triggers.	Произвольный интерактивный вопрос, оцениваемый триггерами слайда.
 	Custom question (graded by a condition)	Произвольный вопрос (оценивается по условию)
-	Customize Quick Access Toolbar	Настроить панель быстрого доступа
+	Customise Quick Access Toolbar	Настроить панель быстрого доступа
 	Custom…	Свой…
 	Cut	Вырезать
 	Cut / Copy / Paste / Select all	Вырезать / Копировать / Вставить / Выделить всё
@@ -1747,7 +1742,6 @@
 	Enable quiz grading and passing percentage	Включить оценивание тестов и проходной балл
 	Enabled	Включено
 	End	Конец
-	End (ms)	Конец (мс)
 	End action button	Кнопка «В конец»
 	End angle	Конечный угол
 	End empty = to the end of the file	Если «Конец» пусто — до конца файла
@@ -1906,7 +1900,6 @@
 	Field notes	Заметки
 	Figure eight	Восьмёрка
 	File	Файл
-	File name	Имя файла
 	File not found: {path}	Файл не найден: {path}
 	File not in the course. Choose image…	Файла нет в курсе. Выберите изображение…
 	File open is unavailable in this host	Открытие файлов недоступно в этой среде
@@ -2205,7 +2198,6 @@
 	Home	Главная
 	Home action button	Кнопка «Домой»
 	Hops up and lands	Подпрыгивает и приземляется
-	Horiz	Гориз.
 	Horizontal	Горизонтально
 	Horizontal line	Горизонтальная линия
 	Horizontal scroll	Горизонтальный свиток
@@ -2260,7 +2252,6 @@
 	Image	Изображение
 	Image shape	Форма изображения
 	Image {number} of {total}	Изображение {number} из {total}
-	Images	Изображения
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)	Изображения (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)	Изображения (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)
 	Import	Импорт
@@ -2638,7 +2629,7 @@
 	Light 1	Светлый 1
 	Light 2	Светлый 2
 	Light 3	Светлый 3
-	Light Gray	Светло-серый
+	Light Grey	Светло-серый
 	Lightbox	Лайтбокс
 	Lightbox slide	Показать слайд в лайтбоксе
 	Lightbox slide cannot be empty	Слайд лайтбокса не может быть пустым
@@ -2916,8 +2907,8 @@
 	Move the playhead over the selected clip first	Сначала переведите указатель времени на выбранный клип
 	Move the points of the selected freeform.	Перемещать узлы выбранной произвольной фигуры.
 	Move the selected object along a path. The arrow lists shapes and Draw Path.	Двигать выбранный объект по траектории. Стрелка показывает фигуры и «Нарисовать траекторию».
-	Move the timeline of layer {layer} to {ms}ms	Переместить шкалу времени слоя {layer} на {ms} мс
 	Move the timeline of layer {layer} to {point}	Переместить шкалу времени слоя {layer} в точку: {point}
+	Move the timeline of layer {layer} to {time}	Переместить шкалу времени слоя {layer} на {time}
 	Move to Scene	Переместить в сцену
 	Move to bank	Переместить в банк
 	Move to layer	Переместить на слой
@@ -2927,8 +2918,8 @@
 	Move up	Переместить вверх
 	Move {object} along {path}	Переместить «{object}» ({path})
 	Move {object} back to start	Вернуть {object} в начало
-	Move {timeline} to {ms}ms	{timeline}: перейти на {ms} мс
 	Move {timeline} to {point}	{timeline}: перейти к точке: {point}
+	Move {timeline} to {time}	{timeline}: перейти на {time}
 	Move, tab, float and close the panels. Off keeps them fixed.	Перетаскивайте, группируйте во вкладки, открепляйте и закрывайте панели. Если выключено, панели зафиксированы.
 	Move/resize object	Переместить / изменить размер объекта
 	Moved and resized objects line up with guides and other objects.	Перемещаемые и изменяемые по размеру объекты выравниваются по направляющим и другим объектам.
@@ -3122,12 +3113,11 @@
 	No slides yet	Слайдов пока нет
 	No spelling dictionary was found for {lang}, so nothing is marked.	Орфографический словарь для языка {lang} не найден, поэтому ничего не отмечается.
 	No style	Без стиля
-	No styles yet	Стилей пока нет
 	No suggestions	Нет вариантов
 	No symbol	Знак запрета
 	No symbol matches the search.	Подходящие символы не найдены.
 	No target (distractor)	Без цели (лишний элемент)
-	No text found to summarize.	Не найден текст для создания сводки.
+	No text found to summarise.	Не найден текст для создания сводки.
 	No text on this slide to sync.	На этом слайде нет текста для синхронизации.
 	No title	Без заголовка
 	No transcript is available for this clip.	Для этого клипа нет расшифровки.
@@ -3261,7 +3251,6 @@
 	On the slide	На слайде
 	On this computer	На этом компьютере
 	On this slide	На этом слайде
-	On timeline	На шкале времени
 	On touch screens, swipe left for Next and right for Previous.	На сенсорных экранах смахивание влево открывает следующий слайд, а вправо — предыдущий.
 	Once completed, the course stays completed; a failed quiz still records its score.	После завершения курс остаётся завершённым; несданный тест всё равно записывает свои баллы.
 	Once open, the course plays on without a connection. It cannot be opened from the LMS without one.	Открытый курс работает дальше без подключения. Открыть его из LMS без подключения нельзя.
@@ -3273,7 +3262,6 @@
 	One per target	По одному на цель
 	One quarter	Одна четверть
 	One way takes {seconds} s	Путь в одну сторону занимает {seconds} с
-	Only a relative path can move on: turn Relative on	Продолжать движение может только относительная траектория: включите «Относительная»
 	Only available for Tablet or Phone	Доступно только для планшета или телефона
 	Only clips have captions in this language. Remove them in the clip's properties.	На этом языке есть только субтитры клипов. Удалите их в свойствах клипа.
 	Only if a condition is true	Только если условие выполнено
@@ -3412,8 +3400,6 @@
 	PDF for review…	PDF для проверки…
 	PNG	PNG
 	PNG image (*.png)	Изображение PNG (*.png)
-	Package size: {before} → about {after}	Размер пакета: {before} → около {after}
-	Package size: {size}	Размер пакета: {size}
 	Padding	Внутренний отступ
 	Pair left	Левая часть пары
 	Pair prompts on the left with matching items on the right.	Сопоставьте пункты слева с подходящими элементами справа.
@@ -3449,7 +3435,6 @@
 	Paste Special	Специальная вставка
 	Paste Special…	Специальная вставка…
 	Paste a document first	Сначала вставьте документ
-	Paste an outline: `#` starts a scene, `##` a slide, `-` a body line, `>` speaker notes, `?` a question and `[x]` / `[ ]` its choices.	Вставьте структуру: `#` начинает сцену, `##` — слайд, `-` — строку текста, `>` — заметки докладчика, `?` — вопрос, а `[x]` / `[ ]` — варианты ответа.
 	Paste as	Вставить как
 	Paste chart data	Вставить данные диаграммы
 	Paste clipboard items using the destination theme formatting.	Вставить элементы из буфера обмена с форматированием целевой темы.
@@ -3500,7 +3485,6 @@
 	Pause timer	Приостановить таймер
 	Pause timer {timer}	Приостановить таймер «{timer}»
 	Pause {timeline}	Приостановить: {timeline}
-	Peak resume data: {peak} / {limit} chars	Пик данных возобновления: {peak} / {limit} симв.
 	Peek in	Выдвижение
 	Peek out	Задвигание
 	Pen	Перо
@@ -3824,8 +3808,6 @@
 	Regroup	Перегруппировать
 	Regular	Обычный
 	Rejected rows: {n}	Отклонённых строк: {n}
-	Relative	Относительно
-	Relative, orient, reverse and play back for the object's motion path.	Относительно, поворот по пути, обратное направление и возврат в начало для пути перемещения.
 	Remainder (modulo)	Остаток (по модулю)
 	Remove	Удалить
 	Remove All Cue Points	Удалить все метки времени
@@ -4258,8 +4240,6 @@
 	Select a clip on this timeline first	Сначала выберите клип на этой шкале времени
 	Select a copy of a component to see what it follows	Выберите копию компонента, чтобы увидеть, что она повторяет
 	Select a draw slide to change its bank and count	Выберите слайд выборки, чтобы изменить банк и число вопросов
-	Select a file to replace	Выберите файл для замены
-	Select a file to save	Выберите файл для сохранения
 	Select a former group member with at least one other former member on this layer	Выберите бывший элемент группы, у которой на этом слое остался хотя бы ещё один элемент
 	Select a group first	Сначала выберите группу
 	Select a layer first	Сначала выберите слой
@@ -4330,7 +4310,6 @@
 	Select an object to delete	Выберите объект для удаления
 	Select an object to duplicate	Выберите объект для дублирования
 	Select an object with a motion path	Выберите объект с путём перемещения
-	Select an unused file to delete	Выберите неиспользуемый файл для удаления
 	Select anything to edit it here.	Выберите любой элемент, чтобы редактировать его здесь.
 	Select at least one matched item to sync.	Выберите хотя бы один совпавший элемент для синхронизации.
 	Select at least one question to insert.	Выберите хотя бы один вопрос для вставки.
@@ -4410,7 +4389,7 @@
 	Set case sensitive	Задать учёт регистра
 	Set chart data	Задать данные диаграммы
 	Set chart options	Задать параметры диаграммы
-	Set chart series color	Задать цвет ряда диаграммы
+	Set chart series colour	Задать цвет ряда диаграммы
 	Set comment status	Задать статус комментария
 	Set default shape	Задать фигуру по умолчанию
 	Set drag	Настроить перетаскивание
@@ -4704,7 +4683,6 @@
 	Slides can't be pasted as text	Слайды нельзя вставить как текст
 	Slides from Outline…	Слайды из структуры…
 	Slides from a .pptx file.	Слайды из файла .pptx.
-	Slides from a text or Markdown document.	Слайды из текстового документа или Markdown.
 	Slides from outline	Слайды из структуры
 	Slides from outline…	Слайды из структуры…
 	Slides in the menu	Слайды в меню
@@ -4723,7 +4701,7 @@
 	Snap moved and resized objects to the grid.	Привязывать перемещаемые и изменяемые объекты к сетке.
 	Snap to Grid	Привязать к сетке
 	Snap to Guides	Привязать к направляющим
-	Snap to center	Привязывать к центру
+	Snap to centre	Привязывать к центру
 	Snap to grid	Привязать к сетке
 	Snap to guides	Привязать к направляющим
 	Snip diagonal	Срезанные углы по диагонали
@@ -4772,7 +4750,7 @@
 	Speak its words again, with the same voice or another	Озвучить эти слова снова тем же или другим голосом
 	Special Text	Особый текст
 	Specific slide	Конкретный слайд
-	Specific time (ms)	Конкретное время (мс)
+	Specific time	Конкретное время
 	Speech Models…	Речевые модели…
 	Speech bubble	Облако речи
 	Speech models on this computer	Речевые модели на этом компьютере
@@ -4800,7 +4778,6 @@
 	Spotlight Tools	Инструменты прожектора
 	Spotlight style	Стиль прожектора
 	Square	Квадрат
-	Src	Файл
 	Stack	Стопка
 	Stacked	С накоплением
 	Stacked bar chart	Линейчатая диаграмма с накоплением
@@ -4813,7 +4790,6 @@
 	Stars and Banners	Звёзды и ленты
 	Start	Начало
 	Start "{name}" here	Начать «{name}» здесь
-	Start (ms)	Начало (мс)
 	Start Section	Начать раздел
 	Start and duration must be numbers.	Начало и длительность должны быть числами.
 	Start angle	Начальный угол
@@ -4824,7 +4800,6 @@
 	Start over	Начать заново
 	Start screen	Стартовый экран
 	Start selected objects here	Начать выбранные объекты здесь
-	Start the path by itself at its start time. Off: only a trigger starts it.	Запускать путь автоматически в заданное время. Если выключено — запуск только по триггеру.
 	Start this bullet here	Начать этот пункт здесь
 	Start time for {name}	Время начала для «{name}»
 	Start timer	Запустить таймер
@@ -5295,7 +5270,6 @@
 	This language has no texts to translate	На этом языке нет текстов для перевода
 	This language uses a script the bundled font may not draw. The translation will still be saved.	В этом языке используется письменность, которую встроенный шрифт может не отображать. Перевод всё равно будет сохранён.
 	This layer	Этот слой
-	This layer (owner)	Этот слой (владелец)
 	This layer has no text box	На этом слое нет текстового поля
 	This look has a problem that stops it being saved as a pack.	В этом оформлении есть проблема, мешающая сохранить его как набор.
 	This object already has the maximum of {max} states. Skipped 1 file.	У этого объекта уже максимум состояний ({max}). Пропущен 1 файл.
@@ -5376,7 +5350,7 @@
 	Tick the drag items and choose the target each belongs on.	Отметьте перетаскиваемые элементы и выберите целевую область для каждого.
 	Tick the objects that are answers, then mark the correct one.	Отметьте объекты-ответы, затем укажите правильный.
 	Tile	Плитка
-	Time (ms)	Время (мс)
+	Time	Время
 	Time limit	Ограничение времени
 	Timed by	Задаётся по
 	Timeline	Шкала времени
@@ -5608,7 +5582,6 @@
 	Use Destination Theme	Использовать тему конечного файла
 	Use a rectangular cutout around each target object.	Использовать прямоугольный вырез вокруг каждого целевого объекта.
 	Use a rounded rectangular cutout around each target object.	Использовать скруглённый прямоугольный вырез вокруг каждого целевого объекта.
-	Use a tag such as en, fr or pt-BR.	Укажите код языка, например ru, en или pt-BR.
 	Use a tag such as fr, en-GB or pt-BR.	Укажите код языка, например ru, en-GB или pt-BR.
 	Use a text box for an answer	Использовать текстовое поле для ответа
 	Use an elliptical cutout around each target object.	Использовать овальный вырез вокруг каждого целевого объекта.
@@ -5639,7 +5612,6 @@
 	Use usual corners	Обычные углы
 	Used as your name on replies in the Comments panel.	Используется как ваше имя в ответах на панели «Комментарии».
 	Used by	Используется в
-	Used by screen readers. For example en, fr or pt-BR.	Используется скринридерами. Например, ru, en или pt-BR.
 	Used by triggers, conditions or objects; remove those uses to change its type	Используется в триггерах, условиях или объектах; уберите эти упоминания, чтобы сменить тип
 	Used by {count}	Используется: {count}
 	Used {n} times by triggers, conditions or objects; remove those uses first	Используется в триггерах, условиях или объектах ({n}); сначала уберите эти упоминания
@@ -5653,7 +5625,6 @@
 	User submits	Пользователь отправляет ответ
 	Uses	Использований
 	Uses: {n}	Использований: {n}
-	VAlign	Верт. выравн.
 	VP9 (WebM)	VP9 (WebM)
 	Value	Значение
 	Value Labels	Подписи значений
@@ -5676,14 +5647,12 @@
 	Variant name	Название варианта
 	Variant {n}	Вариант {n}
 	Veil	Затемнение
-	Veil Color	Цвет затемнения
+	Veil Colour	Цвет затемнения
 	Version History…	История версий…
 	Version history	История версий
 	Version history…	История версий…
 	Version {version}	Версия {version}
 	Versions to keep	Сколько версий хранить
-	Vert 270	Верт. 270°
-	Vert 90	Верт. 90°
 	Vertical	Вертикально
 	Vertical align	Выравнивание по вертикали
 	Vertical line	Вертикальная линия
@@ -6082,7 +6051,7 @@
 	this scene	эта сцена
 	timeline ends on layer {layer}	завершается шкала времени слоя «{layer}»
 	timeline reaches {cue} on layer {layer}	шкала времени слоя «{layer}» достигает {cue}
-	timeline reaches {ms}ms on layer {layer}	шкала времени слоя «{layer}» достигает {ms} мс
+	timeline reaches {time} on layer {layer}	шкала времени слоя «{layer}» достигает {time}
 	timeline starts on layer {layer}	начинается шкала времени слоя «{layer}»
 	timeline target	цель шкалы времени
 	timer {timer} ends	завершается таймер «{timer}»
@@ -6112,7 +6081,6 @@
 	{collected}…	{collected}…
 	{count}	{count}
 	{count} triggers use "{name}". Deleting this cue also removes those triggers.	Триггеры ({count}) используют «{name}». Удаление этой метки также удалит их.
-	{count} uses	Использований: {count}
 	{cur_cols}	{cur_cols}
 	{done} of {total}	{done} из {total}
 	{done} of {total} MB	{done} из {total} МБ
@@ -6168,7 +6136,7 @@
 	{master_title} — {layout_title}	{master_title} — {layout_title}
 	{matches} on {slides}	{matches} ({slides})
 	{mb} MB	{mb} МБ
-	{media} reaches {ms}ms	{media} достигает {ms} мс
+	{media} reaches {time}	{media} достигает {time}
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (группа кнопок)
@@ -6178,7 +6146,6 @@
 	{name} ({count})	{name} ({count})
 	{name} ({kind})	{name} ({kind})
 	{name} ({layer})	{name} ({layer})
-	{name} ({ms} ms)	{name} ({ms} мс)
 	{name} ({role})	{name} ({role})
 	{name} ({slide}): This PDF's folder has other files; the PDF is shown locked down and may not display in Chrome or Edge.	{name} ({slide}): в папке этого PDF есть другие файлы; PDF открывается в ограниченном режиме и может не отображаться в Chrome или Edge.
 	{name} ({slide}): runs locked down. Tick "Trust this content" if it needs saved progress.	{name} ({slide}): запускается в ограниченном режиме. Отметьте «Доверять этому содержимому», если нужно сохранение прогресса.
@@ -6320,8 +6287,7 @@
 	{target} is in an interactive group, so items dropped on it are never counted. Ungroup it or turn the group's interactivity off.	Объект {target} находится в интерактивной группе, поэтому перетащенные на него элементы не засчитываются. Разгруппируйте его или отключите интерактивность группы.
 	{text} on {background}	{text} на фоне {background}
 	{timeline} reaches {cue}	{timeline} достигает {cue}
-	{timeline} reaches {ms}ms	{timeline} достигает {ms} мс
-	{title} ({id})	{title} ({id})
+	{timeline} reaches {time}	{timeline} достигает {time}
 	{title}: {reason} — needs a manual test	{title}: {reason} — требуется ручная проверка
 	{translated} translated, {attention} need attention.	Переведено: {translated}, требует внимания: {attention}.
 	{type}. Uses: {n}	{type}. Использований: {n}
@@ -6907,4 +6873,4 @@ timeline target	this layer	шкала времени этого слоя
 timeline target	timeline	шкала времени
 verb	Format	Форматировать
 verb	Open…	Открыть…
-# end-of-catalog 6896
+# end-of-catalog 6862

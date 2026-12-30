@@ -260,34 +260,39 @@ pub(crate) fn show_timing_items(
                 .map(|src| (oid, src))
         })
     {
-        let slide_id = editor.selection.slide.clone();
-        let has_transcript = editor.transcript_for(&media_src).is_some();
-        let label = if has_transcript {
-            tl!("Re-transcribe…")
-        } else {
-            tl!("Transcribe…")
-        };
-        let enabled = editor.transcription_available && editor.media_contains(&media_src);
-        let response = ui.add_enabled(enabled, egui::Button::new(label));
-        if response.clicked() {
-            crate::transcription::open_transcribe_dialog(editor, &slide_id, &object_id, &media_src);
-            ui.close();
-        }
-        if !editor.transcription_available {
-            response.on_disabled_hover_text(tl!("Transcription needs the desktop app"));
-        } else if !enabled {
-            response.on_disabled_hover_text(tl!("Media file not found in the media library"));
-        }
-        if has_transcript {
-            if ui.button(tl!("Sync to narration…")).clicked() {
-                editor.open_sync_to_narration(Some(&object_id));
+        let busy = editor.audio_window_open();
+        crate::audio_ai::while_no_audio_window(ui, busy, |ui| {
+            let slide_id = editor.selection.slide.clone();
+            let has_transcript = editor.transcript_for(&media_src).is_some();
+            let label = if has_transcript {
+                tl!("Re-transcribe…")
+            } else {
+                tl!("Transcribe…")
+            };
+            let enabled = editor.transcription_available && editor.media_contains(&media_src);
+            let response = ui.add_enabled(enabled, egui::Button::new(label));
+            if response.clicked() {
+                crate::transcription::open_transcribe_dialog(
+                    editor, &slide_id, &object_id, &media_src,
+                );
                 ui.close();
             }
-            if ui.button(tl!("Captions from transcript…")).clicked() {
-                editor.open_captions_editor_from_transcript(&slide_id, &object_id);
-                ui.close();
+            if !editor.transcription_available {
+                response.on_disabled_hover_text(tl!("Transcription needs the desktop app"));
+            } else if !enabled {
+                response.on_disabled_hover_text(tl!("Media file not found in the media library"));
             }
-        }
+            if has_transcript {
+                if ui.button(tl!("Sync to narration…")).clicked() {
+                    editor.open_sync_to_narration(Some(&object_id));
+                    ui.close();
+                }
+                if ui.button(tl!("Captions from transcript…")).clicked() {
+                    editor.open_captions_editor_from_transcript(&slide_id, &object_id);
+                    ui.close();
+                }
+            }
+        });
     }
     // Selected text/shape objects can sync when this slide/layer has a
     // transcribed clip to match against.
@@ -313,7 +318,13 @@ pub(crate) fn show_timing_items(
             .paragraph_animation_text()
             .is_some_and(|t| !t.trim().is_empty())
     }) && crate::sync_narration::slide_has_transcribed_clip(editor)
-        && ui.button(tl!("Sync to narration…")).clicked()
+        && ui
+            .add_enabled(
+                !editor.audio_window_open(),
+                egui::Button::new(tl!("Sync to narration…")),
+            )
+            .on_disabled_hover_text(tl!(crate::audio_ai::AUDIO_WINDOW_OPEN))
+            .clicked()
     {
         editor.open_sync_to_narration(None);
         ui.close();
@@ -395,6 +406,7 @@ pub fn show_track_menu(editor: &mut Editor, ui: &mut Ui) {
         timing::fit_to_longest(editor);
         ui.close();
     }
+    crate::timeline_scale::menu_row(editor, ui);
     ui.separator();
     if ui.button(tl!("Add Cue Point at Playhead")).clicked() {
         add_cue_at_playhead(editor);

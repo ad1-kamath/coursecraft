@@ -372,11 +372,13 @@ fn show_voice_row(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut KokoroAc
     });
     ui.horizontal(|ui| {
         ui.label(crate::tl!("Speed"));
-        let response = ui.add(
-            egui::Slider::new(&mut state.speed, SPEED_RANGE)
-                .step_by(0.05)
-                .custom_formatter(|v, _| format!("{v:.2}×")),
-        );
+        let response = crate::widgets::with_slider_rail(ui, |ui| {
+            ui.add(
+                egui::Slider::new(&mut state.speed, SPEED_RANGE)
+                    .step_by(0.05)
+                    .custom_formatter(|v, _| format!("{v:.2}×")),
+            )
+        });
         if response.drag_stopped() || (response.changed() && !response.dragged()) {
             actions.speed_committed = true;
         }

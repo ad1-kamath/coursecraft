@@ -875,6 +875,7 @@ fn tiny_model(install: TranscribeModelInstall) -> TranscribeModelInfo {
         family_label: "Whisper".to_owned(),
         is_aligner: false,
         requires_aligner: true,
+        several_languages: false,
         size_bytes: 75_000_000,
         licence: "MIT".to_owned(),
         credit: String::new(),

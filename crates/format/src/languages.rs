@@ -179,7 +179,7 @@ pub fn first_language_problem(course: &Course) -> Option<LanguageProblem> {
 
 /// Whether the player has no built-in labels in this language, so its labels
 /// are texts to translate like any other.
-fn labels_need_translation(tag: &str) -> bool {
+pub(crate) fn labels_need_translation(tag: &str) -> bool {
     let base = tag.split(['-', '_']).next().unwrap_or_default();
     player_label_language(Some(tag)) == "en" && !base.eq_ignore_ascii_case("en")
 }

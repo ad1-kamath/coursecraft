@@ -269,7 +269,7 @@ fn font_and_paragraph_controls_stand_in_their_rows() {
     assert!(first < second && second < third);
     row(&["Bullets", "Numbering"]);
     row(&["Decrease Indent", "Increase Indent"]);
-    row(&["Align Left", "Center", "Align Right", "Justify"]);
+    row(&["Align Left", "Centre", "Align Right", "Justify"]);
     assert!(control(&h, "Font size options").max.x <= control(&h, "Grow Font").min.x + 0.5);
 }
 

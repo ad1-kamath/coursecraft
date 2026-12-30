@@ -56,6 +56,8 @@ pub struct TranscribeModelInfo {
     pub is_aligner: bool,
     /// True when word times are sharpened by the helper (Whisper models).
     pub requires_aligner: bool,
+    /// True when it transcribes the course's language; false when it knows English only.
+    pub several_languages: bool,
     /// Total download size in bytes.
     pub size_bytes: u64,
     /// Licence name shown to the author.
@@ -1054,6 +1056,10 @@ pub fn show_transcribe_dialog(
     let mut cancel_job = false;
     let mut open_prefs = false;
     let p = coursecraft_render::palette(ctx);
+    let course_language = {
+        let tag = editor.session.course.main_language();
+        coursecraft_course::language_own_name(tag).map_or_else(|| tag.to_owned(), str::to_owned)
+    };
     let in_progress = active_job.is_some();
     Dialog::new(tl!("Transcribe…"), egui::Id::unique(("coursecraft_dialog", "TranscribeClip")))
         .open(&mut open)
@@ -1103,6 +1109,13 @@ pub fn show_transcribe_dialog(
                             .small()
                             .color(p.text_secondary),
                         );
+                        ui.label(
+                            RichText::new(tl!(
+                                "Whisper Large v3 Turbo and the Cohere models follow the course's language. The other models understand English only."
+                            ))
+                            .small()
+                            .color(p.text_secondary),
+                        );
                     }
                 } else {
                     if let Some(other) = &other_job {
@@ -1139,6 +1152,18 @@ pub fn show_transcribe_dialog(
                             model.display_name.clone(),
                         );
                     }
+                    if let Some(model) = installed.iter().find(|m| m.id == working.model_id) {
+                        ui.add_space(4.0);
+                        let note = if model.several_languages {
+                            craft_i18n::fmt(
+                                tl!("This model follows the course's language ({language})."),
+                                &[("language", &course_language)],
+                            )
+                        } else {
+                            tl!("This model understands English only.").to_owned()
+                        };
+                        ui.label(RichText::new(note).small().color(p.text_secondary));
+                    }
                     if !missing_helper.is_empty() {
                         ui.add_space(4.0);
                         ui.label(
@@ -1150,6 +1175,11 @@ pub fn show_transcribe_dialog(
                         );
                     }
                     crate::dialog::section(ui, tl!("Script alignment"));
+                    ui.label(
+                        RichText::new(tl!("The word-timing helper knows English only."))
+                            .small()
+                            .color(p.text_secondary),
+                    );
                     crate::widgets::radio_value(
                         ui,
                         &mut working.script_hint,

@@ -706,7 +706,6 @@ fn build_player() -> Result<(), String> {
     verify_player_index_wasm_opt(&index_html)?;
 
     let dist = root.join("target/player-dist");
-    let prev_wasm = measure_wasm_size(&dist);
     if dist.exists() {
         std::fs::remove_dir_all(&dist).map_err(|e| format!("{}: {e}", dist.display()))?;
     }
@@ -722,7 +721,10 @@ fn build_player() -> Result<(), String> {
     }
     remove_bundled_demo_course(&dist)?;
     if let Some((file_name, raw_after, gzip_after)) = measure_wasm_size(&dist) {
-        if let Some((_, raw_before, gzip_before)) = prev_wasm {
+        // What this same build handed to wasm-opt.
+        let before =
+            measure_wasm_file(&root.join("target/wasm-bindgen/release/coursecraft-player_bg.wasm"));
+        if let Some((raw_before, gzip_before)) = before {
             let report = WasmOptReport {
                 file_name,
                 raw_before,

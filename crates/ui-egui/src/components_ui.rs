@@ -477,13 +477,15 @@ fn show_delete_question(editor: &mut Editor, ctx: &egui::Context) {
 
 /// The left panel while the original of a component is edited.
 pub fn show_panel(editor: &mut Editor, ui: &mut Ui) {
+    egui::Frame::NONE
+        .inner_margin(egui::Margin::same(coursecraft_render::PANEL_MARGIN as i8))
+        .show(ui, |ui| panel_contents(editor, ui));
+}
+
+fn panel_contents(editor: &mut Editor, ui: &mut Ui) {
     let p = coursecraft_render::palette(ui.ctx());
-    ui.add_space(coursecraft_render::PANEL_MARGIN);
     let close = ui.add_sized(
-        [
-            (ui.available_width() - coursecraft_render::PANEL_MARGIN * 2.0).max(1.0),
-            30.0,
-        ],
+        [ui.available_width().max(1.0), 30.0],
         egui::Button::new(
             RichText::new(tl!("Close component"))
                 .color(p.accent_text)

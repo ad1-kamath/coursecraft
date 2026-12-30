@@ -31,6 +31,8 @@ pub use pack_svg::{check_pack_svg_entry, is_safe_pack_svg_entry};
 pub mod languages;
 #[cfg(test)]
 mod languages_tests;
+#[cfg(test)]
+mod m115_content_tests;
 pub mod review_csv;
 pub mod translation;
 pub mod translation_csv;

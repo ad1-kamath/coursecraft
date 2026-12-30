@@ -1498,7 +1498,7 @@ fn d2_3_edit_fill_text_and_src_overrides_across_object_kinds() {
         .get("alt")
         .copied()
         .expect("alt card rect");
-    assert!(harness.find_text_in("Src", row_rect).is_none());
+    assert!(harness.find_text_in("File", row_rect).is_none());
     assert!(harness.find_text("Choose image…").is_some());
 }
 

@@ -2966,7 +2966,8 @@
         "y": 178,
         "w": 236,
         "h": 348,
-        "correct": true
+        "correct": true,
+        "label": "Tall stack of boxes"
        },
        {
         "id": "cable",
@@ -2975,7 +2976,8 @@
         "y": 399,
         "w": 236,
         "h": 157,
-        "correct": true
+        "correct": true,
+        "label": "Loose cable across the floor"
        },
        {
         "id": "spill",
@@ -2984,7 +2986,8 @@
         "y": 458,
         "w": 122,
         "h": 72,
-        "correct": true
+        "correct": true,
+        "label": "Puddle under the table"
        },
        {
         "id": "extinguisher",
@@ -2993,7 +2996,8 @@
         "y": 306,
         "w": 68,
         "h": 119,
-        "correct": false
+        "correct": false,
+        "label": "Fire extinguisher on the wall"
        }
       ],
       "frame": {

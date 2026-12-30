@@ -151,7 +151,7 @@ pub(super) fn show_image_properties(
             });
         }
     } else {
-        inspector_row(ui, "Src", |ui| {
+        inspector_row(ui, "File", |ui| {
             ui.label(target.src);
         });
         inspector_row(ui, "", |ui| {
@@ -168,7 +168,12 @@ pub(super) fn show_image_properties(
         });
     });
     ui.add_enabled_ui(state_ctx.is_none(), |ui| {
-        inspector_row(ui, "Alt", |ui| match &target.alt_translation {
+        inspector_row(ui, "Alt", |ui| {
+            if target.alt_translation.is_none() && ui.button(tl!("Suggest")).clicked() {
+                *suggest_alt_requested = true;
+            }
+        });
+        match &target.alt_translation {
             Some(crate::languages::PropertyTranslation::NeedsMainLanguage) => {
                 crate::languages::show_needs_main_language_notice(ui);
             }
@@ -180,18 +185,7 @@ pub(super) fn show_image_properties(
                     source,
                 },
             ) => {
-                let rem_w = ui.available_width().max(30.0);
-                let mut edit = TextEdit::singleline(&mut props.image_alt)
-                    .align(egui::Align2::LEFT_CENTER)
-                    .id_salt("prop_image_alt");
-                if let Some(hint) = tr.hint() {
-                    edit = edit.hint_text(hint);
-                }
-                let r = crate::widgets::text_field_sized(
-                    ui,
-                    [rem_w, coursecraft_render::CONTROL_COMPACT],
-                    edit,
-                );
+                let r = alt_field(ui, &mut props.image_alt, tr.hint().as_deref());
                 if is_committed(&r, ui) && props.image_alt != *value {
                     actions.push(crate::languages::set_property_translation_action(
                         language,
@@ -202,17 +196,7 @@ pub(super) fn show_image_properties(
                 }
             }
             None => {
-                let rem_w = (ui.available_width() - 76.0).max(30.0);
-                let r = crate::widgets::text_field_sized(
-                    ui,
-                    [rem_w, coursecraft_render::CONTROL_COMPACT],
-                    TextEdit::singleline(&mut props.image_alt)
-                        .align(egui::Align2::LEFT_CENTER)
-                        .id_salt("prop_image_alt"),
-                );
-                if ui.button(tl!("Suggest")).clicked() {
-                    *suggest_alt_requested = true;
-                }
+                let r = alt_field(ui, &mut props.image_alt, None);
                 if is_committed(&r, ui) && props.image_alt != target.alt {
                     let kind = patch_object_kind(target.kind, |map| {
                         map.insert("alt".into(), serde_json::json!(props.image_alt.trim()));
@@ -227,7 +211,7 @@ pub(super) fn show_image_properties(
                     ));
                 }
             }
-        });
+        }
     })
     .response
     .on_disabled_hover_text(crate::tl!(crate::STATE_LOCK_TOOLTIP));
@@ -1300,6 +1284,23 @@ pub(crate) fn is_loaded_image(cache: &coursecraft_render::MediaCache, src: &str)
 }
 
 /// Run `add` greyed out with the locked tooltip while the object is locked.
+/// The picture's alternative text: as wide as the panel, as tall as the text. Enter stores
+/// it, like the one-line fields; Shift+Enter starts a line.
+fn alt_field(ui: &mut Ui, text: &mut String, hint: Option<&str>) -> egui::Response {
+    let mut edit = TextEdit::multiline(text)
+        .id_salt("prop_image_alt")
+        .desired_width(ui.available_width())
+        .desired_rows(2)
+        .return_key(egui::KeyboardShortcut::new(
+            egui::Modifiers::SHIFT,
+            egui::Key::Enter,
+        ));
+    if let Some(hint) = hint {
+        edit = edit.hint_text(hint);
+    }
+    crate::widgets::text_field(ui, edit)
+}
+
 fn gated_locked(ui: &mut Ui, locked: bool, add: impl FnOnce(&mut Ui)) {
     if locked {
         ui.add_enabled_ui(false, add)

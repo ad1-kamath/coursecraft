@@ -35,7 +35,8 @@ fn rgba(c: Color32) -> Rgba {
     Rgba { r, g, b, a }
 }
 
-fn readable(ink: Color32, fill: Color32, minimum: f64) -> Color32 {
+/// `ink` when it has `minimum` contrast on `fill`, else the better of white and black.
+pub(crate) fn readable(ink: Color32, fill: Color32, minimum: f64) -> Color32 {
     let ratio = |c| contrast_ratio(rgba(c), rgba(fill));
     if ink.a() == 255 && ratio(ink) >= minimum {
         ink
@@ -719,6 +720,10 @@ pub(super) fn paint_timer(
     );
 }
 
+/// The empty part of a meter. A meter belongs to the slide, so it doesn't follow the editor
+/// theme.
+const METER_TRACK: Color32 = Color32::from_rgb(0xC9, 0xCD, 0xD4);
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn paint_progress_meter(
     painter: &Painter,
@@ -738,9 +743,15 @@ pub(super) fn paint_progress_meter(
     } else {
         0.0
     };
+    let (full_ink, track_ink) = (
+        readable(text_color, accent, 4.5),
+        readable(text_color, METER_TRACK, 4.5),
+    );
+    // Where the value stands on the bar, and where the filled part of it ends.
+    let mut value_on_bar = None;
+    let font_size = (16.0 * scale).max(1.0);
     let accent = apply_dim(accent, dimmed, opacity);
-    // A meter belongs to the slide, so its track doesn't follow the editor theme.
-    let track = apply_dim(Color32::from_rgb(0xC9, 0xCD, 0xD4), dimmed, opacity);
+    let track = apply_dim(METER_TRACK, dimmed, opacity);
     match style {
         MeterStyle::Bar => {
             let thickness =
@@ -754,6 +765,10 @@ pub(super) fn paint_progress_meter(
                     Rect::from_center_size(fill.center(), vec2(fill.width(), thickness));
                 painter.rect_filled(fill_band, CornerRadius::same(radius), accent);
             }
+            // On a bar thinner than the figures they stand on the slide instead.
+            if thickness >= font_size * 0.7 {
+                value_on_bar = Some(fill.right());
+            }
         }
         MeterStyle::Ring => {
             let side = rect.width().min(rect.height());
@@ -763,8 +778,14 @@ pub(super) fn paint_progress_meter(
             let thickness = coursecraft_course::safe_clamp(side * 0.18, 2.0 * scale, side * 0.5);
             let center = rect.center();
             let radius = (side * 0.5 - thickness * 0.5).max(1.0);
-            let stroke = Stroke::new(thickness, track);
-            painter.circle_stroke(center, radius, stroke);
+            // Drawn the way the filled part is, so that the two lie on each other.
+            let round: Vec<_> = (0..64)
+                .map(|i| progress_ring_point(center, radius, i as f32 / 64.0))
+                .collect();
+            painter.add(egui::Shape::closed_line(
+                round,
+                Stroke::new(thickness, track),
+            ));
             if fraction > 0.0 {
                 let steps = (64.0 * fraction).ceil().max(1.0) as usize;
                 let points: Vec<_> = (0..=steps)
@@ -779,22 +800,34 @@ pub(super) fn paint_progress_meter(
         }
     }
     if show_value {
-        let color = apply_dim(text_color, dimmed, opacity);
-        let font_size = (16.0 * scale).max(1.0);
         let font = crate::font::slide_font(painter.ctx(), false, false, font_size);
-        let label = format!("{percent}%");
-        let galley = crate::text_layout::layout_with_text_language(
-            painter,
-            label,
-            font,
-            color,
-            rect.width(),
-        );
-        let pos = pos2(
-            rect.center().x - galley.size().x * 0.5,
-            rect.center().y - galley.size().y * 0.5,
-        );
-        painter.galley(pos, galley, color);
+        // One figure at a time: each takes a colour that reads on what is under it. A clip
+        // would not follow a turned meter.
+        let figures: Vec<_> = format!("{percent}%")
+            .chars()
+            .map(|c| {
+                crate::text_layout::layout_with_text_language(
+                    painter,
+                    c.to_string(),
+                    font.clone(),
+                    Color32::PLACEHOLDER,
+                    f32::INFINITY,
+                )
+            })
+            .collect();
+        let width: f32 = figures.iter().map(|figure| figure.size().x).sum();
+        let mut x = rect.center().x - width * 0.5;
+        for figure in figures {
+            let size = figure.size();
+            let ink = match value_on_bar {
+                Some(end) if x + size.x * 0.5 <= end => full_ink,
+                Some(_) => track_ink,
+                None => text_color,
+            };
+            let pos = pos2(x, rect.center().y - size.y * 0.5);
+            painter.galley(pos, figure, apply_dim(ink, dimmed, opacity));
+            x += size.x;
+        }
     }
 }
 

@@ -507,7 +507,7 @@ fn check_button_set_names(cx: &mut Ctx<'_>, slide: &Slide) {
             && name.len() > crate::BUTTON_SET_MAX_NAME
         {
             cx.err(format!(
-                "Object {:?}: button set name must be at most {} bytes",
+                "Object {:?}: selection group name must be at most {} bytes",
                 object.id,
                 crate::BUTTON_SET_MAX_NAME
             ));
@@ -535,7 +535,7 @@ fn check_button_sets(cx: &mut Ctx<'_>, slide: &Slide) {
         }
         if let Some((_, _, first)) = starting.iter().find(|(n, o, _)| *n == name && *o == owner) {
             cx.warn(format!(
-                "Button set {name:?}: {first:?} and {unit:?} both start selected. Only one member of a set can stay selected, so the later click rule will keep one."
+                "Selection group {name:?}: {first:?} and {unit:?} both start selected. Only one member of a group can stay selected, so the later click rule will keep one."
             ));
         } else {
             starting.push((name, owner, unit));
@@ -804,7 +804,11 @@ fn slide_changes_states_from_timeline_or_media(slide: &Slide) -> bool {
         .iter()
         .chain(slide.layers.iter().flat_map(|l| l.triggers.iter()))
         .any(|t| {
+            // A state set every time the timeline starts is fresh on every visit.
+            let set_at_start =
+                t.condition.is_none() && matches!(t.when, Event::TimelineStarts { layer: None });
             !t.disabled
+                && !set_at_start
                 && matches!(
                     t.when,
                     Event::TimelineStarts { .. }

@@ -2116,8 +2116,26 @@ impl crate::Transcriber for CohereTranscriber {
         samples_16k: &[f32],
         cancel: &AtomicBool,
     ) -> Result<Vec<TranscriptWord>, TranscribeError> {
+        self.transcribe_chunk_in(samples_16k, "en", cancel)
+    }
+
+    fn transcribe_chunk_in(
+        &self,
+        samples_16k: &[f32],
+        language: &str,
+        cancel: &AtomicBool,
+    ) -> Result<Vec<TranscriptWord>, TranscribeError> {
         if cancel.load(Ordering::Relaxed) {
             return Err(TranscribeError::Cancelled);
+        }
+        // The last token of the prompt names the language.
+        let mut prompt = self.specials.prompt.clone();
+        if language != "en" {
+            let token = self.tokenizer.token_to_id(&format!("<|{language}|>"));
+            let token = token.ok_or_else(crate::unknown_language)?;
+            if let Some(last) = prompt.last_mut() {
+                *last = token;
+            }
         }
         self.config().check_window(samples_16k.len())?;
         if samples_16k.is_empty() || crate::audio::is_silence(samples_16k) {
@@ -2142,7 +2160,7 @@ impl crate::Transcriber for CohereTranscriber {
             &self.decoder,
             &CohereDecodeParams {
                 encoder_out: &encoding.projected,
-                prompt: &self.specials.prompt,
+                prompt: &prompt,
                 eos_token_id: eos,
                 no_speech_token_id: Some(self.specials.no_speech),
                 suppress: &[],

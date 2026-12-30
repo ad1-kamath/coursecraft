@@ -215,6 +215,11 @@ impl EditorApp {
         }
         editor.set_theme_pack_support(config_dir.is_some());
         editor.set_publish_available(player_bundle::has_player());
+        editor.player_size = Some(player_bundle::packed_size);
+        // Packing takes a moment: have the size ready before Publish › Quality asks for it.
+        if player_bundle::has_player() {
+            std::thread::spawn(player_bundle::packed_size);
+        }
         editor.set_automation_available(true);
         editor.set_updates_available(true);
         editor.set_auto_check_updates(prefs.auto_check_updates);
@@ -223,6 +228,7 @@ impl EditorApp {
         editor.set_preview_choices_on_hover(prefs.preview_choices_on_hover);
         editor.set_flow_arrows(prefs.flow_arrows);
         editor.ui.prefs.show_off_slide_objects = prefs.show_off_slide_objects;
+        editor.ui.timeline_scale = prefs.timeline_scale;
         editor.set_preview_device(prefs.preview_device);
         editor.set_preview_settings(prefs.preview_settings);
         editor.set_text_unit(prefs.text_unit);
@@ -549,7 +555,7 @@ impl EditorApp {
                 .to_string();
             match std::fs::read(&path) {
                 Ok(bytes) => {
-                    if self.editor.add_media_bytes(&name, &bytes).is_some() {
+                    if self.editor.import_to_library(&name, &bytes).is_some() {
                         added = added.saturating_add(1);
                         if let Some(note) = self.editor.take_shrunk_note() {
                             shrunk_notes.push(note);
@@ -779,14 +785,11 @@ impl EditorApp {
                     .file_stem()
                     .and_then(|s| s.to_str())
                     .unwrap_or_default();
-                course.title = format!(
-                    "{} (restored {})",
-                    course.title,
-                    versions::display_when(stem)
-                );
+                course.title =
+                    format!("{} (restored {})", course.title, versions::local_when(stem));
                 let media_arc = into_arc_media(media);
                 self.editor.replace_course(course);
-                self.editor.set_media(media_arc);
+                self.editor.set_project_media(media_arc);
                 self.project = Project::new(self.editor.session.revision);
                 // Unsaved until the person saves it under a name.
                 self.project.saved_revision = u64::MAX;
@@ -908,7 +911,7 @@ impl EditorApp {
             Ok(((course, media), record)) => {
                 let media_arc = into_arc_media(media);
                 self.editor.replace_course(course);
-                self.editor.set_media(media_arc);
+                self.editor.set_project_media(media_arc);
                 self.project.path = final_path.clone();
                 // A restored autosave of a folder project has no record of the
                 // folder yet, so its first save writes every file.
@@ -1984,6 +1987,10 @@ impl EditorApp {
                 self.prefs.show_off_slide_objects = show;
                 self.save_prefs();
             }
+            EditorRequest::SetTimelineScale(scale) => {
+                self.prefs.timeline_scale = scale;
+                self.save_prefs();
+            }
             EditorRequest::SetPreviewDevice(device) => {
                 self.prefs.preview_device = device;
                 self.editor.set_preview_device(device);
@@ -2852,12 +2859,14 @@ impl EditorApp {
     ) {
         let epoch = self.editor.course_epoch();
         let repaint_ctx = ctx.clone();
+        let language = self.editor.session.course.main_language().to_owned();
         if let Err(message) = self.transcribe.start_transcribe(
             &slide,
             &object,
             &media_src,
             &model_id,
             script_hint,
+            &language,
             bytes,
             epoch,
             std::sync::Arc::new(move || repaint_ctx.request_repaint()),
@@ -3917,6 +3926,30 @@ pub(crate) fn run_main() -> std::process::ExitCode {
     }
 }
 
+/// End this process after `wait`, when it has not ended by itself.
+pub(crate) fn end_process_after(wait: std::time::Duration) {
+    let _ = std::thread::Builder::new()
+        .name("exit-limit".into())
+        .spawn(move || {
+            std::thread::sleep(wait);
+            eprintln!("CourseCraft did not close in time and was ended");
+            // On Windows `exit` waits for the libraries to unload, which a stuck driver can
+            // block. Ending the process from outside does not wait.
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                let ended = std::process::Command::new("taskkill")
+                    .args(["/F", "/PID", &std::process::id().to_string()])
+                    .creation_flags(0x0800_0000)
+                    .status();
+                if ended.is_ok_and(|status| status.success()) {
+                    return;
+                }
+            }
+            std::process::exit(0);
+        });
+}
+
 pub(crate) fn editor_viewport_builder() -> egui::ViewportBuilder {
     #[cfg_attr(target_os = "macos", allow(unused_mut))]
     let mut viewport = egui::ViewportBuilder::default()
@@ -4047,7 +4080,7 @@ fn launch_editor(
             }
             coursecraft_ui_egui::install_fonts(&cc.egui_ctx);
             let mut app = EditorApp::new_desktop(course, config_dir);
-            app.editor.set_media(media);
+            app.editor.set_project_media(media);
             let mode = app.prefs.theme.resolve(&cc.egui_ctx);
             coursecraft_ui_egui::coursecraft_render::apply_style(&cc.egui_ctx, mode);
             if let Ok(mut slot) = app.repaint_ctx.lock() {

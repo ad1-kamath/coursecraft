@@ -528,6 +528,9 @@ fn readable_error(error: PublishError) -> String {
         PublishError::MissingIndexHtml => {
             "The bundled player is missing its index.html. Run `cargo xtask build-player` and rebuild the editor.".to_string()
         }
+        PublishError::OtherPlayer => {
+            "The web player in this program is from another version, so the course may not open. Run `cargo xtask build-player`, then build the editor again.".to_string()
+        }
         PublishError::UnsafePath { object, src } => format!(
             "The path '{src}' used by object {object} can't be included in a published package."
         ),

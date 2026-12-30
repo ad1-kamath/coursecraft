@@ -65,6 +65,8 @@ const WEB_PREVIEW_SETTINGS_STORAGE_KEY: &str = "coursecraft:preview_settings";
 #[cfg(target_arch = "wasm32")]
 const OFF_SLIDE_STORAGE_KEY: &str = "coursecraft:show_off_slide_objects";
 #[cfg(target_arch = "wasm32")]
+const TIMELINE_SCALE_STORAGE_KEY: &str = "coursecraft:timeline_scale";
+#[cfg(target_arch = "wasm32")]
 const WEB_LANGUAGE_STORAGE_KEY: &str = "coursecraft:language";
 #[cfg(target_arch = "wasm32")]
 const WEB_AUTOSAVE_MINUTES_STORAGE_KEY: &str = "coursecraft:autosave_minutes";
@@ -89,6 +91,24 @@ pub(crate) fn persist_show_off_slide_objects(show: bool) {
         web_sys::window().and_then(|window| window.local_storage().ok().flatten())
     {
         let _ = storage.set_item(OFF_SLIDE_STORAGE_KEY, if show { "true" } else { "false" });
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn web_timeline_scale() -> coursecraft_ui_egui::TimelineScale {
+    web_sys::window()
+        .and_then(|w| w.local_storage().ok().flatten())
+        .and_then(|s| s.get_item(TIMELINE_SCALE_STORAGE_KEY).ok().flatten())
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn persist_web_timeline_scale(scale: coursecraft_ui_egui::TimelineScale) {
+    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten())
+        && let Ok(raw) = serde_json::to_string(&scale)
+    {
+        let _ = storage.set_item(TIMELINE_SCALE_STORAGE_KEY, &raw);
     }
 }
 
@@ -600,11 +620,13 @@ pub(crate) fn run_main() {
         editor.set_low_memory_device(low_memory);
         editor.set_media(media);
         editor.set_publish_available(player_bundle::has_player());
+        editor.player_size = Some(player_bundle::packed_size);
         // Pack files can be opened and downloaded; there is no library folder.
         editor.set_theme_pack_support(false);
         editor.set_preview_device(web_preview_device());
         editor.set_preview_settings(web_preview_settings());
         editor.set_browser_autosave(true);
+        editor.ui.timeline_scale = web_timeline_scale();
         if let Some(minutes) = web_autosave_minutes() {
             let slide = editor.ui.prefs.default_slide;
             editor.set_preferences(minutes, slide);
@@ -981,7 +1003,7 @@ impl EditorApp {
             match coursecraft_format::open_project(bytes) {
                 Ok(project) => {
                     self.editor.replace_course(project.course);
-                    self.editor.set_media(into_arc_media(project.media));
+                    self.editor.set_project_media(into_arc_media(project.media));
                     self.web_unsaved
                         .mark_saved_as(self.editor.session.revision, name.to_owned());
                     self.editor

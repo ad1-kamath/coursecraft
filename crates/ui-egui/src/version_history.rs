@@ -13,7 +13,7 @@ use coursecraft_render::design;
 pub struct VersionRow {
     /// Names the version to the app. Not shown.
     pub id: String,
-    /// Date and time, such as `2026-11-11 15:30:45 UTC`.
+    /// Date and time, in the machine's time zone, such as `2026-11-11 15:30:45`.
     pub when: String,
     /// Size, such as `1.2 MB`.
     pub size: String,

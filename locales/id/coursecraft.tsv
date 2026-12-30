@@ -153,7 +153,6 @@
 	A draw slide has no question of its own	Slide ambil soal tidak memiliki pertanyaan sendiri
 	A draw slide has no question.	Slide ambil soal tidak memiliki pertanyaan.
 	A failed quiz shows as failed, even after the course was completed.	Kuis yang gagal tetap tampil gagal, bahkan setelah kursus diselesaikan.
-	A file is kept as it is when re-encoding would not make it smaller. Resources are never re-encoded.	File dipertahankan apa adanya jika encode ulang tidak memperkecil ukurannya. Sumber daya tidak pernah di-encode ulang.
 	A free, natural-sounding voice that runs on this computer, with no account and no internet once downloaded. It makes audio slower than real time.	Suara gratis yang terdengar alami dan berjalan di komputer ini, tanpa akun dan tanpa internet setelah diunduh. Proses pembuatan audionya lebih lambat dari durasi aslinya.
 	A friendly look: cream pages, soft rounded shapes and two warm accents.	Tampilan ramah: halaman krem, bentuk membulat lembut, dan dua aksen hangat.
 	A labelled dot with a short note.	Titik berlabel dengan catatan singkat.
@@ -411,7 +410,7 @@
 	Align bullets to cues	Sejajarkan poin ke cue
 	Align cell text to the bottom of the cell.	Ratakan teks sel ke bagian bawah sel.
 	Align cell text to the top of the cell.	Ratakan teks sel ke bagian atas sel.
-	Align center	Sejajarkan ke tengah
+	Align centre	Sejajarkan ke tengah
 	Align left	Sejajarkan ke kiri
 	Align middle	Sejajarkan ke tengah vertikal
 	Align objects	Sejajarkan objek
@@ -717,7 +716,6 @@
 	Body text sample	Contoh teks isi
 	Bold	Tebal
 	Book	Buku
-	Boolean	Boolean
 	Border diagram	Diagram batas
 	Borders	Batas
 	Bottom	Bawah
@@ -768,7 +766,6 @@
 	Button Styles	Gaya Tombol
 	Button Tools	Alat Tombol
 	Button label	Label tombol
-	Button set	Set tombol
 	Button text style is shared by all states	Gaya teks tombol dipakai bersama semua state
 	Buttons	Tombol
 	Buttons with the same set name act as radio buttons: choosing one deselects the others.	Tombol dengan nama set yang sama bekerja seperti tombol radio: memilih satu akan membatalkan pilihan lain.
@@ -807,7 +804,7 @@
 	Cannot delete state	Tidak dapat menghapus state
 	Cannot divide by zero	Tidak dapat membagi dengan nol
 	Canvas	Kanvas
-	Capitalize Each Word	Awal Setiap Kata Huruf Besar
+	Capitalise Each Word	Awal Setiap Kata Huruf Besar
 	Caps	Ujung
 	Caption	Keterangan
 	Caption file not found in the media library.	File subtitel tidak ditemukan di pustaka media.
@@ -833,9 +830,8 @@
 	Cell Margins	Margin Sel
 	Cell Size	Ukuran sel
 	Cent	Sen
-	Center	Tengah
-	Center Vertically	Tengahkan Secara Vertikal
 	Centre	Tengah
+	Centre Vertically	Tengahkan Secara Vertikal
 	Centre X	Tengah X
 	Centre Y	Tengah Y
 	Centre cell text vertically within the cell.	Tengahkan teks sel secara vertikal di dalam sel.
@@ -1085,7 +1081,6 @@
 	Collapse section	Ciutkan bagian
 	Collapse weights for {family}	Ciutkan ketebalan untuk {family}
 	Collate	Gabungkan
-	Color	Warna
 	Colour	Warna
 	Colour pulse	Denyut warna
 	Colour ring	Cincin warna
@@ -1370,7 +1365,7 @@
 	Cue {n}: invalid end time.	Cue {n}: waktu akhir tidak valid.
 	Cue {n}: invalid start time.	Cue {n}: waktu mulai tidak valid.
 	Cue: {name}	Cue: {name}
-	Cue: {name} ({ms} ms)	Cue: {name} ({ms} ms)
+	Cue: {name} ({time})	Cue: {name} ({time})
 	Cues	Cue
 	Currency sign	Tanda mata uang
 	Current size (no change).	Ukuran saat ini (tidak berubah).
@@ -1388,7 +1383,7 @@
 	Custom	Kustom
 	Custom interactive question graded by slide triggers.	Pertanyaan interaktif kustom yang dinilai oleh trigger slide.
 	Custom question (graded by a condition)	Pertanyaan kustom (dinilai berdasarkan kondisi)
-	Customize Quick Access Toolbar	Sesuaikan Bilah Alat Akses Cepat
+	Customise Quick Access Toolbar	Sesuaikan Bilah Alat Akses Cepat
 	Custom…	Kustom…
 	Cut	Potong
 	Cut / Copy / Paste / Select all	Potong / Salin / Tempel / Pilih semua
@@ -1747,7 +1742,6 @@
 	Enable quiz grading and passing percentage	Aktifkan penilaian kuis dan persentase lulus
 	Enabled	Aktif
 	End	Akhir
-	End (ms)	Akhir (ms)
 	End action button	Tombol tindakan akhir
 	End angle	Sudut akhir
 	End empty = to the end of the file	Akhir kosong = sampai akhir file
@@ -1906,7 +1900,6 @@
 	Field notes	Catatan lapangan
 	Figure eight	Angka delapan
 	File	File
-	File name	Nama file
 	File not found: {path}	File tidak ditemukan: {path}
 	File not in the course. Choose image…	File tidak ada di kursus. Pilih gambar…
 	File open is unavailable in this host	Buka file tidak tersedia di host ini
@@ -2205,7 +2198,6 @@
 	Home	Beranda
 	Home action button	Tombol tindakan beranda
 	Hops up and lands	Melompat lalu mendarat
-	Horiz	Horiz
 	Horizontal	Horizontal
 	Horizontal line	Garis horizontal
 	Horizontal scroll	Gulungan horizontal
@@ -2260,7 +2252,6 @@
 	Image	Gambar
 	Image shape	Bentuk gambar
 	Image {number} of {total}	Gambar {number} dari {total}
-	Images	Gambar
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)	Gambar (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)	Gambar (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)
 	Import	Impor
@@ -2638,7 +2629,7 @@
 	Light 1	Terang 1
 	Light 2	Terang 2
 	Light 3	Terang 3
-	Light Gray	Abu-abu terang
+	Light Grey	Abu-abu terang
 	Lightbox	Lightbox
 	Lightbox slide	Buka slide di lightbox
 	Lightbox slide cannot be empty	Slide lightbox tidak boleh kosong
@@ -2916,8 +2907,8 @@
 	Move the playhead over the selected clip first	Pindahkan playhead ke atas klip yang dipilih terlebih dahulu
 	Move the points of the selected freeform.	Pindahkan titik-titik pada bentuk bebas yang dipilih.
 	Move the selected object along a path. The arrow lists shapes and Draw Path.	Gerakkan objek terpilih di sepanjang jalur. Panah menampilkan bentuk dan Gambar Jalur.
-	Move the timeline of layer {layer} to {ms}ms	Pindahkan timeline layer {layer} ke {ms}ms
 	Move the timeline of layer {layer} to {point}	Pindahkan timeline layer {layer} ke {point}
+	Move the timeline of layer {layer} to {time}	Pindahkan timeline layer {layer} ke {time}
 	Move to Scene	Pindah ke Scene
 	Move to bank	Pindahkan ke bank soal
 	Move to layer	Pindahkan ke layer
@@ -2927,8 +2918,8 @@
 	Move up	Pindahkan ke atas
 	Move {object} along {path}	Gerakkan {object} di sepanjang {path}
 	Move {object} back to start	Kembalikan {object} ke awal
-	Move {timeline} to {ms}ms	Pindahkan {timeline} ke {ms}ms
 	Move {timeline} to {point}	Pindahkan {timeline} ke {point}
+	Move {timeline} to {time}	Pindahkan {timeline} ke {time}
 	Move, tab, float and close the panels. Off keeps them fixed.	Pindahkan, buat tab, apungkan, dan tutup panel. Jika mati, panel tetap di tempatnya.
 	Move/resize object	Pindah/ubah ukuran objek
 	Moved and resized objects line up with guides and other objects.	Objek yang dipindah dan diubah ukurannya akan sejajar dengan garis bantu dan objek lain.
@@ -3122,12 +3113,11 @@
 	No slides yet	Belum ada slide
 	No spelling dictionary was found for {lang}, so nothing is marked.	Kamus ejaan untuk {lang} tidak ditemukan, jadi tidak ada yang ditandai.
 	No style	Tanpa gaya
-	No styles yet	Belum ada gaya
 	No suggestions	Tidak ada saran
 	No symbol	Tanda dilarang
 	No symbol matches the search.	Tidak ada simbol yang cocok dengan pencarian.
 	No target (distractor)	Tanpa target (pengecoh)
-	No text found to summarize.	Tidak ada teks yang ditemukan untuk diringkas.
+	No text found to summarise.	Tidak ada teks yang ditemukan untuk diringkas.
 	No text on this slide to sync.	Tidak ada teks di slide ini untuk disinkronkan.
 	No title	Tanpa judul
 	No transcript is available for this clip.	Tidak ada transkrip yang tersedia untuk klip ini.
@@ -3261,7 +3251,6 @@
 	On the slide	Di slide
 	On this computer	Di komputer ini
 	On this slide	Di slide ini
-	On timeline	Di timeline
 	On touch screens, swipe left for Next and right for Previous.	Di layar sentuh, geser ke kiri untuk Berikutnya dan ke kanan untuk Sebelumnya.
 	Once completed, the course stays completed; a failed quiz still records its score.	Setelah selesai, kursus tetap berstatus selesai; kuis yang gagal tetap mencatat skornya.
 	Once open, the course plays on without a connection. It cannot be opened from the LMS without one.	Setelah dibuka, kursus terus berjalan tanpa koneksi. Kursus tidak dapat dibuka dari LMS tanpa koneksi.
@@ -3273,7 +3262,6 @@
 	One per target	Satu per target
 	One quarter	Seperempat
 	One way takes {seconds} s	Satu arah memakan waktu {seconds} dtk
-	Only a relative path can move on: turn Relative on	Hanya jalur relatif yang dapat melanjutkan: aktifkan Relatif
 	Only available for Tablet or Phone	Hanya tersedia untuk Tablet atau Ponsel
 	Only clips have captions in this language. Remove them in the clip's properties.	Hanya klip yang memiliki subtitel dalam bahasa ini. Hapus subtitel di properti klip.
 	Only if a condition is true	Hanya jika kondisi benar
@@ -3412,8 +3400,6 @@
 	PDF for review…	PDF untuk tinjauan…
 	PNG	PNG
 	PNG image (*.png)	Gambar PNG (*.png)
-	Package size: {before} → about {after}	Ukuran paket: {before} → sekitar {after}
-	Package size: {size}	Ukuran paket: {size}
 	Padding	Jarak dalam
 	Pair left	Sisi kiri pasangan
 	Pair prompts on the left with matching items on the right.	Pasangkan soal di sebelah kiri dengan item yang cocok di sebelah kanan.
@@ -3449,7 +3435,6 @@
 	Paste Special	Tempel Khusus
 	Paste Special…	Tempel Khusus…
 	Paste a document first	Tempel dokumen terlebih dahulu
-	Paste an outline: `#` starts a scene, `##` a slide, `-` a body line, `>` speaker notes, `?` a question and `[x]` / `[ ]` its choices.	Tempel kerangka: `#` memulai scene, `##` memulai slide, `-` baris isi, `>` catatan pembicara, `?` pertanyaan, dan `[x]` / `[ ]` pilihannya.
 	Paste as	Tempel sebagai
 	Paste chart data	Tempel data bagan
 	Paste clipboard items using the destination theme formatting.	Tempel item papan klip menggunakan format tema tujuan.
@@ -3500,7 +3485,6 @@
 	Pause timer	Jeda timer
 	Pause timer {timer}	Jeda timer {timer}
 	Pause {timeline}	Jeda {timeline}
-	Peak resume data: {peak} / {limit} chars	Puncak data resume: {peak} / {limit} karakter
 	Peek in	Mengintip masuk
 	Peek out	Mengintip keluar
 	Pen	Pena
@@ -3824,8 +3808,6 @@
 	Regroup	Grupkan ulang
 	Regular	Reguler
 	Rejected rows: {n}	Baris ditolak: {n}
-	Relative	Relatif
-	Relative, orient, reverse and play back for the object's motion path.	Opsi relatif, ikuti arah jalur, balik, dan putar kembali untuk jalur gerak objek.
 	Remainder (modulo)	Sisa bagi (modulo)
 	Remove	Hapus
 	Remove All Cue Points	Hapus Semua Cue Point
@@ -4258,8 +4240,6 @@
 	Select a clip on this timeline first	Pilih klip di timeline ini terlebih dahulu
 	Select a copy of a component to see what it follows	Pilih salinan komponen untuk melihat apa yang diikutinya
 	Select a draw slide to change its bank and count	Pilih slide ambil soal untuk mengubah bank soal dan jumlahnya
-	Select a file to replace	Pilih file untuk diganti
-	Select a file to save	Pilih file untuk disimpan
 	Select a former group member with at least one other former member on this layer	Pilih bekas anggota grup bersama minimal satu bekas anggota lainnya di layer ini
 	Select a group first	Pilih grup terlebih dahulu
 	Select a layer first	Pilih layer terlebih dahulu
@@ -4330,7 +4310,6 @@
 	Select an object to delete	Pilih objek untuk dihapus
 	Select an object to duplicate	Pilih objek untuk diduplikat
 	Select an object with a motion path	Pilih objek yang memiliki jalur gerak
-	Select an unused file to delete	Pilih file tidak terpakai untuk dihapus
 	Select anything to edit it here.	Pilih apa saja untuk mengeditnya di sini.
 	Select at least one matched item to sync.	Pilih minimal satu item yang cocok untuk disinkronkan.
 	Select at least one question to insert.	Pilih minimal satu pertanyaan untuk disisipkan.
@@ -4410,7 +4389,7 @@
 	Set case sensitive	Atur peka huruf besar-kecil
 	Set chart data	Atur data bagan
 	Set chart options	Atur opsi bagan
-	Set chart series color	Atur warna seri bagan
+	Set chart series colour	Atur warna seri bagan
 	Set comment status	Atur status komentar
 	Set default shape	Atur bentuk bawaan
 	Set drag	Atur seret
@@ -4704,7 +4683,6 @@
 	Slides can't be pasted as text	Slide tidak dapat ditempel sebagai teks
 	Slides from Outline…	Slide dari Kerangka…
 	Slides from a .pptx file.	Slide dari file .pptx.
-	Slides from a text or Markdown document.	Slide dari dokumen teks atau Markdown.
 	Slides from outline	Slide dari kerangka
 	Slides from outline…	Slide dari kerangka…
 	Slides in the menu	Slide di menu
@@ -4723,7 +4701,7 @@
 	Snap moved and resized objects to the grid.	Tempelkan objek yang dipindah dan diubah ukurannya ke kisi.
 	Snap to Grid	Snap ke Kisi
 	Snap to Guides	Snap ke Garis Bantu
-	Snap to center	Snap ke tengah
+	Snap to centre	Snap ke tengah
 	Snap to grid	Snap ke kisi
 	Snap to guides	Snap ke garis bantu
 	Snip diagonal	Potong sudut diagonal
@@ -4772,7 +4750,7 @@
 	Speak its words again, with the same voice or another	Ucapkan lagi kata-katanya, dengan suara yang sama atau lain
 	Special Text	Teks Khusus
 	Specific slide	Slide tertentu
-	Specific time (ms)	Waktu tertentu (ms)
+	Specific time	Waktu tertentu
 	Speech Models…	Model Suara…
 	Speech bubble	Balon bicara
 	Speech models on this computer	Model suara di komputer ini
@@ -4800,7 +4778,6 @@
 	Spotlight Tools	Alat Lampu Sorot
 	Spotlight style	Gaya lampu sorot
 	Square	Persegi
-	Src	Sumber
 	Stack	Tumpuk
 	Stacked	Bertumpuk
 	Stacked bar chart	Bagan batang bertumpuk
@@ -4813,7 +4790,6 @@
 	Stars and Banners	Bintang dan Spanduk
 	Start	Mulai
 	Start "{name}" here	Mulai "{name}" di sini
-	Start (ms)	Mulai (ms)
 	Start Section	Bagian Awal
 	Start and duration must be numbers.	Mulai dan durasi harus berupa angka.
 	Start angle	Sudut awal
@@ -4824,7 +4800,6 @@
 	Start over	Mulai dari awal
 	Start screen	Layar mulai
 	Start selected objects here	Mulai objek terpilih di sini
-	Start the path by itself at its start time. Off: only a trigger starts it.	Mulai jalur secara otomatis pada waktu mulainya. Jika mati, hanya trigger yang memulainya.
 	Start this bullet here	Mulai poin ini di sini
 	Start time for {name}	Waktu mulai untuk {name}
 	Start timer	Mulai timer
@@ -5295,7 +5270,6 @@
 	This language has no texts to translate	Bahasa ini tidak memiliki teks untuk diterjemahkan
 	This language uses a script the bundled font may not draw. The translation will still be saved.	Bahasa ini memakai aksara yang mungkin tidak dapat ditampilkan oleh font bawaan. Terjemahan tetap akan disimpan.
 	This layer	Layer ini
-	This layer (owner)	Layer ini (pemilik)
 	This layer has no text box	Layer ini tidak memiliki kotak teks
 	This look has a problem that stops it being saved as a pack.	Tampilan ini memiliki masalah yang mencegahnya disimpan sebagai paket.
 	This object already has the maximum of {max} states. Skipped 1 file.	Objek ini sudah memiliki batas maksimum {max} state. Melewati 1 file.
@@ -5376,7 +5350,7 @@
 	Tick the drag items and choose the target each belongs on.	Centang item seret dan pilih target yang cocok untuk masing-masing.
 	Tick the objects that are answers, then mark the correct one.	Centang objek yang menjadi jawaban, lalu tandai jawaban yang benar.
 	Tile	Ubin
-	Time (ms)	Waktu (ms)
+	Time	Waktu
 	Time limit	Batas waktu
 	Timed by	Diatur menurut
 	Timeline	Timeline
@@ -5608,7 +5582,6 @@
 	Use Destination Theme	Gunakan Tema Tujuan
 	Use a rectangular cutout around each target object.	Gunakan potongan persegi panjang di sekitar setiap objek target.
 	Use a rounded rectangular cutout around each target object.	Gunakan potongan persegi panjang membulat di sekitar setiap objek target.
-	Use a tag such as en, fr or pt-BR.	Gunakan kode bahasa seperti en, fr, atau pt-BR.
 	Use a tag such as fr, en-GB or pt-BR.	Gunakan kode bahasa seperti fr, en-GB, atau pt-BR.
 	Use a text box for an answer	Gunakan kotak teks sebagai jawaban
 	Use an elliptical cutout around each target object.	Gunakan potongan elips di sekitar setiap objek target.
@@ -5639,7 +5612,6 @@
 	Use usual corners	Gunakan sudut biasa
 	Used as your name on replies in the Comments panel.	Digunakan sebagai nama Anda pada balasan di panel Komentar.
 	Used by	Dipakai oleh
-	Used by screen readers. For example en, fr or pt-BR.	Digunakan oleh pembaca layar. Misalnya en, fr, atau pt-BR.
 	Used by triggers, conditions or objects; remove those uses to change its type	Dipakai oleh trigger, kondisi, atau objek; hapus pemakaian tersebut untuk mengubah tipenya
 	Used by {count}	Dipakai oleh {count}
 	Used {n} times by triggers, conditions or objects; remove those uses first	Dipakai {n} kali oleh trigger, kondisi, atau objek; hapus pemakaian tersebut terlebih dahulu
@@ -5653,7 +5625,6 @@
 	User submits	Pengguna mengirim
 	Uses	Pemakaian
 	Uses: {n}	Dipakai: {n}
-	VAlign	Rata V
 	VP9 (WebM)	VP9 (WebM)
 	Value	Nilai
 	Value Labels	Label Nilai
@@ -5676,14 +5647,12 @@
 	Variant name	Nama varian
 	Variant {n}	Varian {n}
 	Veil	Tirai
-	Veil Color	Warna Tirai
+	Veil Colour	Warna Tirai
 	Version History…	Riwayat Versi…
 	Version history	Riwayat versi
 	Version history…	Riwayat versi…
 	Version {version}	Versi {version}
 	Versions to keep	Versi yang disimpan
-	Vert 270	Vert 270
-	Vert 90	Vert 90
 	Vertical	Vertikal
 	Vertical align	Perataan vertikal
 	Vertical line	Garis vertikal
@@ -6082,7 +6051,7 @@
 	this scene	scene ini
 	timeline ends on layer {layer}	timeline layer {layer} berakhir
 	timeline reaches {cue} on layer {layer}	timeline layer {layer} mencapai {cue}
-	timeline reaches {ms}ms on layer {layer}	timeline layer {layer} mencapai {ms} ms
+	timeline reaches {time} on layer {layer}	timeline layer {layer} mencapai {time}
 	timeline starts on layer {layer}	timeline layer {layer} dimulai
 	timeline target	target timeline
 	timer {timer} ends	timer {timer} berakhir
@@ -6112,7 +6081,6 @@
 	{collected}…	{collected}…
 	{count}	{count}
 	{count} triggers use "{name}". Deleting this cue also removes those triggers.	{count} trigger memakai "{name}". Menghapus cue ini juga menghapus trigger tersebut.
-	{count} uses	{count} pemakaian
 	{cur_cols}	{cur_cols}
 	{done} of {total}	{done} dari {total}
 	{done} of {total} MB	{done} dari {total} MB
@@ -6168,7 +6136,7 @@
 	{master_title} — {layout_title}	{master_title} — {layout_title}
 	{matches} on {slides}	{matches} di {slides}
 	{mb} MB	{mb} MB
-	{media} reaches {ms}ms	{media} mencapai {ms}ms
+	{media} reaches {time}	{media} mencapai {time}
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (grup tombol)
@@ -6178,7 +6146,6 @@
 	{name} ({count})	{name} ({count})
 	{name} ({kind})	{name} ({kind})
 	{name} ({layer})	{name} ({layer})
-	{name} ({ms} ms)	{name} ({ms} ms)
 	{name} ({role})	{name} ({role})
 	{name} ({slide}): This PDF's folder has other files; the PDF is shown locked down and may not display in Chrome or Edge.	{name} ({slide}): Folder PDF ini berisi file lain; PDF ditampilkan dalam mode terbatas dan mungkin tidak tampil di Chrome atau Edge.
 	{name} ({slide}): runs locked down. Tick "Trust this content" if it needs saved progress.	{name} ({slide}): berjalan dalam mode terbatas. Centang "Percayai konten ini" jika perlu menyimpan progres.
@@ -6320,8 +6287,7 @@
 	{target} is in an interactive group, so items dropped on it are never counted. Ungroup it or turn the group's interactivity off.	{target} berada di dalam grup interaktif, sehingga item yang dilepas di atasnya tidak pernah dihitung. Buka grupnya atau matikan interaktivitas grup.
 	{text} on {background}	{text} pada {background}
 	{timeline} reaches {cue}	{timeline} mencapai {cue}
-	{timeline} reaches {ms}ms	{timeline} mencapai {ms} ms
-	{title} ({id})	{title} ({id})
+	{timeline} reaches {time}	{timeline} mencapai {time}
 	{title}: {reason} — needs a manual test	{title}: {reason} — perlu uji manual
 	{translated} translated, {attention} need attention.	{translated} diterjemahkan, {attention} perlu perhatian.
 	{type}. Uses: {n}	{type}. Dipakai: {n}
@@ -6907,4 +6873,4 @@ timeline target	this layer	timeline layer ini
 timeline target	timeline	timeline
 verb	Format	Format
 verb	Open…	Buka…
-# end-of-catalog 6896
+# end-of-catalog 6862

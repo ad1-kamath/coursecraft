@@ -25,7 +25,7 @@ pub(super) fn check_player_button_event(
         PlayerButton::Next | PlayerButton::Previous => {
             settings.nav_available() || (course.bar_submits(slide) && course.player.show_nav)
         }
-        PlayerButton::Submit => course.bar_submits(slide),
+        PlayerButton::Submit => course.bar_submits(slide) && !slide.has_own_submit(),
         PlayerButton::Menu => settings.menu_available(),
     };
     if !shown {

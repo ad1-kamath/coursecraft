@@ -335,8 +335,15 @@ fn build_intro_slide(harness: &mut TestHarness) {
     let label_pos = harness.scroll_right_panel_to("Label").expect("Label label") + vec2(110.0, 0.0);
     harness.set_field(label_pos, "Start");
     set_object_frame(harness, 80.0, 520.0, 200.0, 60.0);
-    let start_pos = scroll_to_label(harness, "Start (ms)") + vec2(120.0, 0.0);
-    harness.set_field(start_pos, "1000");
+    // The button's own label also says "Start": take the row just above "Until slide end".
+    let end = scroll_to_label(harness, "Until slide end");
+    let start = harness
+        .find_texts("Start")
+        .into_iter()
+        .filter(|at| at.y < end.y && harness.right_panel_rect().contains(*at))
+        .max_by(|a, b| a.y.total_cmp(&b.y))
+        .expect("Start row");
+    harness.set_field(start + vec2(120.0, 0.0), "1");
 
     // Button `btn-about`
     insert_object(harness, "Button");

@@ -45,6 +45,16 @@ fn show_export_prompt(editor: &mut Editor, ctx: &egui::Context, requests: &mut V
                         .align(egui::Align2::LEFT_CENTER),
                 );
             });
+            target = editor.ui.translation_target_language.trim().to_owned();
+            valid = coursecraft_course::is_language_tag_valid(&target);
+            if !valid && !target.is_empty() {
+                ui.label(
+                    egui::RichText::new(crate::tl!("Use a tag such as fr, en-GB or pt-BR."))
+                        .color(coursecraft_render::palette(ui.ctx()).danger),
+                );
+            } else {
+                form.help(ui, crate::tl!("BCP 47, for example fr or pt-BR"));
+            }
             form.row(ui, crate::tl!("Format"), |ui, _| {
                 for (format, label) in [
                     (TranslationFormat::Xliff12, "XLIFF 1.2"),
@@ -57,16 +67,6 @@ fn show_export_prompt(editor: &mut Editor, ctx: &egui::Context, requests: &mut V
                     }
                 }
             });
-            target = editor.ui.translation_target_language.trim().to_owned();
-            valid = coursecraft_course::is_language_tag_valid(&target);
-            if !valid && !target.is_empty() {
-                ui.label(
-                    egui::RichText::new(crate::tl!("Use a tag such as fr, en-GB or pt-BR."))
-                        .color(coursecraft_render::palette(ui.ctx()).danger),
-                );
-            } else {
-                form.help(ui, crate::tl!("BCP 47, for example fr or pt-BR"));
-            }
         });
         let actions = Actions::new().cancel(crate::tl!("Cancel")).primary_enabled(
             crate::tl!("Export…"),

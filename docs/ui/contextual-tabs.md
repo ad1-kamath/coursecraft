@@ -168,7 +168,7 @@ whole table.
 | Layout | Rows & Columns ↘ | Insert Above/Below/Left/Right, Delete; ↘ opens Properties › Object › Table (More… open) | `table.insert_row`, `table.insert_column`, `table.delete_row`, `table.delete_column` | ✅ wired, at the selected cells: with a range, as many rows or columns as it spans, in one undo step (Delete keeps at least one) |
 | | Merge ↘ | Merge Cells, Split Cells; ↘ opens Properties › Object › Table (More… open) (Merge right/down, Split cell) | `table.merge`, `table.split` | ✅ wired: Merge Cells joins the selected range (enabled for two or more cells); Split Cells splits the selected merged cell |
 | | Cell Size ↘ | Height, Width of the selected cell's row and column (slide px; the others share the rest), Distribute Rows, Distribute Columns; ↘ opens Properties › Object › Table (More… open) | `table.resize` | ✅ wired |
-| | Alignment ↘ | Align Top, Center Vertically, Align Bottom; Cell Margins ▾ (Normal 6, None 0, Narrow 3, Wide 12 px); ↘ opens Properties › Object › Table (More… open) | `table.format_cells` `{valign, margins}` | ✅ wired, on the selected cells or the whole table |
+| | Alignment ↘ | Align Top, Centre Vertically, Align Bottom; Cell Margins ▾ (Normal 6, None 0, Narrow 3, Wide 12 px); ↘ opens Properties › Object › Table (More… open) | `table.format_cells` `{valign, margins}` | ✅ wired, on the selected cells or the whole table |
 
 A new table starts with the Medium 2 style in the theme accent, a header row and banded rows.
 
@@ -220,7 +220,7 @@ them.
 | Targets | Link Selected | L | `spotlight.set_targets` (current + the other selected objects) | ✅ | a whole selected group links by its group id; disabled with its reason when nothing else is selected or an object sits in a scrolling panel |
 | | Unlink | S | `spotlight.set_targets` `[]` | ✅ | the spotlight becomes standalone on its frame |
 | | Linked Objects ▾ | SS | — | ✅ | the targets' names (or ids) |
-| Veil | Veil Color ▾ | SS | `spotlight.set_style` `{veil}` | ✅ | colour picker |
+| Veil | Veil Colour ▾ | SS | `spotlight.set_style` `{veil}` | ✅ | colour picker |
 | | Opacity | N | `spotlight.set_style` `{opacity}` | ✅ | 0–100 % |
 | | Padding | N | `spotlight.set_style` `{padding}` | ✅ | 0–200 px |
 | Hole | Match Object, Rectangle, Rounded, Ellipse | S | `spotlight.set_style` `{hole}` | ✅ | drawn only for a linked spotlight; on for the current outline |
@@ -235,7 +235,7 @@ them.
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
 | Feedback | Feedback Layouts | L | `ui:view.feedback_layouts` | ✅ opens the Feedback Layouts view |
-| Display | Feedback ▾: By question / By choice / None | SS | `question.set_feedback_mode` | ✅ | menu only; By choice (multiple choice and true/false) gives each choice the correct or incorrect layer, By question takes the layers off the choices, None clears every layer reference (no layer is deleted, and switching back reconnects the existing Correct/Incorrect/Try Again layers by name instead of creating duplicates); the check mark follows the layer references (`Question::feedback_mode`); every switch is one undo step |
+| Display | Feedback ▾: By question / By choice / None | SS | `question.set_feedback_mode` | ✅ | menu only; By choice (multiple choice and true/false) gives each choice the correct or incorrect layer; in the question form, a feedback text several answers use says which ones share it, and **Separate text for** *answer* copies the layer for that answer (one undo step); By question takes the layers off the choices, None clears every layer reference (no layer is deleted, and switching back reconnects the existing Correct/Incorrect/Try Again layers by name instead of creating duplicates); the check mark follows the layer references (`Question::feedback_mode`); every switch is one undo step |
 | | Shuffle: Answers / None | C | `question.set` `{shuffle}` | ✅ | Shuffle Answers toggle for multiple choice, multiple response and true/false; disabled with its reason on the others (word bank, sequence and matching are "Shuffled each attempt", the rest have no answers to shuffle) |
 | | Results Slide ▾ | SS | `results.insert` | ✅ | menu only: Insert results slide (after this slide) and Go to each existing results slide. A question has no field naming its results slide (every graded question counts toward the one quiz score), so there is no `question.set {results}` |
 | Scoring | Score ▾: By question / By choice / Partial credit | SS | `question.set` `{scoring, choices[].points}` | ✅ | menu only, offering what the kind allows (`Question::scoring_options`; only By question for fill in, numeric and freeform, which are right or wrong as a whole); By choice on a question whose choices are all worth 0 prices the correct choices (`Question::set_scoring`) |

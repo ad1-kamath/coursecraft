@@ -367,7 +367,7 @@ fn format_trigger_line(course: &Course, event: &Event, tr: &TriggerTrace) -> Why
         TriggerStatus::Skipped(SkipReason::ConditionFalse { detail }) => WhyLine {
             text: translate_with(
                 "Trigger {num} was skipped: {detail}.",
-                &[("num", &num), ("detail", detail)],
+                &[("num", &num), ("detail", &detail_words(detail))],
             ),
             link: Some(link),
             is_skipped: true,
@@ -402,6 +402,12 @@ fn format_trigger_line(course: &Course, event: &Event, tr: &TriggerTrace) -> Why
     }
 }
 
+/// Why conditions were not met, in the interface language: one message for each.
+fn detail_words(detail: &str) -> String {
+    let parts: Vec<String> = detail.split("; ").map(crate::i18n::t_msg).collect();
+    parts.join("; ")
+}
+
 /// One step of an own player button. There is no trigger to open for it.
 fn format_step_line(course: &Course, step: &TriggerTrace) -> WhyLine {
     let num = step.trigger_index.saturating_add(1).to_string();
@@ -418,7 +424,7 @@ fn format_step_line(course: &Course, step: &TriggerTrace) -> WhyLine {
         }
         TriggerStatus::Skipped(SkipReason::ConditionFalse { detail }) => translate_with(
             "Step {num} was skipped: {detail}.",
-            &[("num", &num), ("detail", detail)],
+            &[("num", &num), ("detail", &detail_words(detail))],
         ),
         TriggerStatus::Skipped(_) => translate_with(
             "Step {num} never ran: an earlier step left the slide, opened a lightbox or ended the course.",

@@ -911,6 +911,7 @@ fn motion_path_needs_v2(mp: &MotionPath) -> bool {
         points: _,
         controls: _,
         start_ms: _,
+        clock,
         duration_ms: _,
         easing: _,
         reverse: _,
@@ -921,7 +922,7 @@ fn motion_path_needs_v2(mp: &MotionPath) -> bool {
         repeat,
         speed_px_s,
     } = mp;
-    *repeat != 1 || speed_px_s.is_some()
+    *repeat != 1 || speed_px_s.is_some() || !clock.is_default()
 }
 
 fn text_style_needs_v2(style: &TextStyle) -> bool {

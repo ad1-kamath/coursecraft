@@ -72,7 +72,7 @@ const THEMES: &[ThemePreset] = &[
     },
     ThemePreset {
         name: "Lagoon",
-        accent: "#0E8A8A",
+        accent: "#0C8080",
         background: "#F4FBFB",
         text: "#123536",
         text_2: "#18494A",
@@ -87,7 +87,7 @@ const THEMES: &[ThemePreset] = &[
     },
     ThemePreset {
         name: "Meadow",
-        accent: "#3B8A3E",
+        accent: "#37823A",
         background: "#F7FAF2",
         text: "#1E2D1A",
         text_2: "#30452A",
@@ -102,7 +102,7 @@ const THEMES: &[ThemePreset] = &[
     },
     ThemePreset {
         name: "Ember",
-        accent: "#D2522B",
+        accent: "#C84B25",
         background: "#FFF8F3",
         text: "#33201A",
         text_2: "#543027",
@@ -162,7 +162,7 @@ const THEMES: &[ThemePreset] = &[
     },
     ThemePreset {
         name: "Ink",
-        accent: "#E04F6D",
+        accent: "#E55A76",
         background: "#101820",
         text: "#EDEFF2",
         text_2: "#D9E8ED",
@@ -236,6 +236,10 @@ fn m100_52_builtin_theme_presets_fill_all_slots_and_pass_contrast() {
         for slot in ALL_THEME_COLOR_SLOTS {
             read(slot);
         }
+        let accent = read(Slot::Accent);
+        let label = coursecraft_course::button_label_color(accent, None);
+        let ratio = coursecraft_course::contrast_ratio(label, accent);
+        assert!(ratio >= 4.5, "{} button label: {ratio}", preset.name);
         for (fg, bg) in [
             (Slot::Text, Slot::Background),
             (Slot::Text2, Slot::Background2),
@@ -1196,10 +1200,35 @@ pub(crate) fn tiles_width(columns: u8) -> f32 {
     f32::from(columns) * (TILE.x + 2.0) + 12.0
 }
 
+/// The size of a tile's label: a little smaller when its longest word would otherwise break.
+pub(crate) fn tile_label_size(ui: &Ui, label: &str, wrap_w: f32) -> f32 {
+    const SIZE: f32 = 10.5;
+    const SMALLEST: f32 = 8.5;
+    let widest = label
+        .split_whitespace()
+        .map(|word| {
+            ui.painter()
+                .layout_no_wrap(
+                    word.to_owned(),
+                    FontId::proportional(SIZE),
+                    egui::Color32::WHITE,
+                )
+                .size()
+                .x
+        })
+        .fold(0.0_f32, f32::max);
+    if widest <= wrap_w {
+        return SIZE;
+    }
+    // A word that stays too long at the smallest size keeps the usual one.
+    let fitted = ((SIZE * wrap_w / widest - 0.05) * 10.0).floor() / 10.0;
+    if fitted >= SMALLEST { fitted } else { SIZE }
+}
+
 /// A tile's label: centred, at most two lines, shortened with "…" (the tooltip has it whole).
 fn tile_label(ui: &Ui, label: &str, color: egui::Color32) -> std::sync::Arc<egui::Galley> {
-    let font_id = FontId::proportional(10.5);
     let wrap_w = TILE.x - 6.0;
+    let font_id = FontId::proportional(tile_label_size(ui, label, wrap_w));
     let mut job = egui::text::LayoutJob::simple(label.to_owned(), font_id.clone(), color, wrap_w);
     job.halign = egui::Align::Center;
     job.wrap.max_rows = 2;
@@ -1491,6 +1520,65 @@ pub fn emphasis_tile(
     tile(ui, &t, true, None)
 }
 
+/// Where the selected objects are on the screen, for a gallery that previews an animation on them.
+fn animated_rect(editor: &Editor, gallery: Gallery) -> Option<egui::Rect> {
+    if !matches!(
+        gallery,
+        Gallery::Entrance
+            | Gallery::Exit
+            | Gallery::Emphasis
+            | Gallery::SpotlightReveal
+            | Gallery::SpotlightHide
+    ) {
+        return None;
+    }
+    let slide = editor.ui.last_slide_rect?;
+    let size = editor.session.course.slide_size;
+    let scale = slide.width() / (size.w as f32).max(1.0);
+    let rect = objects(editor)
+        .iter()
+        .map(|object| {
+            let f = object.frame;
+            egui::Rect::from_min_size(
+                slide.min + egui::vec2(f.x, f.y) * scale,
+                egui::vec2(f.w, f.h) * scale,
+            )
+        })
+        .reduce(egui::Rect::union)?
+        .intersect(slide);
+    (rect.is_finite() && rect.is_positive()).then_some(rect)
+}
+
+/// Move an open gallery at `place` off `object`: beside it when the screen has room, else
+/// shorter, so it ends above it. Returns its left edge and the height its tiles may take
+/// (infinite when nothing limits them).
+pub(crate) fn beside_object(
+    place: egui::Rect,
+    object: egui::Rect,
+    screen: egui::Rect,
+) -> (f32, f32) {
+    const GAP: f32 = 12.0;
+    let keep = object.expand(GAP);
+    if !place.intersects(keep) {
+        return (place.left(), f32::INFINITY);
+    }
+    let right = keep.right();
+    let left = keep.left() - place.width();
+    let fits_right = right + place.width() <= screen.right();
+    let fits_left = left >= screen.left();
+    // The nearer side, when both have room.
+    let nearer_right = (right - place.left()).abs() <= (left - place.left()).abs();
+    if fits_right && (nearer_right || !fits_left) {
+        return (right, f32::INFINITY);
+    }
+    if fits_left {
+        return (left, f32::INFINITY);
+    }
+    // At least two rows of tiles, even when they reach over the object.
+    let room = keep.top() - place.top() - GAP;
+    (place.left(), room.max(2.0 * (TILE.y + 2.0)))
+}
+
 /// Draw `gallery` in the ribbon: its first `shown` tiles and a ▾ for all.
 pub fn show(
     editor: &mut Editor,
@@ -1559,7 +1647,29 @@ pub fn show(
         if gallery == Gallery::Themes && std::mem::take(&mut editor.ui.theme_packs.open_list) {
             egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&more));
         }
-        egui::Popup::menu(&more).show(|ui| {
+        let mut popup = egui::Popup::menu(&more);
+        let mut max_height = f32::INFINITY;
+        if let Some(object) = animated_rect(editor, gallery) {
+            let width = tiles_width(5) + 16.0;
+            #[allow(clippy::cast_precision_loss)]
+            let height = tiles.len().div_ceil(5) as f32 * (TILE.y + 2.0) + 16.0;
+            let left = if crate::i18n::is_rtl() {
+                more_rect.right() - width
+            } else {
+                more_rect.left()
+            };
+            let place = egui::Rect::from_min_size(
+                egui::pos2(left, more_rect.bottom()),
+                egui::vec2(width, height),
+            );
+            let (left, room) = beside_object(place, object, ui.ctx().content_rect());
+            popup = popup.anchor(egui::Rect::from_x_y_ranges(
+                left..=left + width,
+                more_rect.y_range(),
+            ));
+            max_height = room;
+        }
+        popup.show(|ui| {
             let columns = if gallery == Gallery::TableStyles {
                 table_colors(editor).len().max(1)
             } else {
@@ -1578,19 +1688,29 @@ pub fn show(
                         .color(p.text_secondary),
                 );
             }
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = egui::vec2(2.0, 2.0);
-                for (i, t) in tiles.iter().enumerate() {
-                    let r = tile(ui, t, enabled, tile_extra);
-                    if r.clicked() {
-                        picked = Some(i);
-                        ui.close();
+            let mut all = |ui: &mut Ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = egui::vec2(2.0, 2.0);
+                    for (i, t) in tiles.iter().enumerate() {
+                        let r = tile(ui, t, enabled, tile_extra);
+                        if r.clicked() {
+                            picked = Some(i);
+                            ui.close();
+                        }
+                        if r.hovered() {
+                            hovered = Some(i);
+                        }
                     }
-                    if r.hovered() {
-                        hovered = Some(i);
-                    }
-                }
-            });
+                });
+            };
+            if max_height.is_finite() {
+                egui::ScrollArea::vertical()
+                    .id_salt("ribbon_gallery_all")
+                    .max_height(max_height)
+                    .show(ui, all);
+            } else {
+                all(ui);
+            }
             if gallery == Gallery::Themes {
                 crate::theme_packs::list_section(editor, ui);
             }

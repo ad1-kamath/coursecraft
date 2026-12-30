@@ -20,6 +20,7 @@ It is built to the conventions of the ArtCraft Crafting Apps (storytold) so it c
 | `docs/formats/storyline-published/` | Format notes for packages published from Storyline (data files, field catalog, schema census) and the M84 rebuild of slides from them; read its rules first |
 | `docs/formats/scorm/importer.md` | SCORM package import (`coursecraft-scorm-import`): mapping, limits, what is left out |
 | `docs/cli.md` | CLI and MCP setup for agents, and every command |
+| `website/README.md` | The public site getcoursecraft.org: where its texts, films and comparison live, and how to add a language |
 | `docs/contributing.md` | Gate, add-a-command checklist, clean-room rules |
 
 ## Golden rules
@@ -42,6 +43,17 @@ It is built to the conventions of the ArtCraft Crafting Apps (storytold) so it c
    state a rule and the evidence in general terms ("as the published player draws it"). They
    never name the project, course, client, file, path or slide number it was found in, and test
    fixtures use neutral text and made-up GUIDs, not text copied from a real project.
+10. **The website stays up to date.** Adding, changing or removing a feature people can see
+   updates the site in `website/` in the same change: its texts in **every** language, the
+   pictures or films that show it, the comparison table (a feature CourseCraft gains leaves
+   "What CourseCraft doesn't have, for now"), and the site's own documentation in
+   `website/docs/` (English only for now). Check with
+   `pnpm --dir website build`. How each part is made is in `website/README.md`.
+   This goes for **every** change to the program, bug fixes and renamed controls included: before
+   finishing, search `website/docs/` for the pages that describe what changed, check that their
+   steps, names, shortcuts, pictures and films still match the new version, and correct them at
+   once, never in a later change. If the site needs no change, say so in the commit or pull
+   request.
 
 ## Drive it headlessly
 

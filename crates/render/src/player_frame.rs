@@ -1878,6 +1878,11 @@ impl PlayerFrame {
             self.more_menu.close();
             self.settings_menu.close();
         }
+        // Text not saved yet comes before what the learner did next. While the question about
+        // a restart shows, it waits.
+        if !player.restart_asked() {
+            view.save_text_first(player, &mut self.focus, &mut inputs);
+        }
         FrameOutput {
             inputs,
             slide_rect,
@@ -5920,24 +5925,88 @@ fn draw_tab_row(
     let font = look::font(ui.ctx(), SIZE_BODY, true);
     let width = ui.available_width();
     let gap = 4.0;
-    let each =
-        ((width - gap * tabs.len().saturating_sub(1) as f32) / tabs.len().max(1) as f32).max(24.0);
-    // Right-to-left courses read the tab row from the right, so Menu (first
-    // in the list) sits rightmost.
-    let mut ordered: Vec<DrawerTab> = tabs.to_vec();
     let rtl = player_is_rtl(player);
-    if rtl {
-        ordered.reverse();
+    // Names that don't fit side by side go on more rows instead of being cut.
+    let named: Vec<(DrawerTab, f32)> = tabs
+        .iter()
+        .map(|tab| {
+            let mut job = egui::text::LayoutJob::simple_singleline(
+                player.course().chrome_string(tab.label_key()).to_owned(),
+                font.clone(),
+                pal.drawer_secondary,
+            );
+            job.language = crate::text_layout::text_language(ui.ctx());
+            (*tab, ui.painter().layout_job(job).size().x.ceil() + 9.0)
+        })
+        .collect();
+    for mut row in tab_rows(&named, width, gap) {
+        // Right-to-left courses read the tab row from the right, so Menu (first
+        // in the list) sits rightmost.
+        if rtl {
+            row.reverse();
+        }
+        draw_one_tab_row(
+            ui, player, &row, current, view, focus, chrome, accent, enabled, gap,
+        );
     }
+}
+
+/// The tabs on as many rows as their names need, each with its width. Every row is filled.
+pub(crate) fn tab_rows(
+    named: &[(DrawerTab, f32)],
+    width: f32,
+    gap: f32,
+) -> Vec<Vec<(DrawerTab, f32)>> {
+    let shared = |count: usize| {
+        let count = count.max(1) as f32;
+        ((width - gap * (count - 1.0)) / count).max(24.0)
+    };
+    let mut rows: Vec<Vec<(DrawerTab, f32)>> = Vec::new();
+    for (tab, needs) in named {
+        // Tabs of one row are as wide as each other, so the widest name decides.
+        let fits = rows.last().is_some_and(|row| {
+            let widest = row.iter().fold(*needs, |most, (_, w)| most.max(*w));
+            widest <= shared(row.len() + 1)
+        });
+        match rows.last_mut() {
+            Some(row) if fits => row.push((*tab, *needs)),
+            _ => rows.push(vec![(*tab, *needs)]),
+        }
+    }
+    for row in &mut rows {
+        let each = shared(row.len());
+        for (_, w) in row.iter_mut() {
+            *w = each;
+        }
+    }
+    rows
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_one_tab_row(
+    ui: &mut Ui,
+    player: &Player<'_>,
+    row: &[(DrawerTab, f32)],
+    current: DrawerTab,
+    view: &mut DrawerView,
+    focus: &crate::focus::FocusManager,
+    chrome: &mut Vec<(crate::focus::ChromeButton, Rect)>,
+    accent: Color32,
+    enabled: bool,
+    gap: f32,
+) {
+    let pal = ChromePalette::for_player(player);
+    let font = look::font(ui.ctx(), SIZE_BODY, true);
+    let rtl = player_is_rtl(player);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap;
-        for tab in &ordered {
+        for (tab, each) in row {
             let sense = if enabled {
                 Sense::click()
             } else {
                 Sense::hover()
             };
-            let (rect, resp) = ui.allocate_exact_size(vec2(each, 30.0), sense);
+            let (rect, resp) = ui.allocate_exact_size(vec2(*each, 30.0), sense);
             let resp = if enabled {
                 resp.on_hover_cursor(egui::CursorIcon::PointingHand)
             } else {

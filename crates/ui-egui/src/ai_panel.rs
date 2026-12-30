@@ -209,6 +209,12 @@ pub fn send_draft(editor: &mut Editor) {
 
 /// Draw the dockable AI chat panel body.
 pub fn show(editor: &mut Editor, ui: &mut egui::Ui) {
+    egui::Frame::NONE
+        .inner_margin(egui::Margin::same(coursecraft_render::PANEL_MARGIN as i8))
+        .show(ui, |ui| contents(editor, ui));
+}
+
+fn contents(editor: &mut Editor, ui: &mut egui::Ui) {
     let p = palette(ui.ctx());
 
     ui.horizontal(|ui| {

@@ -204,6 +204,18 @@ pub(super) fn show_table_controls(
                     }
                 }
             });
+            // Text formatting covers every selected cell, as the fill does.
+            let cells = if more.inline_cell.is_some() {
+                vec![(row, column)]
+            } else {
+                crate::text_format::cells_in_range(
+                    rows,
+                    table.columns.len(),
+                    target_range(&table, resolved_cell),
+                )
+            };
+            let spread = |cmd: &str, params: &Json| spread_to_cells(rows, &cells, cmd, params);
+            let requests_from = font_requests.len();
             let mut preview = None;
             if let Some(action) = show_text_controls(
                 ui,
@@ -228,10 +240,20 @@ pub(super) fn show_table_controls(
                 font_requests,
                 &mut preview,
             ) {
-                actions.push(action);
+                actions.extend(
+                    spread(action.0, &action.1)
+                        .into_iter()
+                        .map(|params| (action.0, params)),
+                );
             }
-            if let Some((wid, cmd)) = preview {
-                crate::drag_preview::submit_preview(ui.ctx(), wid, slide_id, vec![cmd]);
+            if cells.len() > 1 {
+                for request in font_requests.iter_mut().skip(requests_from) {
+                    spread_font_request(request, spread);
+                }
+            }
+            if let Some((wid, (cmd, params))) = preview {
+                let cmds = spread(cmd, &params).into_iter().map(|p| (cmd, p)).collect();
+                crate::drag_preview::submit_preview(ui.ctx(), wid, slide_id, cmds);
             }
             let mut para_preview = None;
             if let Some(action) = show_paragraph_controls(
@@ -248,10 +270,15 @@ pub(super) fn show_table_controls(
                 false,
                 &mut para_preview,
             ) {
-                actions.push(action);
+                actions.extend(
+                    spread(action.0, &action.1)
+                        .into_iter()
+                        .map(|params| (action.0, params)),
+                );
             }
-            if let Some((wid, cmd)) = para_preview {
-                crate::drag_preview::submit_preview(ui.ctx(), wid, slide_id, vec![cmd]);
+            if let Some((wid, (cmd, params))) = para_preview {
+                let cmds = spread(cmd, &params).into_iter().map(|p| (cmd, p)).collect();
+                crate::drag_preview::submit_preview(ui.ctx(), wid, slide_id, cmds);
             }
         });
     } else {
@@ -275,6 +302,93 @@ pub(super) fn show_table_controls(
             more.state_locked,
             actions,
         );
+    }
+}
+
+/// The parameters of a text formatting command for every one of `cells`, when it was made for the
+/// whole text of its own cell. A command on some words, the text itself or a link stays on its cell.
+pub(crate) fn spread_to_cells(
+    rows: &[TableRow],
+    cells: &[(usize, usize)],
+    cmd: &str,
+    params: &Json,
+) -> Vec<Json> {
+    let text_of = |(row, column): (usize, usize)| {
+        rows.get(row)
+            .and_then(|line| line.cells.get(column))
+            .map_or("", |cell| cell.text.as_str())
+    };
+    let index = |key: &str| {
+        params
+            .get(key)
+            .and_then(Json::as_u64)
+            .and_then(|n| usize::try_from(n).ok())
+    };
+    let own = index("row").zip(index("column"));
+    let covers = |len: usize| match (index("start"), index("end")) {
+        (Some(0), Some(end)) => end == 0 || end >= len,
+        (None, None) => true,
+        _ => false,
+    };
+    let whole = own.is_some_and(|own| match cmd {
+        "text.style_range" => covers(text_of(own).chars().count()),
+        "text.set_paragraphs" => covers(coursecraft_course::text::paragraph_count(text_of(own))),
+        "text.set_paragraph" => true,
+        _ => false,
+    });
+    if cells.len() < 2 || !whole {
+        return vec![params.clone()];
+    }
+    cells
+        .iter()
+        .map(|&cell| {
+            let mut params = params.clone();
+            params["row"] = json!(cell.0);
+            params["column"] = json!(cell.1);
+            match cmd {
+                // Zero to zero is the whole text.
+                "text.style_range" => {
+                    params["start"] = json!(0);
+                    params["end"] = json!(0);
+                }
+                "text.set_paragraphs" => {
+                    params["start"] = json!(0);
+                    params["end"] = json!(coursecraft_course::text::paragraph_count(text_of(cell)));
+                }
+                _ => {}
+            }
+            params
+        })
+        .collect()
+}
+
+/// Apply a font still to be added to the course to every selected cell too.
+fn spread_font_request(
+    request: &mut crate::EditorRequest,
+    spread: impl Fn(&str, &Json) -> Vec<Json>,
+) {
+    let spread_step = |(cmd, params): &(String, Json)| -> Vec<(String, Json)> {
+        spread(cmd, params)
+            .into_iter()
+            .map(|params| (cmd.clone(), params))
+            .collect()
+    };
+    match request {
+        crate::EditorRequest::AddWeightedSystemFont { steps, .. } => {
+            *steps = steps.iter().flat_map(spread_step).collect();
+        }
+        crate::EditorRequest::AddSystemFont {
+            family,
+            apply: Some(step),
+        } => {
+            let steps = spread_step(step);
+            *request = crate::EditorRequest::AddWeightedSystemFont {
+                family: std::mem::take(family),
+                weight: 0,
+                steps,
+            };
+        }
+        _ => {}
     }
 }
 

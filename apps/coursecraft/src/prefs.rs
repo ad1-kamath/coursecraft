@@ -265,7 +265,7 @@ fn read_window<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<WindowPr
 }
 
 /// Persisted user preferences.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Prefs {
     #[serde(
         default,
@@ -344,6 +344,9 @@ pub struct Prefs {
     pub flow_arrows: bool,
     #[serde(default = "default_true")]
     pub show_off_slide_objects: bool,
+    /// The timeline's scale: fixed or not, and how long a second is.
+    #[serde(default)]
+    pub timeline_scale: coursecraft_ui_egui::TimelineScale,
     /// Selected device viewport for in-editor preview.
     #[serde(default)]
     pub preview_device: coursecraft_ui_egui::PreviewDevice,
@@ -580,6 +583,7 @@ impl Default for Prefs {
             preview_choices_on_hover: true,
             flow_arrows: true,
             show_off_slide_objects: true,
+            timeline_scale: coursecraft_ui_egui::TimelineScale::default(),
             preview_device: coursecraft_ui_egui::PreviewDevice::default(),
             preview_settings: coursecraft_ui_egui::PreviewSettings::default(),
             text_unit: coursecraft_ui_egui::text_units::TextUnit::default(),

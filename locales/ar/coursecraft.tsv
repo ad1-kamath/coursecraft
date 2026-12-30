@@ -153,7 +153,6 @@
 	A draw slide has no question of its own	شريحة السحب من بنك الأسئلة ليس لها سؤال خاص بها
 	A draw slide has no question.	شريحة سحب الأسئلة ليس لها سؤال.
 	A failed quiz shows as failed, even after the course was completed.	الاختبار الراسب يظهر كراسب، حتى بعد إكمال الدورة.
-	A file is kept as it is when re-encoding would not make it smaller. Resources are never re-encoded.	يُحتفظ بالملف كما هو إذا لم تجعله إعادة الترميز أصغر. ولا يُعاد ترميز الموارد أبداً.
 	A free, natural-sounding voice that runs on this computer, with no account and no internet once downloaded. It makes audio slower than real time.	صوت مجاني وطبيعي يعمل على هذا الكمبيوتر دون حساب ودون إنترنت بعد التنزيل. يستغرق توليد الصوت وقتاً أطول قليلاً من مدته الفعلية.
 	A friendly look: cream pages, soft rounded shapes and two warm accents.	مظهر ودود: صفحات كريمية وأشكال ناعمة مستديرة ولونا تمييز دافئان.
 	A labelled dot with a short note.	نقطة مسمّاة مع ملاحظة قصيرة.
@@ -411,7 +410,7 @@
 	Align bullets to cues	محاذاة النقاط مع نقاط التوقيت
 	Align cell text to the bottom of the cell.	محاذاة نص الخلية إلى أسفل الخلية.
 	Align cell text to the top of the cell.	محاذاة نص الخلية إلى أعلى الخلية.
-	Align center	توسيط
+	Align centre	توسيط
 	Align left	محاذاة لليسار
 	Align middle	توسيط عمودي
 	Align objects	محاذاة العناصر
@@ -717,7 +716,6 @@
 	Body text sample	نموذج للنص الأساسي
 	Bold	غامق
 	Book	كتاب
-	Boolean	منطقي
 	Border diagram	مخطط الحدود
 	Borders	الحدود
 	Bottom	أسفل
@@ -768,7 +766,6 @@
 	Button Styles	أنماط الزر
 	Button Tools	أدوات الزر
 	Button label	تسمية الزر
-	Button set	مجموعة أزرار
 	Button text style is shared by all states	نمط نص الزر مشترك بين جميع الحالات
 	Buttons	الأزرار
 	Buttons with the same set name act as radio buttons: choosing one deselects the others.	تعمل الأزرار التي تحمل نفس اسم المجموعة كأزرار اختيار: اختيار أحدها يُلغي تحديد البقية.
@@ -807,7 +804,7 @@
 	Cannot delete state	لا يمكن حذف الحالة
 	Cannot divide by zero	لا يمكن القسمة على صفر
 	Canvas	مساحة الرسم
-	Capitalize Each Word	تكبير أول حرف من كل كلمة
+	Capitalise Each Word	تكبير أول حرف من كل كلمة
 	Caps	الأطراف
 	Caption	وسيلة شرح
 	Caption file not found in the media library.	ملف الشرح النصي غير موجود في مكتبة الوسائط.
@@ -833,9 +830,8 @@
 	Cell Margins	هوامش الخلية
 	Cell Size	حجم الخلية
 	Cent	سنت
-	Center	وسط
-	Center Vertically	توسيط عمودي
 	Centre	توسيط
+	Centre Vertically	توسيط عمودي
 	Centre X	المركز X
 	Centre Y	المركز Y
 	Centre cell text vertically within the cell.	توسيط نص الخلية عمودياً داخلها.
@@ -1085,7 +1081,6 @@
 	Collapse section	طي القسم
 	Collapse weights for {family}	طي أوزان {family}
 	Collate	ترتيب وتجميع
-	Color	اللون
 	Colour	اللون
 	Colour pulse	نبض لوني
 	Colour ring	حلقة ملونة
@@ -1370,7 +1365,7 @@
 	Cue {n}: invalid end time.	المقطع {n}: وقت النهاية غير صالح.
 	Cue {n}: invalid start time.	المقطع {n}: وقت البداية غير صالح.
 	Cue: {name}	نقطة التوقيت: {name}
-	Cue: {name} ({ms} ms)	نقطة التوقيت: {name} ({ms} مللي ثانية)
+	Cue: {name} ({time})	نقطة التوقيت: {name} ({time})
 	Cues	نقاط التوقيت
 	Currency sign	رمز العملة
 	Current size (no change).	الحجم الحالي (دون تغيير).
@@ -1388,7 +1383,7 @@
 	Custom	مخصص
 	Custom interactive question graded by slide triggers.	سؤال تفاعلي مخصص يُقيّم بواسطة محفّزات الشريحة.
 	Custom question (graded by a condition)	سؤال مخصص (يُقيّم وفق شرط)
-	Customize Quick Access Toolbar	تخصيص شريط أدوات الوصول السريع
+	Customise Quick Access Toolbar	تخصيص شريط أدوات الوصول السريع
 	Custom…	مخصص…
 	Cut	قص
 	Cut / Copy / Paste / Select all	قص / نسخ / لصق / تحديد الكل
@@ -1747,7 +1742,6 @@
 	Enable quiz grading and passing percentage	تفعيل تقييم الاختبار ونسبة النجاح
 	Enabled	ممكّن
 	End	النهاية
-	End (ms)	النهاية (مللي ثانية)
 	End action button	زر النهاية
 	End angle	زاوية النهاية
 	End empty = to the end of the file	ترك النهاية فارغة = حتى نهاية الملف
@@ -1906,7 +1900,6 @@
 	Field notes	ملاحظات ميدانية
 	Figure eight	شكل الرقم ثمانية
 	File	ملف
-	File name	اسم الملف
 	File not found: {path}	الملف غير موجود: {path}
 	File not in the course. Choose image…	الملف غير موجود في الدورة. اختر صورة…
 	File open is unavailable in this host	فتح الملفات غير متاح في هذه البيئة
@@ -2205,7 +2198,6 @@
 	Home	الرئيسية
 	Home action button	زر الرئيسية
 	Hops up and lands	يقفز للأعلى ثم يهبط
-	Horiz	أفقي
 	Horizontal	أفقي
 	Horizontal line	خط أفقي
 	Horizontal scroll	لفافة أفقية
@@ -2260,7 +2252,6 @@
 	Image	صورة
 	Image shape	شكل الصورة
 	Image {number} of {total}	الصورة {number} من {total}
-	Images	صور
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)	الصور (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)	الصور (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)
 	Import	استيراد
@@ -2638,7 +2629,7 @@
 	Light 1	فاتح 1
 	Light 2	فاتح 2
 	Light 3	فاتح 3
-	Light Gray	رمادي فاتح
+	Light Grey	رمادي فاتح
 	Lightbox	نافذة منبثقة
 	Lightbox slide	عرض شريحة كنافذة منبثقة
 	Lightbox slide cannot be empty	لا يمكن أن تكون شريحة النافذة المنبثقة فارغة
@@ -2916,8 +2907,8 @@
 	Move the playhead over the selected clip first	حرّك مؤشر التشغيل فوق المقطع المحدد أولاً
 	Move the points of the selected freeform.	حرّك نقاط الشكل الحر المحدد.
 	Move the selected object along a path. The arrow lists shapes and Draw Path.	تحريك العنصر المحدد على مسار. يعرض السهم الأشكال و«رسم مسار».
-	Move the timeline of layer {layer} to {ms}ms	نقل الخط الزمني للطبقة {layer} إلى {ms} مللي ثانية
 	Move the timeline of layer {layer} to {point}	نقل الخط الزمني للطبقة {layer} إلى {point}
+	Move the timeline of layer {layer} to {time}	نقل الخط الزمني للطبقة {layer} إلى {time}
 	Move to Scene	نقل إلى مشهد
 	Move to bank	نقل إلى بنك
 	Move to layer	نقل إلى طبقة
@@ -2927,8 +2918,8 @@
 	Move up	نقل لأعلى
 	Move {object} along {path}	تحريك {object} على {path}
 	Move {object} back to start	إعادة {object} إلى نقطة البداية
-	Move {timeline} to {ms}ms	نقل {timeline} إلى {ms} مللي ثانية
 	Move {timeline} to {point}	نقل {timeline} إلى {point}
+	Move {timeline} to {time}	نقل {timeline} إلى {time}
 	Move, tab, float and close the panels. Off keeps them fixed.	حرّك اللوحات ورتّبها في تبويبات أو نوافذ عائمة أو أغلقها. إيقاف الخيار يبقيها ثابتة.
 	Move/resize object	نقل/تغيير حجم العنصر
 	Moved and resized objects line up with guides and other objects.	تصطف العناصر المنقولة أو المعدّل حجمها مع خطوط الإرشاد والعناصر الأخرى.
@@ -3122,12 +3113,11 @@
 	No slides yet	لا توجد شرائح بعد
 	No spelling dictionary was found for {lang}, so nothing is marked.	لم يُعثر على قاموس إملائي للغة {lang}، لذا لا يُعلَّم شيء.
 	No style	بلا نمط
-	No styles yet	لا توجد أنماط بعد
 	No suggestions	لا توجد اقتراحات
 	No symbol	رمز ممنوع
 	No symbol matches the search.	لا يوجد رمز يطابق البحث.
 	No target (distractor)	بلا هدف (مشتّت)
-	No text found to summarize.	لم يُعثر على نص لتلخيصه.
+	No text found to summarise.	لم يُعثر على نص لتلخيصه.
 	No text on this slide to sync.	لا يوجد نص في هذه الشريحة لمزامنته.
 	No title	بدون عنوان
 	No transcript is available for this clip.	لا يتوفر نص منطوق لهذا المقطع.
@@ -3261,7 +3251,6 @@
 	On the slide	على الشريحة
 	On this computer	على هذا الكمبيوتر
 	On this slide	في هذه الشريحة
-	On timeline	على الخط الزمني
 	On touch screens, swipe left for Next and right for Previous.	على شاشات اللمس، اسحب لليسار لـ «التالي» ولليمين لـ «السابق».
 	Once completed, the course stays completed; a failed quiz still records its score.	بمجرد الإكمال تبقى الدورة مكتملة؛ والاختبار الراسب لا يزال يسجّل درجته.
 	Once open, the course plays on without a connection. It cannot be opened from the LMS without one.	بعد فتحها، تستمر الدورة دون اتصال. ولا يمكن فتحها من LMS دون اتصال.
@@ -3273,7 +3262,6 @@
 	One per target	عنصر واحد لكل هدف
 	One quarter	ربع
 	One way takes {seconds} s	يستغرق الاتجاه الواحد {seconds} ث
-	Only a relative path can move on: turn Relative on	لا يستطيع المتابعة من موضعه إلا المسار النسبي: فعّل «نسبي»
 	Only available for Tablet or Phone	متاح فقط للجهاز اللوحي أو الهاتف
 	Only clips have captions in this language. Remove them in the clip's properties.	المقاطع وحدها لها شرح نصي بهذه اللغة. أزله من خصائص المقطع.
 	Only if a condition is true	فقط إذا تحقق شرط
@@ -3412,8 +3400,6 @@
 	PDF for review…	PDF للمراجعة…
 	PNG	PNG
 	PNG image (*.png)	صورة PNG (*.png)
-	Package size: {before} → about {after}	حجم الحزمة: {before} ← حوالي {after}
-	Package size: {size}	حجم الحزمة: {size}
 	Padding	التباعد الداخلي
 	Pair left	الطرف الأيسر من الزوج
 	Pair prompts on the left with matching items on the right.	مطابقة العبارات على أحد الجانبين بما يناسبها على الجانب الآخر.
@@ -3449,7 +3435,6 @@
 	Paste Special	لصق خاص
 	Paste Special…	لصق خاص…
 	Paste a document first	الصق مستنداً أولاً
-	Paste an outline: `#` starts a scene, `##` a slide, `-` a body line, `>` speaker notes, `?` a question and `[x]` / `[ ]` its choices.	الصق مخططاً تفصيلياً: `#` يبدأ مشهداً، و`##` شريحة، و`-` سطر نص، و`>` ملاحظات المتحدث، و`?` سؤالاً، و`[x]` / `[ ]` خياراته.
 	Paste as	لصق كـ
 	Paste chart data	لصق بيانات المخطط
 	Paste clipboard items using the destination theme formatting.	لصق عناصر الحافظة باستخدام تنسيق سمة الوجهة.
@@ -3500,7 +3485,6 @@
 	Pause timer	إيقاف المؤقّت مؤقتاً
 	Pause timer {timer}	إيقاف المؤقّت {timer} مؤقتاً
 	Pause {timeline}	إيقاف {timeline} مؤقتاً
-	Peak resume data: {peak} / {limit} chars	ذروة بيانات الاستئناف: {peak} / {limit} حرف
 	Peek in	إطلالة للداخل
 	Peek out	إطلالة للخارج
 	Pen	القلم
@@ -3824,8 +3808,6 @@
 	Regroup	إعادة التجميع
 	Regular	عادي
 	Rejected rows: {n}	الصفوف المرفوضة: {n}
-	Relative	نسبي
-	Relative, orient, reverse and play back for the object's motion path.	نسبي، محاذاة مع المسار، عكس والعودة للبداية لمسار حركة العنصر.
 	Remainder (modulo)	باقي القسمة (modulo)
 	Remove	إزالة
 	Remove All Cue Points	إزالة كل نقاط التوقيت
@@ -4258,8 +4240,6 @@
 	Select a clip on this timeline first	اختر مقطعاً على هذا الخط الزمني أولاً
 	Select a copy of a component to see what it follows	اختر نسخة من مكوّن لترى ما تتبعه
 	Select a draw slide to change its bank and count	اختر شريحة سحب أسئلة لتغيير البنك والعدد
-	Select a file to replace	اختر ملفاً لاستبداله
-	Select a file to save	اختر ملفاً لحفظه
 	Select a former group member with at least one other former member on this layer	اختر عضواً سابقاً من المجموعة مع عضو سابق آخر على الأقل في هذه الطبقة
 	Select a group first	اختر مجموعة أولاً
 	Select a layer first	اختر طبقة أولاً
@@ -4330,7 +4310,6 @@
 	Select an object to delete	اختر عنصراً لحذفه
 	Select an object to duplicate	اختر عنصراً لتكراره
 	Select an object with a motion path	اختر عنصراً يحتوي على مسار حركة
-	Select an unused file to delete	اختر ملفاً غير مستخدم لحذفه
 	Select anything to edit it here.	اختر أي عنصر لتعديله هنا.
 	Select at least one matched item to sync.	اختر عنصراً مطابقاً واحداً على الأقل للمزامنة.
 	Select at least one question to insert.	اختر سؤالاً واحداً على الأقل لإدراجه.
@@ -4410,7 +4389,7 @@
 	Set case sensitive	ضبط حساسية حالة الأحرف
 	Set chart data	تعيين بيانات المخطط
 	Set chart options	تعيين خيارات المخطط
-	Set chart series color	تعيين لون سلسلة المخطط
+	Set chart series colour	تعيين لون سلسلة المخطط
 	Set comment status	ضبط حالة التعليق
 	Set default shape	تعيين الشكل الافتراضي
 	Set drag	ضبط السحب
@@ -4704,7 +4683,6 @@
 	Slides can't be pasted as text	لا يمكن لصق الشرائح كنص
 	Slides from Outline…	شرائح من مخطط تفصيلي…
 	Slides from a .pptx file.	شرائح من ملف .pptx.
-	Slides from a text or Markdown document.	شرائح من مستند نصي أو Markdown.
 	Slides from outline	شرائح من مخطط تفصيلي
 	Slides from outline…	شرائح من مخطط تفصيلي…
 	Slides in the menu	الشرائح في القائمة
@@ -4723,7 +4701,7 @@
 	Snap moved and resized objects to the grid.	محاذاة العناصر المنقولة أو المعدّل حجمها مع الشبكة.
 	Snap to Grid	المحاذاة للشبكة
 	Snap to Guides	المحاذاة لخطوط الإرشاد
-	Snap to center	المحاذاة للمركز
+	Snap to centre	المحاذاة للمركز
 	Snap to grid	المحاذاة للشبكة
 	Snap to guides	المحاذاة لخطوط الإرشاد
 	Snip diagonal	مستطيل مقصوص قطرياً
@@ -4772,7 +4750,7 @@
 	Speak its words again, with the same voice or another	نطق كلماته مرة أخرى، بالصوت نفسه أو بصوت آخر
 	Special Text	نص خاص
 	Specific slide	شريحة محددة
-	Specific time (ms)	وقت محدد (مللي ثانية)
+	Specific time	وقت محدد
 	Speech Models…	نماذج الكلام…
 	Speech bubble	فقاعة كلام
 	Speech models on this computer	نماذج الكلام على هذا الجهاز
@@ -4800,7 +4778,6 @@
 	Spotlight Tools	أدوات تسليط الضوء
 	Spotlight style	نمط تسليط الضوء
 	Square	مربع
-	Src	المصدر
 	Stack	تكديس
 	Stacked	مكدّس
 	Stacked bar chart	مخطط شريطي مكدّس
@@ -4813,7 +4790,6 @@
 	Stars and Banners	نجوم ولافتات
 	Start	البداية
 	Start "{name}" here	بدء «{name}» هنا
-	Start (ms)	البداية (مللي ثانية)
 	Start Section	بدء القسم
 	Start and duration must be numbers.	يجب أن تكون البداية والمدة أرقاماً.
 	Start angle	زاوية البداية
@@ -4824,7 +4800,6 @@
 	Start over	البدء من جديد
 	Start screen	شاشة البداية
 	Start selected objects here	بدء العناصر المحددة هنا
-	Start the path by itself at its start time. Off: only a trigger starts it.	بدء المسار تلقائياً عند وقت بدايته. عند الإيقاف: يبدأ بواسطة محفّز فقط.
 	Start this bullet here	بدء هذه النقطة هنا
 	Start time for {name}	وقت البدء لـ {name}
 	Start timer	بدء المؤقّت
@@ -5295,7 +5270,6 @@
 	This language has no texts to translate	لا توجد نصوص للترجمة في هذه اللغة
 	This language uses a script the bundled font may not draw. The translation will still be saved.	تستخدم هذه اللغة نظام كتابة قد لا يعرضه الخط المدمج، لكن الترجمة ستُحفظ على أي حال.
 	This layer	هذه الطبقة
-	This layer (owner)	هذه الطبقة (المالكة)
 	This layer has no text box	لا تحتوي هذه الطبقة على مربع نص
 	This look has a problem that stops it being saved as a pack.	توجد مشكلة في هذا المظهر تمنع حفظه كحزمة.
 	This object already has the maximum of {max} states. Skipped 1 file.	وصل هذا العنصر بالفعل إلى الحد الأقصى البالغ {max} حالة. تم تخطي ملف واحد.
@@ -5376,7 +5350,7 @@
 	Tick the drag items and choose the target each belongs on.	حدّد عناصر السحب واختر الهدف الذي ينتمي إليه كل عنصر.
 	Tick the objects that are answers, then mark the correct one.	حدّد العناصر التي تمثل إجابات، ثم عيّن الإجابة الصحيحة.
 	Tile	تجانب
-	Time (ms)	الوقت (مللي ثانية)
+	Time	الوقت
 	Time limit	الحد الزمني
 	Timed by	التوقيت حسب
 	Timeline	الخط الزمني
@@ -5608,7 +5582,6 @@
 	Use Destination Theme	استخدام سمة الوجهة
 	Use a rectangular cutout around each target object.	استخدام فتحة مستطيلة حول كل عنصر مستهدف.
 	Use a rounded rectangular cutout around each target object.	استخدام فتحة مستطيلة مستديرة الزوايا حول كل عنصر مستهدف.
-	Use a tag such as en, fr or pt-BR.	استخدم رمزاً مثل en أو fr أو pt-BR.
 	Use a tag such as fr, en-GB or pt-BR.	استخدم رمزاً مثل fr أو en-GB أو pt-BR.
 	Use a text box for an answer	استخدم مربع نص للإجابة
 	Use an elliptical cutout around each target object.	استخدام فتحة بيضاوية حول كل عنصر مستهدف.
@@ -5639,7 +5612,6 @@
 	Use usual corners	استخدام الزوايا المعتادة
 	Used as your name on replies in the Comments panel.	يُستخدم كاسم لك في الردود داخل لوحة التعليقات.
 	Used by	مستخدم في
-	Used by screen readers. For example en, fr or pt-BR.	تستخدمه قارئات الشاشة. مثلاً en أو fr أو pt-BR.
 	Used by triggers, conditions or objects; remove those uses to change its type	مستخدم في محفّزات أو شروط أو عناصر؛ أزل تلك الاستخدامات لتغيير نوعه
 	Used by {count}	مستخدم في {count}
 	Used {n} times by triggers, conditions or objects; remove those uses first	مستخدم {n} مرات في محفّزات أو شروط أو عناصر؛ أزل تلك الاستخدامات أولاً
@@ -5653,7 +5625,6 @@
 	User submits	يُرسل المستخدم
 	Uses	الاستخدامات
 	Uses: {n}	الاستخدامات: {n}
-	VAlign	محاذاة عمودية
 	VP9 (WebM)	VP9 (WebM)
 	Value	القيمة
 	Value Labels	تسميات القيم
@@ -5676,14 +5647,12 @@
 	Variant name	اسم التنويعة
 	Variant {n}	التنويعة {n}
 	Veil	التعتيم
-	Veil Color	لون التعتيم
+	Veil Colour	لون التعتيم
 	Version History…	سجل الإصدارات…
 	Version history	سجل الإصدارات
 	Version history…	سجل الإصدارات…
 	Version {version}	الإصدار {version}
 	Versions to keep	الإصدارات المحفوظة
-	Vert 270	عمودي 270
-	Vert 90	عمودي 90
 	Vertical	عمودي
 	Vertical align	محاذاة عمودية
 	Vertical line	خط عمودي
@@ -6082,7 +6051,7 @@
 	this scene	هذا المشهد
 	timeline ends on layer {layer}	ينتهي الخط الزمني للطبقة {layer}
 	timeline reaches {cue} on layer {layer}	يصل الخط الزمني إلى {cue} في الطبقة {layer}
-	timeline reaches {ms}ms on layer {layer}	يصل الخط الزمني إلى {ms} ms في الطبقة {layer}
+	timeline reaches {time} on layer {layer}	يصل الخط الزمني إلى {time} في الطبقة {layer}
 	timeline starts on layer {layer}	يبدأ الخط الزمني للطبقة {layer}
 	timeline target	هدف الخط الزمني
 	timer {timer} ends	ينتهي المؤقّت {timer}
@@ -6112,7 +6081,6 @@
 	{collected}…	{collected}…
 	{count}	{count}
 	{count} triggers use "{name}". Deleting this cue also removes those triggers.	{count} محفّزات تستخدم «{name}». حذف نقطة التوقيت هذه سيزيل تلك المحفّزات أيضاً.
-	{count} uses	مستخدم: {count}
 	{cur_cols}	{cur_cols}
 	{done} of {total}	{done} من {total}
 	{done} of {total} MB	{done} من {total} MB
@@ -6168,7 +6136,7 @@
 	{master_title} — {layout_title}	{master_title} — {layout_title}
 	{matches} on {slides}	{matches} في {slides}
 	{mb} MB	{mb} MB
-	{media} reaches {ms}ms	يصل {media} إلى {ms} مللي ثانية
+	{media} reaches {time}	يصل {media} إلى {time}
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}، {builtin})
 	{name} (button group)	{name} (مجموعة أزرار)
@@ -6178,7 +6146,6 @@
 	{name} ({count})	{name} ({count})
 	{name} ({kind})	{name} ({kind})
 	{name} ({layer})	{name} ({layer})
-	{name} ({ms} ms)	{name} ({ms} مللي ثانية)
 	{name} ({role})	{name} ({role})
 	{name} ({slide}): This PDF's folder has other files; the PDF is shown locked down and may not display in Chrome or Edge.	{name} ({slide}): يحتوي مجلد ملف PDF هذا على ملفات أخرى؛ يُعرض PDF بوضع مقيّد وقد لا يظهر في Chrome أو Edge.
 	{name} ({slide}): runs locked down. Tick "Trust this content" if it needs saved progress.	{name} ({slide}): يعمل بوضع مقيّد. فعّل «الوثوق بهذا المحتوى» إذا احتاج لحفظ التقدم.
@@ -6320,8 +6287,7 @@
 	{target} is in an interactive group, so items dropped on it are never counted. Ungroup it or turn the group's interactivity off.	{target} موجود داخل مجموعة تفاعلية، لذا لا تُحتسب العناصر المُفلتة عليه أبداً. فك تجميعه أو أوقف تفاعل المجموعة.
 	{text} on {background}	{text} على {background}
 	{timeline} reaches {cue}	يصل {timeline} إلى {cue}
-	{timeline} reaches {ms}ms	يصل {timeline} إلى {ms} ms
-	{title} ({id})	{title} ({id})
+	{timeline} reaches {time}	يصل {timeline} إلى {time}
 	{title}: {reason} — needs a manual test	{title}: {reason} — يحتاج إلى اختبار يدوي
 	{translated} translated, {attention} need attention.	تمت ترجمة {translated}، و{attention} تحتاج إلى مراجعة.
 	{type}. Uses: {n}	{type}. الاستخدامات: {n}
@@ -6907,4 +6873,4 @@ timeline target	this layer	الخط الزمني لهذه الطبقة
 timeline target	timeline	الخط الزمني
 verb	Format	تنسيق
 verb	Open…	فتح…
-# end-of-catalog 6896
+# end-of-catalog 6862

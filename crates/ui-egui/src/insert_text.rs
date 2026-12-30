@@ -332,6 +332,36 @@ pub(crate) fn splice_into_buffer(ctx: &egui::Context, id: Id, buffer: &mut Strin
     state.store(ctx, id);
 }
 
+/// The text field drops its selection while a menu or a window has the keyboard: select again
+/// the words the canvas still shows as selected, so the inserted text takes their place.
+fn restore_selection(editor: &crate::Editor, ctx: &egui::Context, id: Id, buffer: &str) {
+    let Some(edit) = &editor.ui.inline_edit else {
+        return;
+    };
+    let Some((slide, object, Some((start, end)), _)) = &editor.ui.inline_edit_selection else {
+        return;
+    };
+    if *slide != edit.slide || *object != edit.object {
+        return;
+    }
+    let mut state = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
+    if state.cursor.char_range().is_some_and(|r| !r.is_empty()) {
+        return;
+    }
+    let len = buffer.chars().count();
+    let (start, end) = ((*start).min(len), (*end).min(len));
+    if start == end {
+        return;
+    }
+    state
+        .cursor
+        .set_char_range(Some(egui::text_selection::CCursorRange::two(
+            egui::text::CCursor::new(start),
+            egui::text::CCursor::new(end),
+        )));
+    state.store(ctx, id);
+}
+
 /// Put the text Insert ▸ Symbol, Reference and Slide Number left for the in-place editor into
 /// `buffer` at the caret, and take the keyboard back from the window it came from.
 pub(crate) fn apply_pending_inline(
@@ -341,7 +371,16 @@ pub(crate) fn apply_pending_inline(
     buffer: &mut String,
 ) {
     if let Some(text) = editor.ui.insert_text.take_pending_inline() {
+        restore_selection(editor, ctx, id, buffer);
         splice_into_buffer(ctx, id, buffer, &text);
+        // The words that were selected are gone: the next text goes in at the caret.
+        if let (Some((_, _, range, caret)), Some(at)) = (
+            editor.ui.inline_edit_selection.as_mut(),
+            egui::TextEdit::load_state(ctx, id).and_then(|s| s.cursor.char_range()),
+        ) {
+            *range = None;
+            *caret = at.primary.index.0;
+        }
         editor.ui.inline_edit_yielded_to_panel = false;
     }
 }

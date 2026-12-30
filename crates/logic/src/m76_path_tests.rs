@@ -16,6 +16,7 @@ fn pt(x: f32, y: f32) -> Point {
 
 fn path(points: Vec<Point>) -> MotionPath {
     MotionPath {
+        clock: Default::default(),
         start_ms: None,
         id: "p".into(),
         points,

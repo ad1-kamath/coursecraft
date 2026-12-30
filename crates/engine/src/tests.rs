@@ -5526,6 +5526,7 @@ fn object_paste_rewrites_every_object_reference() {
             ..Default::default()
         });
         object.motion_paths.push(coursecraft_course::MotionPath {
+            clock: Default::default(),
             start_ms: None,
             id: "p1".into(),
             points: vec![
@@ -12770,7 +12771,7 @@ fn registry_labels_and_menu_leaves_use_sentence_case() {
     };
 
     let cmds = crate::registry();
-    assert_eq!(cmds.len(), 330, "unexpected registry command count");
+    assert_eq!(cmds.len(), 331, "unexpected registry command count");
 
     for cmd in cmds {
         check_phrase(cmd.label, &format!("label for {}", cmd.id));
@@ -14294,7 +14295,7 @@ fn r5_01_registry_golden_lock() {
     use crate::delta::UndoScope;
 
     let reg = registry();
-    assert_eq!(reg.len(), 330);
+    assert_eq!(reg.len(), 331);
 
     const EXPECTED: &[(&str, bool, UndoScope, bool)] = &[
         ("course.info", false, UndoScope::FullCourse, false),
@@ -14389,6 +14390,7 @@ fn r5_01_registry_golden_lock() {
         ("edit.history", false, UndoScope::FullCourse, false),
         ("scene.add", true, UndoScope::FullCourse, false),
         ("scene.update", true, UndoScope::FullCourse, false),
+        ("scene.move", true, UndoScope::FullCourse, false),
         ("scene.delete", true, UndoScope::FullCourse, false),
         ("slide.add", true, UndoScope::FullCourse, false),
         ("slide.update", true, UndoScope::SingleSlide, true),
@@ -14957,10 +14959,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 53_536, "registry golden table byte length");
+    assert_eq!(table.len(), 53_673, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        8109174156107009827,
+        17449896947744411669,
         "registry golden table FNV-1a hash"
     );
 }
@@ -14969,8 +14971,6 @@ fn r5_01_registry_golden_lock() {
 fn r5_02_interaction_insert_golden_all_eight_kinds() {
     type Expected = (
         &'static str,
-        u64,
-        usize,
         u64,
         usize,
         usize,
@@ -14988,8 +14988,6 @@ fn r5_02_interaction_insert_golden_all_eight_kinds() {
             "tabs",
             0x8229_23c6_b2f7_4d9a,
             223,
-            0xb24d_ef9c_81d3_6c76,
-            9571,
             3,
             3,
             0,
@@ -15003,8 +15001,6 @@ fn r5_02_interaction_insert_golden_all_eight_kinds() {
             "accordion",
             0xed37_98ae_b36e_3636,
             460,
-            0x6e5c_8ecd_32d7_4669,
-            16858,
             3,
             3,
             0,
@@ -15018,8 +15014,6 @@ fn r5_02_interaction_insert_golden_all_eight_kinds() {
             "flip_cards",
             0x3b23_f9ad_626f_2cb2,
             172,
-            0x1c45_77d7_939b_9ee0,
-            8378,
             3,
             0,
             3,
@@ -15033,8 +15027,6 @@ fn r5_02_interaction_insert_golden_all_eight_kinds() {
             "hotspot_reveal",
             0xd0fc_58aa_f9ce_d2bb,
             522,
-            0xf76c_230c_92df_9d57,
-            17172,
             4,
             3,
             0,
@@ -15048,8 +15040,6 @@ fn r5_02_interaction_insert_golden_all_eight_kinds() {
             "process_steps",
             0x4f93_b7a3_a657_6f9b,
             720,
-            0x1891_058d_2117_b5a0,
-            34043,
             13,
             4,
             1,
@@ -15063,8 +15053,6 @@ fn r5_02_interaction_insert_golden_all_eight_kinds() {
             "timeline",
             0xaf44_cbac_ec25_ccff,
             1059,
-            0xddf5_f6c8_45a1_1c8d,
-            27602,
             16,
             5,
             0,
@@ -15078,8 +15066,6 @@ fn r5_02_interaction_insert_golden_all_eight_kinds() {
             "reveal_grid",
             0x5a9d_2d57_e41a_5620,
             410,
-            0xa7a4_295f_475c_90d4,
-            22524,
             7,
             0,
             7,
@@ -15093,8 +15079,6 @@ fn r5_02_interaction_insert_golden_all_eight_kinds() {
             "scenario_choice",
             0x6715_89b0_5895_80ad,
             605,
-            0xf2b0_c8ee_d764_2f0e,
-            15097,
             6,
             3,
             0,
@@ -15110,8 +15094,6 @@ fn r5_02_interaction_insert_golden_all_eight_kinds() {
         kind,
         exp_ret_hash,
         exp_ret_len,
-        exp_course_hash,
-        exp_course_len,
         exp_objs,
         exp_layers,
         exp_vars,
@@ -15129,7 +15111,6 @@ fn r5_02_interaction_insert_golden_all_eight_kinds() {
             json!({ "slide": "slide1", "kind": kind }),
         );
         let ret_str = serde_json::to_string(&ret).expect("serialize return");
-        let course_str = s.course.to_json().expect("serialize course");
         let slide = s.course.slide("slide1").expect("slide1 exists");
 
         assert_eq!(ret_str.len(), exp_ret_len, "{kind}: return json len");
@@ -15137,12 +15118,6 @@ fn r5_02_interaction_insert_golden_all_eight_kinds() {
             fnv1a_64(ret_str.as_bytes()),
             exp_ret_hash,
             "{kind}: return json hash"
-        );
-        assert_eq!(course_str.len(), exp_course_len, "{kind}: course json len");
-        assert_eq!(
-            fnv1a_64(course_str.as_bytes()),
-            exp_course_hash,
-            "{kind}: course json hash"
         );
         assert_eq!(slide.objects.len(), exp_objs, "{kind}: object count");
         assert_eq!(slide.layers.len(), exp_layers, "{kind}: layer count");

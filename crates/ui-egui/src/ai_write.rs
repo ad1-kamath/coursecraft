@@ -1063,11 +1063,18 @@ fn show_edit_text_window(
             section(ui, crate::tl!("How to rewrite the selected text"));
             ui.horizontal_wrapped(|ui| {
                 for choice in EditModeChoice::ALL {
-                    ui.add_enabled_ui(!state.running, |ui| {
-                        ui.selectable_value(&mut state.mode, choice, choice.label());
-                    })
-                    .response
-                    .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"));
+                    // The button itself, not a box around it: only a widget moves whole to
+                    // the next row when it does not fit.
+                    if ui
+                        .add_enabled(
+                            !state.running,
+                            Button::selectable(state.mode == choice, choice.label()),
+                        )
+                        .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"))
+                        .clicked()
+                    {
+                        state.mode = choice;
+                    }
                 }
             });
             if state.mode == EditModeChoice::Custom {
@@ -1325,7 +1332,7 @@ fn show_summary_window(
         );
         if source.trim().is_empty() {
             editor.ui.ai_write.summary.error =
-                Some(crate::tl!("No text found to summarize.").to_owned());
+                Some(crate::tl!("No text found to summarise.").to_owned());
         } else {
             let scope_label = match scope {
                 SummaryScope::ThisScene => "this scene",

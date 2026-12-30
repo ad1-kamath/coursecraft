@@ -153,7 +153,6 @@
 	A draw slide has no question of its own	抽题幻灯片本身没有独立题目
 	A draw slide has no question.	抽题幻灯片没有题目。
 	A failed quiz shows as failed, even after the course was completed.	即使课程已完成，测验未通过时也会显示为未通过。
-	A file is kept as it is when re-encoding would not make it smaller. Resources are never re-encoded.	如果重新编码后文件不会变小，则保留原文件。资源附件不会重新编码。
 	A free, natural-sounding voice that runs on this computer, with no account and no internet once downloaded. It makes audio slower than real time.	一款免费、声音自然的本地语音模型，下载后无需账号、无需联网即可在本机运行。生成速度慢于实时播放。
 	A friendly look: cream pages, soft rounded shapes and two warm accents.	亲切柔和风格：米色页面、圆润形状与两种暖色强调色。
 	A labelled dot with a short note.	带简短说明的标注圆点。
@@ -411,7 +410,7 @@
 	Align bullets to cues	将列表项对齐到提示点
 	Align cell text to the bottom of the cell.	将单元格文字底端对齐。
 	Align cell text to the top of the cell.	将单元格文字顶端对齐。
-	Align center	水平居中
+	Align centre	水平居中
 	Align left	左对齐
 	Align middle	垂直居中
 	Align objects	对齐对象
@@ -717,7 +716,6 @@
 	Body text sample	正文文字示例
 	Bold	粗体
 	Book	书本
-	Boolean	布尔值
 	Border diagram	边框示意图
 	Borders	边框
 	Bottom	下
@@ -768,7 +766,6 @@
 	Button Styles	按钮样式
 	Button Tools	按钮工具
 	Button label	按钮标签
-	Button set	按钮集
 	Button text style is shared by all states	按钮文字样式在所有状态间共享
 	Buttons	按钮
 	Buttons with the same set name act as radio buttons: choosing one deselects the others.	同属一个按钮集的按钮类似单选按钮：选中其中一个会取消选中其他按钮。
@@ -807,7 +804,7 @@
 	Cannot delete state	无法删除状态
 	Cannot divide by zero	除数不能为零
 	Canvas	画布
-	Capitalize Each Word	每个单词首字母大写
+	Capitalise Each Word	每个单词首字母大写
 	Caps	端点
 	Caption	标注
 	Caption file not found in the media library.	媒体库中找不到该字幕文件。
@@ -833,9 +830,8 @@
 	Cell Margins	单元格边距
 	Cell Size	单元格大小
 	Cent	分币符号
-	Center	居中
-	Center Vertically	垂直居中
 	Centre	居中
+	Centre Vertically	垂直居中
 	Centre X	中心 X
 	Centre Y	中心 Y
 	Centre cell text vertically within the cell.	将单元格文字在单元格内垂直居中。
@@ -1085,7 +1081,6 @@
 	Collapse section	折叠区域
 	Collapse weights for {family}	折叠 {family} 的字重
 	Collate	对照
-	Color	颜色
 	Colour	颜色
 	Colour pulse	彩色脉冲
 	Colour ring	彩色圆环
@@ -1370,7 +1365,7 @@
 	Cue {n}: invalid end time.	第 {n} 条字幕：结束时间无效。
 	Cue {n}: invalid start time.	第 {n} 条字幕：开始时间无效。
 	Cue: {name}	提示点：{name}
-	Cue: {name} ({ms} ms)	提示点：{name}（{ms} ms）
+	Cue: {name} ({time})	提示点：{name}（{time}）
 	Cues	提示点
 	Currency sign	通用货币符号
 	Current size (no change).	当前尺寸（无变化）。
@@ -1388,7 +1383,7 @@
 	Custom	自定义
 	Custom interactive question graded by slide triggers.	由幻灯片触发器计分的自定义交互题。
 	Custom question (graded by a condition)	自定义题（按条件计分）
-	Customize Quick Access Toolbar	自定义快速访问工具栏
+	Customise Quick Access Toolbar	自定义快速访问工具栏
 	Custom…	自定义…
 	Cut	剪切
 	Cut / Copy / Paste / Select all	剪切 / 复制 / 粘贴 / 全选
@@ -1747,7 +1742,6 @@
 	Enable quiz grading and passing percentage	启用测验评分和及格百分比
 	Enabled	已启用
 	End	结束
-	End (ms)	结束（毫秒）
 	End action button	结束动作按钮
 	End angle	终点角度
 	End empty = to the end of the file	结束时间留空表示到文件末尾
@@ -1906,7 +1900,6 @@
 	Field notes	实地笔记
 	Figure eight	8 字形
 	File	文件
-	File name	文件名
 	File not found: {path}	找不到文件：{path}
 	File not in the course. Choose image…	文件不在课程中，请选择图像…
 	File open is unavailable in this host	当前运行环境不支持打开文件
@@ -2205,7 +2198,6 @@
 	Home	主页
 	Home action button	主页动作按钮
 	Hops up and lands	向上跳起再落下
-	Horiz	水平
 	Horizontal	水平
 	Horizontal line	水平线
 	Horizontal scroll	横卷形
@@ -2260,7 +2252,6 @@
 	Image	图像
 	Image shape	图像形状
 	Image {number} of {total}	第 {number} / {total} 张图片
-	Images	图像
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)	图像 (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)	图像 (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)
 	Import	导入
@@ -2638,7 +2629,7 @@
 	Light 1	浅色 1
 	Light 2	浅色 2
 	Light 3	浅色 3
-	Light Gray	浅灰色
+	Light Grey	浅灰色
 	Lightbox	灯箱
 	Lightbox slide	灯箱显示幻灯片
 	Lightbox slide cannot be empty	灯箱幻灯片不能为空
@@ -2916,8 +2907,8 @@
 	Move the playhead over the selected clip first	请先将播放头移动到所选片段上
 	Move the points of the selected freeform.	移动所选自由形状的顶点。
 	Move the selected object along a path. The arrow lists shapes and Draw Path.	让所选对象沿路径移动。箭头中列出形状和“绘制路径”。
-	Move the timeline of layer {layer} to {ms}ms	将图层 {layer} 的时间轴移到 {ms}ms
 	Move the timeline of layer {layer} to {point}	将图层 {layer} 的时间轴移到{point}
+	Move the timeline of layer {layer} to {time}	将图层 {layer} 的时间轴移到 {time}
 	Move to Scene	移动到场景
 	Move to bank	移至题库
 	Move to layer	移到图层
@@ -2927,8 +2918,8 @@
 	Move up	上移
 	Move {object} along {path}	让“{object}”沿{path}移动
 	Move {object} back to start	将 {object} 移回起点
-	Move {timeline} to {ms}ms	将 {timeline} 移到 {ms}ms
 	Move {timeline} to {point}	将 {timeline} 移到{point}
+	Move {timeline} to {time}	将 {timeline} 移到 {time}
 	Move, tab, float and close the panels. Off keeps them fixed.	可自由移动、合并为选项卡、浮动或关闭面板。关闭此项后面板将保持固定。
 	Move/resize object	移动/调整对象大小
 	Moved and resized objects line up with guides and other objects.	移动和调整对象大小时，自动对齐到参考线和其他对象。
@@ -3122,12 +3113,11 @@
 	No slides yet	还没有幻灯片
 	No spelling dictionary was found for {lang}, so nothing is marked.	未找到 {lang} 的拼写词典，因此不做任何标记。
 	No style	无样式
-	No styles yet	暂无样式
 	No suggestions	无建议
 	No symbol	禁止符
 	No symbol matches the search.	没有匹配搜索条件的符号。
 	No target (distractor)	无目标（干扰项）
-	No text found to summarize.	未找到可生成摘要的文字。
+	No text found to summarise.	未找到可生成摘要的文字。
 	No text on this slide to sync.	此幻灯片上没有可同步的文字。
 	No title	无标题
 	No transcript is available for this clip.	此片段没有可用的文字稿。
@@ -3261,7 +3251,6 @@
 	On the slide	幻灯片上
 	On this computer	本机已安装
 	On this slide	此幻灯片上
-	On timeline	随时间轴播放
 	On touch screens, swipe left for Next and right for Previous.	在触控屏上，向左滑动进入下一页，向右滑动返回上一页。
 	Once completed, the course stays completed; a failed quiz still records its score.	课程一旦完成便保持已完成状态；测验未通过时仍会记录其分数。
 	Once open, the course plays on without a connection. It cannot be opened from the LMS without one.	打开一次后，课程可离线继续播放。没有网络时无法从 LMS 打开。
@@ -3273,7 +3262,6 @@
 	One per target	每个目标限放一项
 	One quarter	四分之一
 	One way takes {seconds} s	单程耗时 {seconds} 秒
-	Only a relative path can move on: turn Relative on	只有相对路径才能继续前进：请开启“相对”
 	Only available for Tablet or Phone	仅适用于平板或手机
 	Only clips have captions in this language. Remove them in the clip's properties.	只有片段带有这种语言的字幕。请在片段的属性中移除。
 	Only if a condition is true	仅当条件为 true 时
@@ -3412,8 +3400,6 @@
 	PDF for review…	导出 PDF 供审阅…
 	PNG	PNG
 	PNG image (*.png)	PNG 图像 (*.png)
-	Package size: {before} → about {after}	课程包大小：{before} → 约 {after}
-	Package size: {size}	课程包大小：{size}
 	Padding	内边距
 	Pair left	配对左侧
 	Pair prompts on the left with matching items on the right.	将左侧提示项与右侧对应项配对。
@@ -3449,7 +3435,6 @@
 	Paste Special	选择性粘贴
 	Paste Special…	选择性粘贴…
 	Paste a document first	请先粘贴文档
-	Paste an outline: `#` starts a scene, `##` a slide, `-` a body line, `>` speaker notes, `?` a question and `[x]` / `[ ]` its choices.	粘贴大纲：`#` 表示场景，`##` 表示幻灯片，`-` 表示正文行，`>` 表示演讲者备注，`?` 表示题目，`[x]` / `[ ]` 表示选项。
 	Paste as	粘贴为
 	Paste chart data	粘贴图表数据
 	Paste clipboard items using the destination theme formatting.	使用目标主题格式粘贴剪贴板中的项目。
@@ -3500,7 +3485,6 @@
 	Pause timer	暂停计时器
 	Pause timer {timer}	暂停计时器“{timer}”
 	Pause {timeline}	暂停{timeline}
-	Peak resume data: {peak} / {limit} chars	续学数据峰值：{peak} / {limit} 个字符
 	Peek in	切入
 	Peek out	切出
 	Pen	画笔
@@ -3824,8 +3808,6 @@
 	Regroup	重新编组
 	Regular	常规
 	Rejected rows: {n}	已拒绝行数：{n}
-	Relative	相对
-	Relative, orient, reverse and play back for the object's motion path.	设置对象动作路径的相对起点、沿路径旋转、反向和返回播放。
 	Remainder (modulo)	余数（取模）
 	Remove	移除
 	Remove All Cue Points	移除所有提示点
@@ -4258,8 +4240,6 @@
 	Select a clip on this timeline first	请先在此时间轴上选择一个片段
 	Select a copy of a component to see what it follows	请选择组件的副本以查看它跟随什么
 	Select a draw slide to change its bank and count	选择一张抽题幻灯片以更改其题库和数量
-	Select a file to replace	请选择要替换的文件
-	Select a file to save	请选择要保存的文件
 	Select a former group member with at least one other former member on this layer	请选择一个原编组成员，且该图层上至少还有另一个原成员
 	Select a group first	请先选择一个编组
 	Select a layer first	请先选择一个图层
@@ -4330,7 +4310,6 @@
 	Select an object to delete	请选择要删除的对象
 	Select an object to duplicate	请选择要创建副本的对象
 	Select an object with a motion path	请选择一个带动作路径的对象
-	Select an unused file to delete	请选择一个未使用的文件以删除
 	Select anything to edit it here.	选择任意对象即可在此编辑。
 	Select at least one matched item to sync.	请至少选择一个已匹配项进行同步。
 	Select at least one question to insert.	请至少选择一道要插入的题目。
@@ -4410,7 +4389,7 @@
 	Set case sensitive	设置区分大小写
 	Set chart data	设置图表数据
 	Set chart options	设置图表选项
-	Set chart series color	设置图表系列颜色
+	Set chart series colour	设置图表系列颜色
 	Set comment status	设置批注状态
 	Set default shape	设置默认形状
 	Set drag	设置拖动
@@ -4704,7 +4683,6 @@
 	Slides can't be pasted as text	幻灯片无法粘贴为纯文本
 	Slides from Outline…	从大纲生成幻灯片…
 	Slides from a .pptx file.	从 .pptx 文件导入幻灯片。
-	Slides from a text or Markdown document.	从文本或 Markdown 文档生成幻灯片。
 	Slides from outline	从大纲生成幻灯片
 	Slides from outline…	从大纲生成幻灯片…
 	Slides in the menu	菜单中的幻灯片
@@ -4723,7 +4701,7 @@
 	Snap moved and resized objects to the grid.	移动和调整对象大小时对齐到网格。
 	Snap to Grid	对齐网格
 	Snap to Guides	对齐参考线
-	Snap to center	对齐到中心
+	Snap to centre	对齐到中心
 	Snap to grid	对齐网格
 	Snap to guides	对齐参考线
 	Snip diagonal	剪去对角矩形
@@ -4772,7 +4750,7 @@
 	Speak its words again, with the same voice or another	用相同或其他语音重新朗读其文字
 	Special Text	特殊文本
 	Specific slide	指定幻灯片
-	Specific time (ms)	指定时间（毫秒）
+	Specific time	指定时间
 	Speech Models…	语音模型…
 	Speech bubble	对话气泡
 	Speech models on this computer	本机语音模型
@@ -4800,7 +4778,6 @@
 	Spotlight Tools	聚光灯工具
 	Spotlight style	聚光灯样式
 	Square	正方形
-	Src	来源
 	Stack	堆叠
 	Stacked	堆叠
 	Stacked bar chart	堆积条形图
@@ -4813,7 +4790,6 @@
 	Stars and Banners	星与旗帜
 	Start	开始
 	Start "{name}" here	从此处开始显示“{name}”
-	Start (ms)	开始（毫秒）
 	Start Section	章节起始
 	Start and duration must be numbers.	开始时间和持续时间必须为数字。
 	Start angle	起点角度
@@ -4824,7 +4800,6 @@
 	Start over	重新开始
 	Start screen	开始界面
 	Start selected objects here	从此处开始显示所选对象
-	Start the path by itself at its start time. Off: only a trigger starts it.	在开始时间自动沿路径播放。关闭后仅由触发器启动。
 	Start this bullet here	从此处开始显示此列表项
 	Start time for {name}	{name} 的开始时间
 	Start timer	启动计时器
@@ -5295,7 +5270,6 @@
 	This language has no texts to translate	此语言没有需要翻译的文本
 	This language uses a script the bundled font may not draw. The translation will still be saved.	内置字体可能无法正常显示此语言的文字，但翻译内容仍会保存。
 	This layer	当前图层
-	This layer (owner)	当前图层（所属图层）
 	This layer has no text box	此图层没有文本框
 	This look has a problem that stops it being saved as a pack.	此外观存在问题，无法保存为主题包。
 	This object already has the maximum of {max} states. Skipped 1 file.	此对象已达到 {max} 个状态上限。已跳过 1 个文件。
@@ -5376,7 +5350,7 @@
 	Tick the drag items and choose the target each belongs on.	勾选拖动项，并为每项选择对应的目标。
 	Tick the objects that are answers, then mark the correct one.	勾选作为选项的对象，然后标记正确答案。
 	Tile	平铺
-	Time (ms)	时间（毫秒）
+	Time	时间
 	Time limit	时间限制
 	Timed by	计时依据
 	Timeline	时间轴
@@ -5608,7 +5582,6 @@
 	Use Destination Theme	使用目标主题
 	Use a rectangular cutout around each target object.	在每个目标对象周围使用矩形镂空。
 	Use a rounded rectangular cutout around each target object.	在每个目标对象周围使用圆角矩形镂空。
-	Use a tag such as en, fr or pt-BR.	请使用如 en、fr 或 pt-BR 的语言标签。
 	Use a tag such as fr, en-GB or pt-BR.	请使用如 fr、en-GB 或 pt-BR 的语言标签。
 	Use a text box for an answer	请使用文本框作为选项
 	Use an elliptical cutout around each target object.	在每个目标对象周围使用椭圆镂空。
@@ -5639,7 +5612,6 @@
 	Use usual corners	使用普通圆角
 	Used as your name on replies in the Comments panel.	用于在“批注”面板中回复时显示您的姓名。
 	Used by	使用位置
-	Used by screen readers. For example en, fr or pt-BR.	供屏幕阅读器使用，例如 en、fr 或 pt-BR。
 	Used by triggers, conditions or objects; remove those uses to change its type	正被触发器、条件或对象使用；请先移除这些引用再更改类型
 	Used by {count}	被 {count} 处使用
 	Used {n} times by triggers, conditions or objects; remove those uses first	正被触发器、条件或对象使用 {n} 次；请先移除这些引用
@@ -5653,7 +5625,6 @@
 	User submits	用户提交
 	Uses	使用次数
 	Uses: {n}	使用次数：{n}
-	VAlign	垂直对齐
 	VP9 (WebM)	VP9 (WebM)
 	Value	值
 	Value Labels	数值标签
@@ -5676,14 +5647,12 @@
 	Variant name	变体名称
 	Variant {n}	变体 {n}
 	Veil	遮罩
-	Veil Color	遮罩颜色
+	Veil Colour	遮罩颜色
 	Version History…	版本历史…
 	Version history	版本历史
 	Version history…	版本历史…
 	Version {version}	版本 {version}
 	Versions to keep	保留版本数
-	Vert 270	旋转 270°
-	Vert 90	旋转 90°
 	Vertical	垂直
 	Vertical align	垂直对齐
 	Vertical line	垂直线
@@ -6082,7 +6051,7 @@
 	this scene	当前场景
 	timeline ends on layer {layer}	图层“{layer}”的时间轴结束
 	timeline reaches {cue} on layer {layer}	图层“{layer}”的时间轴到达{cue}
-	timeline reaches {ms}ms on layer {layer}	图层“{layer}”的时间轴到达 {ms} ms 处
+	timeline reaches {time} on layer {layer}	图层“{layer}”的时间轴到达 {time} 处
 	timeline starts on layer {layer}	图层“{layer}”的时间轴开始
 	timeline target	时间轴目标
 	timer {timer} ends	计时器“{timer}”结束
@@ -6112,7 +6081,6 @@
 	{collected}…	{collected}…
 	{count}	{count}
 	{count} triggers use "{name}". Deleting this cue also removes those triggers.	有 {count} 个触发器使用了“{name}”。删除此提示点也会一并移除这些触发器。
-	{count} uses	使用 {count} 次
 	{cur_cols}	{cur_cols}
 	{done} of {total}	已完成 {done} / {total}
 	{done} of {total} MB	{done} / {total} MB
@@ -6168,7 +6136,7 @@
 	{master_title} — {layout_title}	{master_title} — {layout_title}
 	{matches} on {slides}	在 {slides}中找到 {matches}
 	{mb} MB	{mb} MB
-	{media} reaches {ms}ms	{media} 播放到 {ms}ms
+	{media} reaches {time}	{media} 播放到 {time}
 	{name}   ({kind})	{name} （{kind}）
 	{name}   ({kind}, {builtin})	{name} （{kind}，{builtin}）
 	{name} (button group)	{name}（按钮组）
@@ -6178,7 +6146,6 @@
 	{name} ({count})	{name}（{count}）
 	{name} ({kind})	{name}（{kind}）
 	{name} ({layer})	{name}（{layer}）
-	{name} ({ms} ms)	{name}（{ms} ms）
 	{name} ({role})	{name}（{role}）
 	{name} ({slide}): This PDF's folder has other files; the PDF is shown locked down and may not display in Chrome or Edge.	{name}（{slide}）：此 PDF 所在文件夹包含其他文件；该 PDF 以受限模式显示，在 Chrome 或 Edge 中可能无法显示。
 	{name} ({slide}): runs locked down. Tick "Trust this content" if it needs saved progress.	{name}（{slide}）：在受限模式下运行。如需保存进度，请勾选“信任此内容”。
@@ -6320,8 +6287,7 @@
 	{target} is in an interactive group, so items dropped on it are never counted. Ungroup it or turn the group's interactivity off.	{target} 位于交互编组内，拖放到其上的项目不会被计入。请取消编组或关闭该编组的交互性。
 	{text} on {background}	{background} 上的{text}
 	{timeline} reaches {cue}	{timeline}到达{cue}
-	{timeline} reaches {ms}ms	{timeline}到达 {ms} ms 处
-	{title} ({id})	{title}（{id}）
+	{timeline} reaches {time}	{timeline}到达 {time} 处
 	{title}: {reason} — needs a manual test	{title}：{reason} — 需要手动测试
 	{translated} translated, {attention} need attention.	已翻译 {translated} 条，有 {attention} 条需要确认。
 	{type}. Uses: {n}	{type}。使用次数：{n}
@@ -6907,4 +6873,4 @@ timeline target	this layer	当前图层时间轴
 timeline target	timeline	时间轴
 verb	Format	设置格式
 verb	Open…	打开…
-# end-of-catalog 6896
+# end-of-catalog 6862

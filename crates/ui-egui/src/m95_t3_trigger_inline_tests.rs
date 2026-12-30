@@ -192,7 +192,7 @@ fn m95_t3_inline_edit_layer_and_slide() {
 
     // Change slide on row 1.
     h.click_at(token_center(&h, 1, 0));
-    let pick_s2 = h.find_text_last("Slide 2 (s2)").expect("Slide 2 in picker");
+    let pick_s2 = h.find_text_last("1.2 Slide 2").expect("Slide 2 in picker");
     h.click_at(pick_s2);
     assert_eq!(
         h.editor.session.course.slide("s1").unwrap().triggers[1].action,
@@ -672,11 +672,11 @@ fn m95_t3_lightbox_and_emphasize_exclude_invalid_targets() {
     h.idle_frame();
     h.idle_frame();
 
-    // Row 0: LightboxSlide on s1 must NOT offer "Slide 1 (s1)", MUST offer "Slide 2 (s2)".
+    // Row 0: LightboxSlide on s1 must NOT offer "1.1 Slide 1", MUST offer "1.2 Slide 2".
     h.click_at(token_center(&h, 0, 0));
     assert!(h.editor.ui.triggers.inline_picker.is_some());
-    assert!(h.find_text_last("Slide 2 (s2)").is_some());
-    assert!(h.find_text_last("Slide 1 (s1)").is_none());
+    assert!(h.find_text_last("1.2 Slide 2").is_some());
+    assert!(h.find_text_last("1.1 Slide 1").is_none());
     h.press(Key::Escape, Modifiers::NONE);
     h.idle_frame();
 

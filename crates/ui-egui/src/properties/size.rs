@@ -26,6 +26,11 @@ fn lock_aspect_id() -> egui::Id {
     egui::Id::unique("properties_size_lock_aspect")
 }
 
+/// Whether **Lock aspect ratio** is ticked, for the other ways to resize.
+pub(crate) fn aspect_locked(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(lock_aspect_id())) == Some(true)
+}
+
 fn origin_id() -> egui::Id {
     egui::Id::unique("properties_size_origin")
 }
@@ -760,14 +765,14 @@ fn timing_rows(
     let mut timing_preview_id: Option<egui::Id> = None;
     inspector_section_header(ui, "Timing");
     ui.add_enabled_ui(!target.state_edit_locked, |ui| {
-        inspector_row(ui, "Start (ms)", |ui| {
+        inspector_row(ui, "Start", |ui| {
             let rem_w = ui.available_width().max(30.0);
-            let r = add_drag_left(
+            let r = super::duration_ms_drag_sized(
                 ui,
                 [rem_w, coursecraft_render::CONTROL_COMPACT],
-                DragValue::new(&mut props.start_ms)
-                    .speed(10.0)
-                    .suffix(" ms"),
+                &mut props.start_ms,
+                0..=u32::MAX,
+                0.05,
             );
             match crate::drag_preview::track_drag_value(
                 ui,
@@ -787,13 +792,15 @@ fn timing_rows(
             }
         });
         if !props.until_end {
-            inspector_row(ui, "End (ms)", |ui| {
+            inspector_row(ui, "End", |ui| {
                 let rem_w = ui.available_width().max(30.0);
                 let orig_end = obj.timing.end_ms.unwrap_or(props.end_ms);
-                let r = add_drag_left(
+                let r = super::duration_ms_drag_sized(
                     ui,
                     [rem_w, coursecraft_render::CONTROL_COMPACT],
-                    DragValue::new(&mut props.end_ms).speed(10.0).suffix(" ms"),
+                    &mut props.end_ms,
+                    0..=u32::MAX,
+                    0.05,
                 );
                 match crate::drag_preview::track_drag_value(ui, &r, &mut props.end_ms, orig_end) {
                     crate::drag_preview::DragPhase::Preview => timing_preview_id = Some(r.id),

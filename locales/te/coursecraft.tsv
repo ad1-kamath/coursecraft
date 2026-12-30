@@ -153,7 +153,6 @@
 	A draw slide has no question of its own	డ్రా స్లైడ్‌కు సొంత ప్రశ్న ఉండదు
 	A draw slide has no question.	డ్రా స్లైడ్‌కు ప్రశ్న ఉండదు.
 	A failed quiz shows as failed, even after the course was completed.	క్విజ్‌లో ఫెయిల్ అయితే, కోర్సు పూర్తయ్యాక కూడా ఫెయిల్‌గానే కనిపిస్తుంది.
-	A file is kept as it is when re-encoding would not make it smaller. Resources are never re-encoded.	రీ-ఎన్‌కోడ్ చేస్తే చిన్నది కాకపోతే ఫైల్‌ను అలాగే ఉంచుతాం. రిసోర్సెస్‌ను ఎప్పుడూ రీ-ఎన్‌కోడ్ చేయం.
 	A free, natural-sounding voice that runs on this computer, with no account and no internet once downloaded. It makes audio slower than real time.	ఒకసారి డౌన్‌లోడ్ చేసుకున్నాక అకౌంట్ లేకుండా, ఇంటర్నెట్ లేకుండానే ఈ కంప్యూటర్‌లో పని చేసే ఉచిత, సహజమైన వాయిస్. ఇది ఆడియోను రియల్ టైమ్ కంటే కొంచెం నెమ్మదిగా తయారు చేస్తుంది.
 	A friendly look: cream pages, soft rounded shapes and two warm accents.	స్నేహపూర్వక లుక్: క్రీమ్ పేజీలు, మృదువైన గుండ్రని ఆకారాలు, రెండు వెచ్చని యాక్సెంట్ రంగులు.
 	A labelled dot with a short note.	చిన్న నోట్ ఉన్న లేబుల్ చుక్క.
@@ -411,7 +410,7 @@
 	Align bullets to cues	బుల్లెట్లను క్యూలకు అమర్చు
 	Align cell text to the bottom of the cell.	గడి టెక్స్ట్‌ను గడి కిందికి అమర్చండి.
 	Align cell text to the top of the cell.	గడి టెక్స్ట్‌ను గడి పైకి అమర్చండి.
-	Align center	మధ్యకు అమర్చు
+	Align centre	మధ్యకు అమర్చు
 	Align left	ఎడమకు అమర్చు
 	Align middle	నిలువుగా మధ్యలో అమర్చు
 	Align objects	ఆబ్జెక్ట్‌లను అమర్చు
@@ -717,7 +716,6 @@
 	Body text sample	బాడీ టెక్స్ట్ నమూనా
 	Bold	బోల్డ్
 	Book	పుస్తకం
-	Boolean	బూలియన్
 	Border diagram	అంచుల చిత్రం
 	Borders	అంచులు
 	Bottom	కింద
@@ -768,7 +766,6 @@
 	Button Styles	బటన్ స్టైల్స్
 	Button Tools	బటన్ టూల్స్
 	Button label	బటన్ లేబుల్
-	Button set	బటన్ సెట్
 	Button text style is shared by all states	బటన్ టెక్స్ట్ స్టైల్ అన్ని స్టేట్‌లకూ ఒకటే
 	Buttons	బటన్‌లు
 	Buttons with the same set name act as radio buttons: choosing one deselects the others.	ఒకే సెట్ పేరు ఉన్న బటన్‌లు రేడియో బటన్‌లలా పని చేస్తాయి: ఒకటి ఎంచుకుంటే మిగతావి తీసేయబడతాయి.
@@ -807,7 +804,7 @@
 	Cannot delete state	స్టేట్ తొలగించలేరు
 	Cannot divide by zero	సున్నాతో భాగించలేరు
 	Canvas	కాన్వాస్
-	Capitalize Each Word	ప్రతి పదం మొదటి అక్షరాన్ని పెద్దదిగా చేయి
+	Capitalise Each Word	ప్రతి పదం మొదటి అక్షరాన్ని పెద్దదిగా చేయి
 	Caps	కొనలు
 	Caption	క్యాప్షన్
 	Caption file not found in the media library.	మీడియా లైబ్రరీలో క్యాప్షన్ ఫైల్ దొరకలేదు.
@@ -833,9 +830,8 @@
 	Cell Margins	గడి మార్జిన్‌లు
 	Cell Size	గడి సైజ్
 	Cent	సెంట్
-	Center	మధ్య
-	Center Vertically	నిలువుగా మధ్యలో
 	Centre	మధ్య
+	Centre Vertically	నిలువుగా మధ్యలో
 	Centre X	మధ్య X
 	Centre Y	మధ్య Y
 	Centre cell text vertically within the cell.	గడిలోని టెక్స్ట్‌ను నిలువుగా మధ్యలో పెట్టండి.
@@ -1085,7 +1081,6 @@
 	Collapse section	సెక్షన్ కొలాప్స్ చేయి
 	Collapse weights for {family}	{family} వెయిట్‌లు కొలాప్స్ చేయి
 	Collate	కొలేట్
-	Color	రంగు
 	Colour	రంగు
 	Colour pulse	రంగు పల్స్
 	Colour ring	రంగు రింగ్
@@ -1370,7 +1365,7 @@
 	Cue {n}: invalid end time.	క్యూ {n}: ముగింపు సమయం చెల్లదు.
 	Cue {n}: invalid start time.	క్యూ {n}: ప్రారంభ సమయం చెల్లదు.
 	Cue: {name}	క్యూ: {name}
-	Cue: {name} ({ms} ms)	క్యూ: {name} ({ms} ms)
+	Cue: {name} ({time})	క్యూ: {name} ({time})
 	Cues	క్యూలు
 	Currency sign	కరెన్సీ గుర్తు
 	Current size (no change).	ప్రస్తుత సైజ్ (మార్పు లేదు).
@@ -1388,7 +1383,7 @@
 	Custom	కస్టమ్
 	Custom interactive question graded by slide triggers.	స్లైడ్ ట్రిగ్గర్‌ల ఆధారంగా గ్రేడ్ ఇచ్చే కస్టమ్ ఇంటరాక్టివ్ ప్రశ్న.
 	Custom question (graded by a condition)	కస్టమ్ ప్రశ్న (షరతు ఆధారంగా గ్రేడ్)
-	Customize Quick Access Toolbar	క్విక్ యాక్సెస్ టూల్‌బార్‌ను కస్టమైజ్ చేయి
+	Customise Quick Access Toolbar	క్విక్ యాక్సెస్ టూల్‌బార్‌ను కస్టమైజ్ చేయి
 	Custom…	కస్టమ్…
 	Cut	కట్ చేయి
 	Cut / Copy / Paste / Select all	కట్ / కాపీ / పేస్ట్ / అన్నీ ఎంచుకో
@@ -1747,7 +1742,6 @@
 	Enable quiz grading and passing percentage	క్విజ్ గ్రేడింగ్, పాస్ శాతం ఆన్ చేయి
 	Enabled	ఆన్‌లో ఉంది
 	End	ముగింపు
-	End (ms)	ముగింపు (ms)
 	End action button	చివర యాక్షన్ బటన్
 	End angle	ముగింపు కోణం
 	End empty = to the end of the file	ముగింపు ఖాళీ = ఫైల్ చివరి వరకు
@@ -1906,7 +1900,6 @@
 	Field notes	ఫీల్డ్ నోట్స్
 	Figure eight	ఎనిమిది ఆకారం
 	File	ఫైల్
-	File name	ఫైల్ పేరు
 	File not found: {path}	ఫైల్ దొరకలేదు: {path}
 	File not in the course. Choose image…	ఫైల్ కోర్సులో లేదు. చిత్రం ఎంచుకో…
 	File open is unavailable in this host	ఇక్కడ ఫైల్ తెరవడం అందుబాటులో లేదు
@@ -2205,7 +2198,6 @@
 	Home	హోమ్
 	Home action button	హోమ్ యాక్షన్ బటన్
 	Hops up and lands	పైకి ఎగిరి దిగుతుంది
-	Horiz	అడ్డు
 	Horizontal	అడ్డంగా
 	Horizontal line	అడ్డు గీత
 	Horizontal scroll	అడ్డు స్క్రోల్
@@ -2260,7 +2252,6 @@
 	Image	చిత్రం
 	Image shape	చిత్రం ఆకారం
 	Image {number} of {total}	{total} లో {number}వ చిత్రం
-	Images	చిత్రాలు
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)	చిత్రాలు (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)	చిత్రాలు (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)
 	Import	ఇంపోర్ట్ చేయి
@@ -2638,7 +2629,7 @@
 	Light 1	లైట్ 1
 	Light 2	లైట్ 2
 	Light 3	లైట్ 3
-	Light Gray	లేత బూడిద రంగు
+	Light Grey	లేత బూడిద రంగు
 	Lightbox	లైట్‌బాక్స్
 	Lightbox slide	లైట్‌బాక్స్ స్లైడ్
 	Lightbox slide cannot be empty	లైట్‌బాక్స్ స్లైడ్ ఖాళీగా ఉండకూడదు
@@ -2916,8 +2907,8 @@
 	Move the playhead over the selected clip first	ముందు ప్లేహెడ్‌ను ఎంచుకున్న క్లిప్‌పైకి జరపండి
 	Move the points of the selected freeform.	ఎంచుకున్న ఫ్రీఫార్మ్ పాయింట్‌లు జరపండి.
 	Move the selected object along a path. The arrow lists shapes and Draw Path.	ఎంచుకున్న ఆబ్జెక్ట్‌ను ఒక పాత్ వెంట కదిలించు. బాణం ఆకారాలను, పాత్ గీయి‌ని జాబితా చేస్తుంది.
-	Move the timeline of layer {layer} to {ms}ms	{layer} లేయర్ టైమ్‌లైన్‌ను {ms}msకు తరలించు
 	Move the timeline of layer {layer} to {point}	{layer} లేయర్ టైమ్‌లైన్‌ను తరలించు: {point}
+	Move the timeline of layer {layer} to {time}	{layer} లేయర్ టైమ్‌లైన్‌ను {time}కు తరలించు
 	Move to Scene	సీన్‌కు జరుపు
 	Move to bank	బ్యాంక్‌కు తరలించు
 	Move to layer	లేయర్‌కు తరలించు
@@ -2927,8 +2918,8 @@
 	Move up	పైకి తరలించు
 	Move {object} along {path}	{object} ను {path} వెంట జరుపు
 	Move {object} back to start	{object}ను మొదటికి తిరిగి జరుపు
-	Move {timeline} to {ms}ms	{timeline}ను {ms}msకు తరలించు
 	Move {timeline} to {point}	{timeline}ను తరలించు: {point}
+	Move {timeline} to {time}	{timeline}ను {time}కు తరలించు
 	Move, tab, float and close the panels. Off keeps them fixed.	ప్యానెల్‌లను కదిలించండి, ట్యాబ్ చేయండి, ఫ్లోట్ చేయండి, మూసేయండి. ఆఫ్ చేస్తే స్థిరంగా ఉంటాయి.
 	Move/resize object	ఆబ్జెక్ట్‌ను జరుపు/సైజ్ మార్చు
 	Moved and resized objects line up with guides and other objects.	కదిలించిన, సైజ్ మార్చిన ఆబ్జెక్ట్‌లు గైడ్‌లు, ఇతర ఆబ్జెక్ట్‌లతో లైన్‌లో ఉంటాయి.
@@ -3122,12 +3113,11 @@
 	No slides yet	ఇంకా స్లైడ్‌లు లేవు
 	No spelling dictionary was found for {lang}, so nothing is marked.	{lang}కు స్పెల్లింగ్ నిఘంటువు దొరకలేదు, కాబట్టి ఏమీ గుర్తించబడలేదు.
 	No style	స్టైల్ లేదు
-	No styles yet	ఇంకా స్టైల్స్ లేవు
 	No suggestions	సూచనలు లేవు
 	No symbol	నిషేధ గుర్తు
 	No symbol matches the search.	సెర్చ్‌కు సరిపోలే గుర్తు లేదు.
 	No target (distractor)	టార్గెట్ లేదు (తప్పుదారి ఎంపిక)
-	No text found to summarize.	సారాంశం చేయడానికి టెక్స్ట్ దొరకలేదు.
+	No text found to summarise.	సారాంశం చేయడానికి టెక్స్ట్ దొరకలేదు.
 	No text on this slide to sync.	ఈ స్లైడ్‌లో సింక్ చేయడానికి టెక్స్ట్ లేదు.
 	No title	టైటిల్ లేదు
 	No transcript is available for this clip.	ఈ క్లిప్‌కు ట్రాన్‌స్క్రిప్ట్ లేదు.
@@ -3261,7 +3251,6 @@
 	On the slide	స్లైడ్‌లో
 	On this computer	ఈ కంప్యూటర్‌లో
 	On this slide	ఈ స్లైడ్‌లో
-	On timeline	టైమ్‌లైన్‌లో
 	On touch screens, swipe left for Next and right for Previous.	టచ్ స్క్రీన్‌లపై, తదుపరి కోసం ఎడమకు మరియు మునుపటి కోసం కుడికి స్వైప్ చేయండి.
 	Once completed, the course stays completed; a failed quiz still records its score.	ఒకసారి పూర్తయితే కోర్సు పూర్తయినట్టే ఉంటుంది; క్విజ్‌లో ఫెయిల్ అయినా స్కోర్ నమోదవుతుంది.
 	Once open, the course plays on without a connection. It cannot be opened from the LMS without one.	ఒకసారి తెరిచాక, కనెక్షన్ లేకుండా కోర్సు నడుస్తుంది. కనెక్షన్ లేకుండా LMS నుండి దాన్ని తెరవలేరు.
@@ -3273,7 +3262,6 @@
 	One per target	ఒక టార్గెట్‌కు ఒకటి
 	One quarter	పావు
 	One way takes {seconds} s	ఒక దిశకు {seconds} సె పడుతుంది
-	Only a relative path can move on: turn Relative on	సాపేక్ష పాత్ మాత్రమే ముందుకు కదలగలదు: రిలేటివ్‌ను ఆన్ చేయండి
 	Only available for Tablet or Phone	టాబ్లెట్ లేదా ఫోన్‌కు మాత్రమే
 	Only clips have captions in this language. Remove them in the clip's properties.	క్లిప్‌లకు మాత్రమే ఈ భాషలో క్యాప్షన్‌లు ఉన్నాయి. వాటిని క్లిప్ ప్రాపర్టీస్‌లో తీసివేయండి.
 	Only if a condition is true	ఒక షరతు నిజమైతే మాత్రమే
@@ -3412,8 +3400,6 @@
 	PDF for review…	రివ్యూ కోసం PDF…
 	PNG	PNG
 	PNG image (*.png)	PNG చిత్రం (*.png)
-	Package size: {before} → about {after}	ప్యాకేజ్ సైజ్: {before} → దాదాపు {after}
-	Package size: {size}	ప్యాకేజ్ సైజ్: {size}
 	Padding	ప్యాడింగ్
 	Pair left	జతలో ఎడమ వైపు
 	Pair prompts on the left with matching items on the right.	ఎడమ వైపు ఉన్నవాటిని కుడి వైపు సరిపోయే ఐటమ్‌లతో జత చేయండి.
@@ -3449,7 +3435,6 @@
 	Paste Special	పేస్ట్ స్పెషల్
 	Paste Special…	పేస్ట్ స్పెషల్…
 	Paste a document first	ముందు ఒక డాక్యుమెంట్ పేస్ట్ చేయండి
-	Paste an outline: `#` starts a scene, `##` a slide, `-` a body line, `>` speaker notes, `?` a question and `[x]` / `[ ]` its choices.	అవుట్‌లైన్ పేస్ట్ చేయండి: `#` కొత్త సీన్, `##` స్లైడ్, `-` బాడీ లైన్, `>` స్పీకర్ నోట్స్, `?` ప్రశ్న, `[x]` / `[ ]` దాని ఎంపికలను సూచిస్తాయి.
 	Paste as	ఇలా పేస్ట్ చేయి
 	Paste chart data	చార్ట్ డేటా పేస్ట్ చేయి
 	Paste clipboard items using the destination theme formatting.	ఇక్కడి థీమ్ ఫార్మాటింగ్‌తో క్లిప్‌బోర్డ్ ఐటమ్‌లు పేస్ట్ చేయండి.
@@ -3500,7 +3485,6 @@
 	Pause timer	టైమర్ పాజ్ చేయి
 	Pause timer {timer}	{timer} టైమర్ పాజ్ చేయి
 	Pause {timeline}	{timeline} పాజ్ చేయి
-	Peak resume data: {peak} / {limit} chars	పీక్ రెజ్యూమ్ డేటా: {peak} / {limit} అక్షరాలు
 	Peek in	తొంగి చూసి రా
 	Peek out	తొంగి చూసి వెళ్లు
 	Pen	పెన్
@@ -3824,8 +3808,6 @@
 	Regroup	మళ్లీ గ్రూప్ చేయి
 	Regular	రెగ్యులర్
 	Rejected rows: {n}	తిరస్కరించిన వరుసలు: {n}
-	Relative	రిలేటివ్
-	Relative, orient, reverse and play back for the object's motion path.	ఆబ్జెక్ట్ మోషన్ పాత్‌కు రిలేటివ్, ఓరియంట్, రివర్స్, వెనక్కి ప్లే.
 	Remainder (modulo)	శేషం (modulo)
 	Remove	తీసివేయి
 	Remove All Cue Points	అన్ని క్యూ పాయింట్‌లు తీసేయి
@@ -4258,8 +4240,6 @@
 	Select a clip on this timeline first	ముందు ఈ టైమ్‌లైన్‌లో ఒక క్లిప్ ఎంచుకోండి
 	Select a copy of a component to see what it follows	కాంపోనెంట్ కాపీ దేన్ని అనుసరిస్తుందో చూడటానికి దాన్ని ఎంచుకోండి
 	Select a draw slide to change its bank and count	బ్యాంక్, సంఖ్య మార్చడానికి ఒక డ్రా స్లైడ్ ఎంచుకోండి
-	Select a file to replace	రీప్లేస్ చేయడానికి ఒక ఫైల్ ఎంచుకోండి
-	Select a file to save	సేవ్ చేయడానికి ఒక ఫైల్ ఎంచుకోండి
 	Select a former group member with at least one other former member on this layer	ఈ లేయర్‌లో కనీసం మరో పాత ఆబ్జెక్ట్ ఉన్న పాత గ్రూప్ ఆబ్జెక్ట్‌ను ఎంచుకోండి
 	Select a group first	ముందు ఒక గ్రూప్ ఎంచుకోండి
 	Select a layer first	ముందు ఒక లేయర్ ఎంచుకోండి
@@ -4330,7 +4310,6 @@
 	Select an object to delete	తొలగించడానికి ఒక ఆబ్జెక్ట్ ఎంచుకోండి
 	Select an object to duplicate	డూప్లికేట్ చేయడానికి ఒక ఆబ్జెక్ట్ ఎంచుకోండి
 	Select an object with a motion path	మోషన్ పాత్ ఉన్న ఆబ్జెక్ట్ ఎంచుకోండి
-	Select an unused file to delete	తొలగించడానికి వాడని ఫైల్ ఎంచుకోండి
 	Select anything to edit it here.	ఇక్కడ సవరించడానికి ఏదైనా ఎంచుకోండి.
 	Select at least one matched item to sync.	సింక్ చేయడానికి కనీసం ఒక సరిపోలిన ఐటమ్ ఎంచుకోండి.
 	Select at least one question to insert.	ఇన్‌సర్ట్ చేయడానికి కనీసం ఒక ప్రశ్న ఎంచుకోండి.
@@ -4410,7 +4389,7 @@
 	Set case sensitive	కేస్ సెన్సిటివ్ సెట్ చేయి
 	Set chart data	చార్ట్ డేటా సెట్ చేయి
 	Set chart options	చార్ట్ ఆప్షన్‌లు సెట్ చేయి
-	Set chart series color	చార్ట్ సిరీస్ రంగు సెట్ చేయి
+	Set chart series colour	చార్ట్ సిరీస్ రంగు సెట్ చేయి
 	Set comment status	కామెంట్ స్టేటస్ సెట్ చేయి
 	Set default shape	డిఫాల్ట్ ఆకారం సెట్ చేయి
 	Set drag	డ్రాగ్ సెట్ చేయి
@@ -4704,7 +4683,6 @@
 	Slides can't be pasted as text	స్లైడ్‌లను టెక్స్ట్‌గా పేస్ట్ చేయలేరు
 	Slides from Outline…	అవుట్‌లైన్ నుండి స్లైడ్‌లు…
 	Slides from a .pptx file.	.pptx ఫైల్ నుండి స్లైడ్‌లు.
-	Slides from a text or Markdown document.	టెక్స్ట్ లేదా Markdown డాక్యుమెంట్ నుండి స్లైడ్‌లు.
 	Slides from outline	అవుట్‌లైన్ నుండి స్లైడ్‌లు
 	Slides from outline…	అవుట్‌లైన్ నుండి స్లైడ్‌లు…
 	Slides in the menu	మెనూలోని స్లైడ్‌లు
@@ -4723,7 +4701,7 @@
 	Snap moved and resized objects to the grid.	కదిలించిన, సైజ్ మార్చిన ఆబ్జెక్ట్‌లు గ్రిడ్‌కు అతుక్కునేలా చేయండి.
 	Snap to Grid	గ్రిడ్‌కు అతుక్కునేలా చేయి
 	Snap to Guides	గైడ్‌లకు అతుక్కునేలా చేయి
-	Snap to center	మధ్యకు అతుక్కో
+	Snap to centre	మధ్యకు అతుక్కో
 	Snap to grid	గ్రిడ్‌కు అతుక్కునేలా చేయి
 	Snap to guides	గైడ్‌లకు అతుక్కునేలా చేయి
 	Snip diagonal	ఎదురెదురు మూలలు కట్ చేసినది
@@ -4772,7 +4750,7 @@
 	Speak its words again, with the same voice or another	దాని పదాలను అదే స్వరంతో లేదా మరో స్వరంతో మళ్లీ పలికించు
 	Special Text	ప్రత్యేక టెక్స్ట్
 	Specific slide	ఒక నిర్దిష్ట స్లైడ్
-	Specific time (ms)	నిర్దిష్ట సమయం (ms)
+	Specific time	నిర్దిష్ట సమయం
 	Speech Models…	స్పీచ్ మోడళ్లు…
 	Speech bubble	మాటల బబుల్
 	Speech models on this computer	ఈ కంప్యూటర్‌లోని స్పీచ్ మోడళ్లు
@@ -4800,7 +4778,6 @@
 	Spotlight Tools	స్పాట్‌లైట్ టూల్స్
 	Spotlight style	స్పాట్‌లైట్ స్టైల్
 	Square	స్క్వేర్
-	Src	Src
 	Stack	స్టాక్
 	Stacked	పేర్చినవి
 	Stacked bar chart	స్టాక్డ్ బార్ చార్ట్
@@ -4813,7 +4790,6 @@
 	Stars and Banners	నక్షత్రాలు, బ్యానర్లు
 	Start	ప్రారంభం
 	Start "{name}" here	"{name}"ను ఇక్కడ మొదలుపెట్టు
-	Start (ms)	ప్రారంభం (ms)
 	Start Section	ప్రారంభ సెక్షన్
 	Start and duration must be numbers.	ప్రారంభం, డ్యురేషన్ సంఖ్యలై ఉండాలి.
 	Start angle	ప్రారంభ కోణం
@@ -4824,7 +4800,6 @@
 	Start over	మొదటి నుండి
 	Start screen	స్టార్ట్ స్క్రీన్
 	Start selected objects here	ఎంచుకున్న ఆబ్జెక్ట్‌లను ఇక్కడ మొదలుపెట్టు
-	Start the path by itself at its start time. Off: only a trigger starts it.	పాత్ దాని ప్రారంభ సమయానికి దానంతట అదే మొదలవుతుంది. ఆఫ్ చేస్తే: ట్రిగ్గర్ మాత్రమే మొదలుపెడుతుంది.
 	Start this bullet here	ఈ బుల్లెట్‌ను ఇక్కడ మొదలుపెట్టు
 	Start time for {name}	{name} మొదలయ్యే సమయం
 	Start timer	టైమర్ మొదలుపెట్టు
@@ -5295,7 +5270,6 @@
 	This language has no texts to translate	ఈ భాషలో అనువదించడానికి టెక్స్ట్‌లు లేవు
 	This language uses a script the bundled font may not draw. The translation will still be saved.	ఈ భాష వాడే లిపిని బండిల్ చేసిన ఫాంట్ చూపించలేకపోవచ్చు. అయినా అనువాదం సేవ్ అవుతుంది.
 	This layer	ఈ లేయర్
-	This layer (owner)	ఈ లేయర్ (ఓనర్)
 	This layer has no text box	ఈ లేయర్‌లో టెక్స్ట్ బాక్స్ లేదు
 	This look has a problem that stops it being saved as a pack.	ఈ రూపంలో దాన్ని ప్యాక్‌గా సేవ్ చేయనివ్వని సమస్య ఉంది.
 	This object already has the maximum of {max} states. Skipped 1 file.	ఈ ఆబ్జెక్ట్‌కు ఇప్పటికే గరిష్ఠంగా {max} స్టేట్‌లు ఉన్నాయి. 1 ఫైల్ వదిలేశాం.
@@ -5376,7 +5350,7 @@
 	Tick the drag items and choose the target each belongs on.	డ్రాగ్ ఐటమ్‌లకు టిక్ పెట్టి, ప్రతిదీ చెందే టార్గెట్ ఎంచుకోండి.
 	Tick the objects that are answers, then mark the correct one.	జవాబులైన ఆబ్జెక్ట్‌లకు టిక్ పెట్టి, సరైనది గుర్తించండి.
 	Tile	టైల్
-	Time (ms)	సమయం (ms)
+	Time	సమయం
 	Time limit	సమయ పరిమితి
 	Timed by	సమయం నిర్ణయించేది
 	Timeline	టైమ్‌లైన్
@@ -5608,7 +5582,6 @@
 	Use Destination Theme	ఇక్కడి థీమ్ వాడు
 	Use a rectangular cutout around each target object.	ప్రతి టార్గెట్ ఆబ్జెక్ట్ చుట్టూ రెక్టాంగిల్ కటౌట్ వాడండి.
 	Use a rounded rectangular cutout around each target object.	ప్రతి టార్గెట్ ఆబ్జెక్ట్ చుట్టూ రౌండెడ్ రెక్టాంగిల్ కటౌట్ వాడండి.
-	Use a tag such as en, fr or pt-BR.	en, fr లేదా pt-BR లాంటి ట్యాగ్ వాడండి.
 	Use a tag such as fr, en-GB or pt-BR.	fr, en-GB లేదా pt-BR లాంటి ట్యాగ్ వాడండి.
 	Use a text box for an answer	జవాబు కోసం టెక్స్ట్ బాక్స్ వాడండి
 	Use an elliptical cutout around each target object.	ప్రతి టార్గెట్ ఆబ్జెక్ట్ చుట్టూ ఎలిప్స్ కటౌట్ వాడండి.
@@ -5639,7 +5612,6 @@
 	Use usual corners	మామూలు మూలలు ఉపయోగించు
 	Used as your name on replies in the Comments panel.	కామెంట్‌ల ప్యానెల్‌లో రిప్లైలపై మీ పేరుగా వాడతాం.
 	Used by	వాడుతున్నవి
-	Used by screen readers. For example en, fr or pt-BR.	స్క్రీన్ రీడర్‌లు వాడతాయి. ఉదాహరణకు en, fr లేదా pt-BR.
 	Used by triggers, conditions or objects; remove those uses to change its type	ట్రిగ్గర్‌లు, షరతులు లేదా ఆబ్జెక్ట్‌లు వాడుతున్నాయి; రకం మార్చడానికి ఆ వాడకాలు తీసేయండి
 	Used by {count}	{count} చోట్ల వాడారు
 	Used {n} times by triggers, conditions or objects; remove those uses first	ట్రిగ్గర్‌లు, షరతులు లేదా ఆబ్జెక్ట్‌లు {n} సార్లు వాడాయి; ముందు ఆ వాడకాలు తీసేయండి
@@ -5653,7 +5625,6 @@
 	User submits	యూజర్ సబ్మిట్ చేసినప్పుడు
 	Uses	వాడకాలు
 	Uses: {n}	వాడకాలు: {n}
-	VAlign	నిలువు అమరిక
 	VP9 (WebM)	VP9 (WebM)
 	Value	విలువ
 	Value Labels	విలువ లేబుల్‌లు
@@ -5676,14 +5647,12 @@
 	Variant name	వేరియంట్ పేరు
 	Variant {n}	వేరియంట్ {n}
 	Veil	తెర
-	Veil Color	తెర రంగు
+	Veil Colour	తెర రంగు
 	Version History…	వెర్షన్ హిస్టరీ…
 	Version history	వెర్షన్ హిస్టరీ
 	Version history…	వెర్షన్ హిస్టరీ…
 	Version {version}	వెర్షన్ {version}
 	Versions to keep	ఉంచాల్సిన వెర్షన్‌లు
-	Vert 270	నిలువు 270
-	Vert 90	నిలువు 90
 	Vertical	నిలువుగా
 	Vertical align	నిలువు అమరిక
 	Vertical line	నిలువు గీత
@@ -6082,7 +6051,7 @@
 	this scene	ఈ సీన్
 	timeline ends on layer {layer}	{layer} లేయర్‌లో టైమ్‌లైన్ ముగిసినప్పుడు
 	timeline reaches {cue} on layer {layer}	{layer} లేయర్‌లో టైమ్‌లైన్ {cue} కు చేరినప్పుడు
-	timeline reaches {ms}ms on layer {layer}	{layer} లేయర్‌లో టైమ్‌లైన్ {ms}ms కు చేరినప్పుడు
+	timeline reaches {time} on layer {layer}	{layer} లేయర్‌లో టైమ్‌లైన్ {time} కు చేరినప్పుడు
 	timeline starts on layer {layer}	{layer} లేయర్‌లో టైమ్‌లైన్ మొదలైనప్పుడు
 	timeline target	టైమ్‌లైన్ టార్గెట్
 	timer {timer} ends	{timer} టైమర్ ముగిసినప్పుడు
@@ -6112,7 +6081,6 @@
 	{collected}…	{collected}…
 	{count}	{count}
 	{count} triggers use "{name}". Deleting this cue also removes those triggers.	{count} ట్రిగ్గర్‌లు "{name}"ను వాడుతున్నాయి. ఈ క్యూ తొలగిస్తే ఆ ట్రిగ్గర్‌లు కూడా పోతాయి.
-	{count} uses	{count} చోట్ల వాడారు
 	{cur_cols}	{cur_cols}
 	{done} of {total}	{total} లో {done}
 	{done} of {total} MB	{total} MBలో {done}
@@ -6168,7 +6136,7 @@
 	{master_title} — {layout_title}	{master_title} — {layout_title}
 	{matches} on {slides}	{matches} ({slides})
 	{mb} MB	{mb} MB
-	{media} reaches {ms}ms	{media} {ms}msకు చేరినప్పుడు
+	{media} reaches {time}	{media} {time}కు చేరినప్పుడు
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (బటన్ గ్రూప్)
@@ -6178,7 +6146,6 @@
 	{name} ({count})	{name} ({count})
 	{name} ({kind})	{name} ({kind})
 	{name} ({layer})	{name} ({layer})
-	{name} ({ms} ms)	{name} ({ms} ms)
 	{name} ({role})	{name} ({role})
 	{name} ({slide}): This PDF's folder has other files; the PDF is shown locked down and may not display in Chrome or Edge.	{name} ({slide}): ఈ PDF ఫోల్డర్‌లో ఇతర ఫైళ్లు ఉన్నాయి; PDF పరిమితులతో కనిపిస్తుంది, Chrome లేదా Edge లో కనిపించకపోవచ్చు.
 	{name} ({slide}): runs locked down. Tick "Trust this content" if it needs saved progress.	{name} ({slide}): పరిమితులతో నడుస్తుంది. సేవ్ చేసిన ప్రోగ్రెస్ కావాలంటే "ఈ కంటెంట్‌ను నమ్ము" టిక్ పెట్టండి.
@@ -6320,8 +6287,7 @@
 	{target} is in an interactive group, so items dropped on it are never counted. Ungroup it or turn the group's interactivity off.	{target} ఒక ఇంటరాక్టివ్ గ్రూప్‌లో ఉంది, కాబట్టి దానిపై వేసిన ఐటమ్‌లు ఎప్పుడూ లెక్కించం. గ్రూప్ తీసేయండి లేదా గ్రూప్ ఇంటరాక్టివిటీ ఆఫ్ చేయండి.
 	{text} on {background}	{background}పై {text}
 	{timeline} reaches {cue}	{timeline} {cue} కు చేరినప్పుడు
-	{timeline} reaches {ms}ms	{timeline} {ms}ms కు చేరినప్పుడు
-	{title} ({id})	{title} ({id})
+	{timeline} reaches {time}	{timeline} {time} కు చేరినప్పుడు
 	{title}: {reason} — needs a manual test	{title}: {reason} — మాన్యువల్‌గా టెస్ట్ చేయాలి
 	{translated} translated, {attention} need attention.	{translated} అనువదించాం, {attention} గమనించాల్సి ఉంది.
 	{type}. Uses: {n}	{type}. వాడకాలు: {n}
@@ -6907,4 +6873,4 @@ timeline target	this layer	ఈ లేయర్ టైమ్‌లైన్
 timeline target	timeline	టైమ్‌లైన్
 verb	Format	ఫార్మాట్ చేయి
 verb	Open…	తెరువు…
-# end-of-catalog 6896
+# end-of-catalog 6862

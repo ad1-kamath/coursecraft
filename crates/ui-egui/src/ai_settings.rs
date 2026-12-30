@@ -194,6 +194,10 @@ pub struct AiSettingsState {
     pub provider: AiProvider,
     /// Whether the API key field shows its text.
     pub show_key: bool,
+    /// Whether the Base URL and Model fields were left once since the window opened. An
+    /// empty one is reported only then.
+    pub left_url: bool,
+    pub left_model: bool,
     /// Test connection status.
     pub test: AiTestState,
     /// One row per agent, in display order.
@@ -217,6 +221,8 @@ impl Default for AiSettingsState {
             saved: AiConfig::default(),
             provider: AiProvider::Other,
             show_key: false,
+            left_url: false,
+            left_model: false,
             test: AiTestState::Idle,
             agents: AgentId::ALL.into_iter().map(AgentRow::new).collect(),
             agents_detected: false,
@@ -254,6 +260,8 @@ impl Editor {
         self.ui.ai.test = AiTestState::Idle;
         self.ui.ai.notice = None;
         self.ui.ai.open = true;
+        self.ui.ai.left_url = false;
+        self.ui.ai.left_model = false;
     }
 
     /// Open AI Settings on the AI features tab with a short inline notice.
@@ -272,6 +280,8 @@ impl Editor {
         }
         self.ui.ai.tab = AiSettingsTab::Agents;
         self.ui.ai.open = true;
+        self.ui.ai.left_url = false;
+        self.ui.ai.left_model = false;
     }
 
     /// True when an AI feature may send a request with the saved settings.
@@ -673,23 +683,25 @@ fn show_endpoint_settings(editor: &mut Editor, ui: &mut Ui) -> bool {
     });
 
     form.row(ui, crate::tl!("Base URL"), |ui, width| {
-        crate::widgets::text_field(
+        let field = crate::widgets::text_field(
             ui,
             TextEdit::singleline(&mut editor.ui.ai.config.base_url)
                 .align(egui::Align2::LEFT_CENTER)
                 .id_salt("ai_base_url")
                 .desired_width(width),
         );
+        editor.ui.ai.left_url |= field.lost_focus();
     });
 
     form.row(ui, crate::tl!("Model"), |ui, width| {
-        crate::widgets::text_field(
+        let field = crate::widgets::text_field(
             ui,
             TextEdit::singleline(&mut editor.ui.ai.config.model)
                 .align(egui::Align2::LEFT_CENTER)
                 .id_salt("ai_model")
                 .desired_width(width),
         );
+        editor.ui.ai.left_model |= field.lost_focus();
     });
 
     form.row(ui, crate::tl!("API key"), |ui, _| {
@@ -720,7 +732,19 @@ fn show_endpoint_settings(editor: &mut Editor, ui: &mut Ui) -> bool {
 
     ui.add_space(coursecraft_render::SPACE_MD);
     let checked = check_config(&editor.ui.ai.config);
-    if let Err(ref reason) = checked {
+    let ai = &editor.ui.ai;
+    let not_filled_yet = if ai.config.base_url.trim().is_empty() {
+        !ai.left_url
+    } else {
+        ai.config.model.trim().is_empty() && !ai.left_model
+    };
+    // A wrong address is reported before a missing model.
+    let not_filled_yet = not_filled_yet
+        && (ai.config.base_url.trim().is_empty()
+            || matches!(checked, Err(coursecraft_ai::AiError::EmptyModel)));
+    if let Err(ref reason) = checked
+        && !not_filled_yet
+    {
         let msg = reason.to_string();
         ui.label(RichText::new(crate::tl!(msg.as_str())).color(p.danger));
         ui.add_space(coursecraft_render::SPACE_SM);
@@ -1124,3 +1148,7 @@ fn cancel_running(editor: &Editor, requests: &mut Vec<EditorRequest>) {
         requests.push(EditorRequest::CancelAi(AiPurpose::TestConnection));
     }
 }
+
+#[cfg(test)]
+#[path = "m115_player_tests.rs"]
+mod m115_player_tests;

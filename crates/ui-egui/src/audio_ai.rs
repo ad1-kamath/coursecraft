@@ -127,6 +127,26 @@ impl SpeechState {
     }
 }
 
+/// Why a command that opens an audio window is disabled.
+pub(crate) const AUDIO_WINDOW_OPEN: &str = "Close the audio window that is open first";
+
+/// Draw rows that open an audio window, disabled with the reason while one is open.
+pub(crate) fn while_no_audio_window<R>(
+    ui: &mut egui::Ui,
+    audio_window_open: bool,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    if audio_window_open {
+        let shown = ui.add_enabled_ui(false, add);
+        shown
+            .response
+            .on_disabled_hover_text(crate::tl!(AUDIO_WINDOW_OPEN));
+        shown.inner
+    } else {
+        add(ui)
+    }
+}
+
 impl Editor {
     /// Offer one finished chunk of the running Kokoro narration to the
     /// preview player. Chunks are only kept while a narration is being
@@ -197,12 +217,36 @@ impl Editor {
         };
     }
 
+    /// Whether a window that records, makes, edits or transcribes sound is open.
+    pub(crate) fn audio_window_open(&self) -> bool {
+        let ui = &self.ui;
+        ui.speech.open
+            || ui.record_narration.open
+            || ui.narration_again.open
+            || ui.audio_editor.open
+            || ui.captions_editor.open
+            || ui.captions.open
+            || ui.sync_narration.open
+            || self.transcription.transcribe_dialog.is_some()
+    }
+
+    /// One audio window at a time: the command that opens another waits for this one.
+    pub(crate) fn audio_window_free(&self) -> Result<(), &'static str> {
+        if self.audio_window_open() {
+            Err(AUDIO_WINDOW_OPEN)
+        } else {
+            Ok(())
+        }
+    }
+
     /// Open the narration window filled with a slide's notes.
     pub fn open_narration_from_notes(&mut self, slide_id: &str) {
         if self.ui.master_view {
             self.set_status(crate::tl!("Not available in slide masters"));
             return;
         }
+        // The notes may still be in their field, half typed.
+        self.flush_panel_edits();
         let Some(slide) = self.session.course.slide(slide_id) else {
             return;
         };

@@ -93,7 +93,7 @@ Writing is deterministic (the same pack gives the same bytes), writes only media
 
 **Templates.** Unless `templates` or `designs` is `false`, the pack's slide templates join the course's templates, on the designs brought, with ids the course has not used (a template's references to itself follow). Each records its pack like a master does, so applying again updates an unedited one, keeps one the author edited and lists it, and adds no copies. A slide made from a template, and a template saved to a library, carry no record.
 
-**Report.** `{changed, slides_moved: [{slide, design}], slides_kept: [{slide, reason}], designs_added, designs_updated, designs_kept_edited, designs_removed, templates_added, templates_updated, templates_kept_edited, fonts_added, fonts_missing, fitted_inside, colors_changed, contrast_fixes}`.
+**Report.** `{changed, slides_moved: [{slide, design}], slides_kept: [{slide, reason}], designs_added, designs_updated, designs_kept_edited, designs_removed, templates_added, templates_updated, templates_kept_edited, fonts_added, fonts_missing, fitted_inside, colors_changed, contrast_fixes}`. `slides_moved` lists slides of the course, not its saved slide templates, which move too.
 
 ## From the command line and agents
 

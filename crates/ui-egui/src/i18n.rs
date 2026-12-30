@@ -1160,18 +1160,35 @@ pub fn t_msg(message: &str) -> String {
     {
         for tpl in &cat.msg_templates {
             if let Some(args) = match_msg_template(tpl, message) {
-                return with_rtl_mark_owned(craft_i18n::fmt(&tpl.translation, &args));
+                return with_rtl_mark_owned(fill_msg(tpl, &args, message));
             }
         }
     }
     if let Some(templates) = EMBEDDED_MSGS.get(code) {
         for tpl in templates {
             if let Some(args) = match_msg_template(tpl, message) {
-                return with_rtl_mark_owned(craft_i18n::fmt(&tpl.translation, &args));
+                return with_rtl_mark_owned(fill_msg(tpl, &args, message));
             }
         }
     }
     message.to_owned()
+}
+
+/// The placeholders that hold a message of their own, which is translated too.
+const MSG_PARTS: [&str; 3] = ["note", "reason", "subject"];
+
+fn fill_msg(tpl: &MsgTemplate, args: &[(&str, &str)], message: &str) -> String {
+    let filled: Vec<(&str, String)> = args
+        .iter()
+        .map(|&(name, value)| {
+            // A part is always shorter than the whole, so this ends.
+            let part = MSG_PARTS.contains(&name) && value.len() < message.len();
+            let value = if part { t_msg(value) } else { value.to_owned() };
+            (name, value)
+        })
+        .collect();
+    let filled: Vec<(&str, &str)> = filled.iter().map(|(n, v)| (*n, v.as_str())).collect();
+    craft_i18n::fmt(&tpl.translation, &filled)
 }
 
 /// Intern a runtime-loaded string so `&str`-returning `tl!`/`tc!` work on web.

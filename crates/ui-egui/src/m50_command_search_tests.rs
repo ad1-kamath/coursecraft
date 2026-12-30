@@ -202,7 +202,7 @@ fn m50_s6_unavailable_action_shows_reason_and_does_not_run() {
 }
 
 #[test]
-fn m50_s6_ctrl_k_blocked_while_editing_text_inline() {
+fn m50_s6_ctrl_k_while_editing_text_keeps_the_text_and_opens_the_search() {
     let mut h = hello_harness();
     let slide_id = h.editor.selection.slide.clone();
     let add_res = h
@@ -226,10 +226,7 @@ fn m50_s6_ctrl_k_blocked_while_editing_text_inline() {
 
     h.press(Key::K, Modifiers::COMMAND);
     h.idle_frame();
-    assert!(
-        !h.editor.ui.command_search.open,
-        "Ctrl+K must be blocked while inline text editing is active"
-    );
+    assert!(h.editor.ui.command_search.open);
 }
 
 #[test]
@@ -510,4 +507,15 @@ fn search_finds_and_inserts_question_kinds() {
         kind,
         Some(coursecraft_course::QuestionKind::MultipleResponse)
     );
+}
+
+#[test]
+fn course_info_is_found_by_name() {
+    let mut h = hello_harness();
+    h.press(Key::K, Modifiers::COMMAND);
+    h.idle_frame();
+    h.type_text("course info");
+    h.press(Key::Enter, Modifiers::NONE);
+    h.idle_frame();
+    assert!(h.editor.ui.show_course_settings_window);
 }

@@ -1,7 +1,7 @@
 //! The Translations window and the canvas in another language of the course.
 
 use crate::EditorRequest;
-use crate::languages::{LanguagesList, TranslationsCategory};
+use crate::languages::{LanguagesList, TranslationsCategory, main_language_problem};
 use crate::test_harness::TestHarness;
 use coursecraft_course::{Course, LanguagePart, MAX_COURSE_LANGUAGES, language_part};
 use coursecraft_format::languages::{TextState, language_texts};
@@ -138,6 +138,31 @@ fn the_window_adds_a_language_and_lists_its_texts() {
     click(&mut h, &label);
     assert_eq!(h.editor.ui.languages.list, LanguagesList::ToTranslate);
     assert!(h.find_text("Not translated").is_some());
+}
+
+#[test]
+fn the_window_changes_the_main_language() {
+    let mut h = one_language();
+    click(&mut h, "Change…");
+    let field = h.find_text("en").expect("the tag field");
+    h.set_field(field, "it");
+    click(&mut h, "Change");
+    assert_eq!(h.editor.session.course.language.as_deref(), Some("it"));
+    assert!(h.editor.session.course.languages.is_empty());
+    assert!(h.find_text("Add language…").is_some(), "back to the list");
+    assert!(h.find_text("Italiano").is_some());
+}
+
+#[test]
+fn a_language_of_the_translations_cannot_be_the_main_one() {
+    let mut h = one_language();
+    h.editor
+        .run("language.add", json!({ "language": "it" }))
+        .expect("added");
+    let course = &h.editor.session.course;
+    assert!(main_language_problem(course, "it").is_some());
+    assert!(main_language_problem(course, "not a tag").is_some());
+    assert!(main_language_problem(course, "fr").is_none());
 }
 
 #[test]

@@ -267,7 +267,7 @@ impl<'a> coursecraft_control::ControlHost for EditorHostAdapter<'a> {
                 let title = course.title.clone();
                 let media_arc = into_arc_media(media);
                 self.editor.replace_course(course);
-                self.editor.set_media(media_arc);
+                self.editor.set_project_media(media_arc);
                 self.project.path = Some(path.to_path_buf());
                 self.project.folder = record;
                 self.project.saved_revision = self.editor.session.revision;

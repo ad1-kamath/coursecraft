@@ -39,11 +39,18 @@ fn motion_path_phrase(slide: &Slide, object: &str, path: &str) -> String {
 }
 
 /// A motion path in a list to choose from: "Motion path", or "Motion path 2".
-fn motion_path_label(slide: &Slide, object: &str, path: &str) -> String {
+pub(crate) fn motion_path_label(slide: &Slide, object: &str, path: &str) -> String {
     match motion_path_number(slide, object, path) {
         Some(n) => craft_i18n::fmt(tl!("Motion path {n}"), &[("n", &n.to_string())]),
         None => tl!("Motion path").to_owned(),
     }
+}
+
+/// A time in seconds, as every other time in the editor: "1.5 s".
+pub(crate) fn seconds_text(ms: u64) -> String {
+    #[allow(clippy::cast_precision_loss)]
+    let seconds = ms as f64 / 1000.0;
+    craft_i18n::fmt(tl!("{seconds} s"), &[("seconds", &seconds.to_string())])
 }
 
 /// Every object on the slide, base layer first then layers in authored order.
@@ -333,14 +340,20 @@ pub(crate) fn media_object_name(slide: &Slide, obj_id: &str) -> String {
     }
 }
 
-/// Picker label for a slide: `title (id)`, or the id alone when the slide is unknown.
+/// Picker label for a slide: its number and title, as in the Slides panel. A slide that is
+/// not in the course has neither.
 #[must_use]
 pub fn slide_label(course: &Course, slide_id: &str) -> String {
-    match course.slide(slide_id) {
-        Some(sl) => {
-            crate::i18n::translate_with("{title} ({id})", &[("title", &sl.title), ("id", &sl.id)])
-        }
-        None => slide_id.to_owned(),
+    let Some(slide) = course.slide(slide_id) else {
+        return tl!("Choose a slide…").to_owned();
+    };
+    let title = match slide.title.trim() {
+        "" => tl!("Untitled slide"),
+        title => title,
+    };
+    match crate::doc_tabs::slide_number(course, slide_id) {
+        Some(number) => format!("{number} {title}"),
+        None => title.to_owned(),
     }
 }
 
@@ -1208,7 +1221,7 @@ pub(crate) fn render_event(event: &Event, slide: &Slide, course: Option<&Course>
                 let cues = slide.timeline_cues(layer.as_deref());
                 crate::trigger_actions::cue_phrase(cues.iter().find(|c| c.id == cid), cid)
             });
-            let ms_str = ms.to_string();
+            let ms_str = seconds_text((*ms).into());
             match (layer, cue_label) {
                 (Some(l), Some(c)) => {
                     let name = layer_name(slide, l);
@@ -1244,9 +1257,9 @@ pub(crate) fn render_event(event: &Event, slide: &Slide, course: Option<&Course>
                 (Some(l), None) => {
                     let name = layer_name(slide, l);
                     fmt_rendered(
-                        "timeline reaches {ms}ms on layer {layer}",
+                        "timeline reaches {time} on layer {layer}",
                         &[
-                            ("ms", RenderedArg::Text(&ms_str)),
+                            ("time", RenderedArg::Text(&ms_str)),
                             (
                                 "layer",
                                 RenderedArg::Slot {
@@ -1259,7 +1272,7 @@ pub(crate) fn render_event(event: &Event, slide: &Slide, course: Option<&Course>
                     )
                 }
                 (None, None) => fmt_rendered(
-                    "{timeline} reaches {ms}ms",
+                    "{timeline} reaches {time}",
                     &[
                         (
                             "timeline",
@@ -1269,7 +1282,7 @@ pub(crate) fn render_event(event: &Event, slide: &Slide, course: Option<&Course>
                                 missing: false,
                             },
                         ),
-                        ("ms", RenderedArg::Text(&ms_str)),
+                        ("time", RenderedArg::Text(&ms_str)),
                     ],
                 ),
             }
@@ -1389,7 +1402,7 @@ pub(crate) fn render_event(event: &Event, slide: &Slide, course: Option<&Course>
         Event::MediaReaches { object, ms } => {
             let name = object_name(slide, object);
             fmt_rendered(
-                "{media} reaches {ms}ms",
+                "{media} reaches {time}",
                 &[
                     (
                         "media",
@@ -1399,7 +1412,7 @@ pub(crate) fn render_event(event: &Event, slide: &Slide, course: Option<&Course>
                             missing: !is_valid_clip_target(slide, object),
                         },
                     ),
-                    ("ms", RenderedArg::Text(&ms.to_string())),
+                    ("time", RenderedArg::Text(&seconds_text((*ms).into()))),
                 ],
             )
         }
@@ -1978,6 +1991,8 @@ pub struct TriggersState {
     pub list_rect: Option<egui::Rect>,
     /// Set when keyboard navigation moves `selection_cursor` so the row requests egui focus.
     pub(crate) focus_cursor_row: bool,
+    /// Bring the row at the selection cursor into view in the next frame.
+    pub(crate) reveal_cursor_row: bool,
     /// Egui widget id of the currently focused trigger row, so `handle_focused_keys`
     /// allows keys when a row has focus without stealing keys from text fields.
     pub(crate) focused_row_id: Option<egui::Id>,
@@ -2014,6 +2029,7 @@ impl TriggersState {
             self.selection_cursor = None;
             self.list_focused = false;
             self.focus_cursor_row = false;
+            self.reveal_cursor_row = false;
             self.last_display_order.clear();
             self.last_display_groups.clear();
             self.row_rects.clear();
@@ -5074,6 +5090,11 @@ fn show_triggers(editor: &mut crate::Editor, ui: &mut Ui, actions: &mut Vec<(&'s
                 if scroll_now {
                     editor_ui.triggers.last_scroll_key = scroll_key;
                 }
+                // A row asked for by its place wins over the selected object's first row.
+                let scroll_idx = std::mem::take(&mut editor_ui.triggers.reveal_cursor_row)
+                    .then_some(editor_ui.triggers.selection_cursor)
+                    .flatten()
+                    .or(scroll_idx);
 
                 let display_order: Vec<usize> = groups
                     .iter()
@@ -6577,7 +6598,7 @@ const TRIGGER_ROW_LABELS: &[&str] = &[
     "Easing",
     "Repeat",
     "Timeline",
-    "Time (ms)",
+    "Time",
     "At",
     "Other layers",
     "File",
@@ -6730,15 +6751,12 @@ pub(crate) fn render_action_fields(
                 let is_self = form.hide_layer_id.is_none();
                 let display = match form.hide_layer_id.as_deref() {
                     Some(id) => layer_name(slide, id),
-                    None => tl!("This layer (owner)").to_string(),
+                    None => tl!("This layer").to_string(),
                 };
                 field_combo(ui, "action_hide_layer_combo")
                     .selected_text(display)
                     .show_ui(ui, |ui| {
-                        if ui
-                            .selectable_label(is_self, tl!("This layer (owner)"))
-                            .clicked()
-                        {
+                        if ui.selectable_label(is_self, tl!("This layer")).clicked() {
                             form.hide_layer_id = None;
                         }
                         for l in &slide.layers {
@@ -7252,7 +7270,7 @@ fn timeline_target_picker(
     slide: &Slide,
 ) {
     let owner_label = if on_layer {
-        tl!("This layer (owner)")
+        tl!("This layer")
     } else {
         tl!("This slide")
     };
@@ -7467,7 +7485,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                             || cid.to_owned(),
                             |c| craft_i18n::fmt(tl!("Cue: {name}"), &[("name", c.name.as_str())]),
                         ),
-                        None => tl!("Specific time (ms)").to_string(),
+                        None => tl!("Specific time").to_string(),
                     };
                     field_combo(ui, "event_reach_cue_combo")
                         .selected_text(cue_text)
@@ -7475,7 +7493,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                             if ui
                                 .selectable_label(
                                     form.event_timeline_cue.is_none(),
-                                    tl!("Specific time (ms)"),
+                                    tl!("Specific time"),
                                 )
                                 .clicked()
                             {
@@ -7484,8 +7502,11 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                             for c in cues {
                                 let sel = form.event_timeline_cue.as_deref() == Some(c.id.as_str());
                                 let cue_label = craft_i18n::fmt(
-                                    tl!("Cue: {name} ({ms} ms)"),
-                                    &[("name", c.name.as_str()), ("ms", &c.at_ms.to_string())],
+                                    tl!("Cue: {name} ({time})"),
+                                    &[
+                                        ("name", c.name.as_str()),
+                                        ("time", &seconds_text(c.at_ms.into())),
+                                    ],
                                 );
                                 if ui.selectable_label(sel, cue_label).clicked() {
                                     form.event_timeline_cue = Some(c.id.clone());
@@ -7496,12 +7517,12 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                 });
             }
             if form.event_timeline_cue.is_none() {
-                trigger_row(ui, "Time (ms)", |ui| {
-                    ui.add(
-                        DragValue::new(&mut form.event_ms)
-                            .speed(50.0)
-                            .range(0..=86_400_000)
-                            .suffix(" ms"),
+                trigger_row(ui, "Time", |ui| {
+                    crate::properties::duration_ms_drag(
+                        ui,
+                        &mut form.event_ms,
+                        0..=86_400_000,
+                        0.05,
                     );
                 });
             }
@@ -7592,13 +7613,8 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                     CHOOSE_MEDIA,
                 );
             });
-            trigger_row(ui, "Time (ms)", |ui| {
-                ui.add(
-                    DragValue::new(&mut form.event_ms)
-                        .speed(50.0)
-                        .range(0..=86_400_000)
-                        .suffix(" ms"),
-                );
+            trigger_row(ui, "Time", |ui| {
+                crate::properties::duration_ms_drag(ui, &mut form.event_ms, 0..=86_400_000, 0.05);
             });
         }
         EventKindTag::SliderReleased => {
@@ -7703,10 +7719,10 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                     .find(|cue| cue.id == form.event_cue)
                     .map(|cue| {
                         craft_i18n::fmt(
-                            tl!("{name} ({ms} ms)"),
+                            tl!("{name} ({time})"),
                             &[
                                 ("name", cue.name.as_str()),
-                                ("ms", &cue.at_ms_u64().to_string()),
+                                ("time", &seconds_text(cue.at_ms_u64())),
                             ],
                         )
                     })
@@ -7716,10 +7732,10 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                     .show_ui(ui, |ui| {
                         for cue in &cues {
                             let label = craft_i18n::fmt(
-                                tl!("{name} ({ms} ms)"),
+                                tl!("{name} ({time})"),
                                 &[
                                     ("name", cue.name.as_str()),
-                                    ("ms", &cue.at_ms_u64().to_string()),
+                                    ("time", &seconds_text(cue.at_ms_u64())),
                                 ],
                             );
                             ui.selectable_value(&mut form.event_cue, cue.id.clone(), label);

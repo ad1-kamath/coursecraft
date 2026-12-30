@@ -5,7 +5,7 @@ mod backdrop;
 pub(crate) use backdrop::backdrop_work;
 mod charts_tables;
 mod controls;
-pub(crate) use controls::{box_ink, question_row_colors};
+pub(crate) use controls::{box_ink, question_row_colors, readable};
 mod effects;
 mod frames;
 mod inner_shadow;
@@ -2914,6 +2914,10 @@ fn paint_single_item(
                     crate::chrome::DEFAULT_BAR_TEXT_COLOR,
                     Color32::from_rgb(0x2F, 0x6F, 0xEB),
                     *bar_rtl,
+                    match (&media, &item.hit) {
+                        (Some((_, source)), Hit::Object(id)) => source.clip_length_ms(id),
+                        _ => None,
+                    },
                 );
             }
         }

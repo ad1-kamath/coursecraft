@@ -43,6 +43,8 @@ pub struct QuestionFormState {
     pub choice_correct_rects: Vec<egui::Rect>,
     /// The feedback text fields, rebuilt each frame (test hook).
     pub feedback_text_rects: Vec<egui::Rect>,
+    /// The choice (by place) whose feedback is to stop sharing its layer with other choices.
+    pub(crate) split_feedback: Option<usize>,
     /// Alt text of each answer picture: choice id → text being edited.
     choice_alt_bufs: BTreeMap<String, String>,
     /// Alt text of each picture object on the slide: object id → text being edited.
@@ -693,9 +695,71 @@ pub(crate) fn show(editor: &mut crate::Editor, ui: &mut Ui) {
     for (command, params) in structural.into_iter().chain(later) {
         editor.run(command, params);
     }
+    if let Some(choice) = editor.ui.question_form.split_feedback.take() {
+        split_choice_feedback(editor, choice);
+    }
     if let Some(mode) = mode_change {
         apply_feedback_mode(editor, mode);
     }
+}
+
+/// Give one choice a copy of the feedback layer it shares with others, as one undo step, so
+/// its text can be changed alone.
+pub(crate) fn split_choice_feedback(editor: &mut crate::Editor, index: usize) {
+    question::flush_pending_edits(editor);
+    let Some((slide, mut q)) = selected_question(editor) else {
+        return;
+    };
+    let Some(choice) = q.choices.get_mut(index) else {
+        return;
+    };
+    let Some(layer) = choice.feedback_layer.clone() else {
+        return;
+    };
+    // The form stays on the question: the copy must not become the layer being edited.
+    let (shown, objects) = (editor.selection.layer.clone(), editor.selection.ids());
+    let copy = editor
+        .run("layer.duplicate", json!({ "slide": slide, "layer": layer }))
+        .and_then(|made| made.get("id").and_then(Json::as_str).map(str::to_owned));
+    if let Some(copy) = copy {
+        choice.feedback_layer = Some(copy);
+        if editor
+            .run("question.set", json!({ "slide": slide, "question": q }))
+            .is_some()
+        {
+            editor.session.merge_last_two_undos(None);
+        }
+    }
+    editor.selection.layer = shown;
+    editor.selection.set_many(objects);
+}
+
+/// Under a feedback text several choices use: which ones, and a way to give this one its own.
+fn shared_note(editor: &mut crate::Editor, ui: &mut Ui, row: &FeedbackRow, width: f32) {
+    if row.shared_with.is_empty() {
+        return;
+    }
+    ui.vertical(|ui| {
+        ui.set_width(width);
+        let color = coursecraft_render::palette(ui.ctx()).text_secondary;
+        let note = craft_i18n::fmt(
+            crate::tl!("Same text as {answers}: a change here changes them all."),
+            &[("answers", &row.shared_with)],
+        );
+        ui.add(egui::Label::new(coursecraft_render::caption(note).color(color)).wrap());
+        if ui
+            .button(craft_i18n::fmt(
+                crate::tl!("Separate text for {answer}"),
+                &[("answer", &row.label)],
+            ))
+            .on_hover_text(crate::tl!(
+                "Copies the feedback layer for this answer, so its text can be different"
+            ))
+            .clicked()
+        {
+            editor.ui.question_form.split_feedback = row.choice;
+        }
+    });
 }
 
 /// The answers for the kind: a grid for the kinds with choices, the panel's own rows for
@@ -1138,6 +1202,10 @@ struct FeedbackRow {
     /// Which layer reference the row's picker edits: 0 correct, 1 incorrect, 2 try again.
     slot: Option<u8>,
     points: PointsCell,
+    /// By choice: the choice's place in the question.
+    choice: Option<usize>,
+    /// By choice: the letters of the other choices that show the same layer.
+    shared_with: String,
 }
 
 enum PointsCell {
@@ -1158,6 +1226,8 @@ fn feedback_rows(saved: &coursecraft_course::Question) -> Vec<FeedbackRow> {
                 label: crate::tl!("Correct").to_string(),
                 layer: saved.correct_layer.clone(),
                 slot: Some(0),
+                choice: None,
+                shared_with: String::new(),
                 points: if !graded {
                     PointsCell::Shown("—".into())
                 } else if per_answer {
@@ -1170,6 +1240,8 @@ fn feedback_rows(saved: &coursecraft_course::Question) -> Vec<FeedbackRow> {
                 label: crate::tl!("Incorrect").to_string(),
                 layer: saved.incorrect_layer.clone(),
                 slot: Some(1),
+                choice: None,
+                shared_with: String::new(),
                 points: PointsCell::Shown(if graded { "0" } else { "—" }.into()),
             });
         }
@@ -1188,6 +1260,8 @@ fn feedback_rows(saved: &coursecraft_course::Question) -> Vec<FeedbackRow> {
                     label: letter(i),
                     layer: c.feedback_layer.clone(),
                     slot: None,
+                    choice: Some(i),
+                    shared_with: sharing(saved, i),
                     points: PointsCell::Shown(value),
                 });
             }
@@ -1201,10 +1275,31 @@ fn feedback_rows(saved: &coursecraft_course::Question) -> Vec<FeedbackRow> {
             label: crate::tl!("Try again").to_string(),
             layer: saved.try_again_layer.clone(),
             slot: Some(2),
+            choice: None,
+            shared_with: String::new(),
             points: PointsCell::Shown("—".into()),
         });
     }
     rows
+}
+
+/// The letters of the other choices whose feedback is the same layer as choice `index`'s.
+fn sharing(saved: &coursecraft_course::Question, index: usize) -> String {
+    let Some(layer) = saved
+        .choices
+        .get(index)
+        .and_then(|c| c.feedback_layer.as_deref())
+    else {
+        return String::new();
+    };
+    let letters: Vec<String> = saved
+        .choices
+        .iter()
+        .enumerate()
+        .filter(|(i, c)| *i != index && c.feedback_layer.as_deref() == Some(layer))
+        .map(|(i, _)| letter(i))
+        .collect();
+    letters.join(", ")
 }
 
 /// Correct, Incorrect and Try again (or one row per choice) × Feedback text, Go to, Points.
@@ -1292,6 +1387,7 @@ fn feedback_grid(
                     });
                 });
                 text_cell(editor, ui, row, n, inner_w, later);
+                shared_note(editor, ui, row, inner_w);
                 ui.horizontal(|ui| {
                     feedback_media_cell(editor, ui, slide, row, n, COMPACT_MEDIA_W, later);
                     ui.vertical(|ui| {
@@ -1335,7 +1431,10 @@ fn feedback_grid(
                     ui.label(&row.label);
                 });
                 layer_cell(editor, ui, slide, row, n, combo_w, committed);
-                text_cell(editor, ui, row, n, feedback_text_w, later);
+                ui.vertical(|ui| {
+                    text_cell(editor, ui, row, n, feedback_text_w, later);
+                    shared_note(editor, ui, row, feedback_text_w);
+                });
                 feedback_media_cell(editor, ui, slide, row, n, media_w, later);
                 goto_cell(editor, ui, slide, row, n, combo_w, later);
                 feedback_points_cell(editor, ui, row, saved, committed, points_w);

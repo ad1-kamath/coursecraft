@@ -123,7 +123,7 @@ fn s9_media_and_input_properties_draw_through_tl_without_double_wrap() {
         &mut h,
         inspector_rect,
         &[
-            "Src",
+            "File",
             "Replace image…",
             "Reset to natural size",
             "Alt",

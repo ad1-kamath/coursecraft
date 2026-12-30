@@ -33,6 +33,8 @@ pub mod safetensors_safe;
 pub mod whisper;
 
 #[cfg(test)]
+mod m115_player_tests;
+#[cfg(test)]
 mod tests;
 
 use std::path::Path;
@@ -130,6 +132,45 @@ pub trait Transcriber: Send + Sync {
         samples_16k: &[f32],
         cancel: &AtomicBool,
     ) -> Result<Vec<TranscriptWord>, TranscribeError>;
+
+    /// The same for speech in `language`, a primary language subtag such as `it`.
+    /// A model that knows English only ignores it.
+    ///
+    /// # Errors
+    /// The errors of [`Transcriber::transcribe_chunk`], or
+    /// [`TranscribeError::Unsupported`] for a language the model does not know.
+    fn transcribe_chunk_in(
+        &self,
+        samples_16k: &[f32],
+        language: &str,
+        cancel: &AtomicBool,
+    ) -> Result<Vec<TranscriptWord>, TranscribeError> {
+        let _ = language;
+        self.transcribe_chunk(samples_16k, cancel)
+    }
+}
+
+/// The primary subtag a model is told, in lower case: `it` for `it-IT`.
+fn spoken_language(options: &TranscribeOptions) -> String {
+    let tag = options.language.as_deref().unwrap_or_default().trim();
+    match tag
+        .split(['-', '_'])
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "" => "en".to_owned(),
+        // The models know Norwegian as one language.
+        "nb" | "nn" => "no".to_owned(),
+        other => other.to_owned(),
+    }
+}
+
+pub(crate) fn unknown_language() -> TranscribeError {
+    TranscribeError::Unsupported(
+        "This model doesn't know the course's language. Choose another model.".to_owned(),
+    )
 }
 
 /// A word-timing helper that aligns known words to audio. `align` returns
@@ -418,7 +459,9 @@ pub fn transcribe_samples(
             "No transcription model was chosen.".to_owned(),
         ));
     };
-    let sharpen = transcriber.model_id().is_whisper() && aligner.is_some();
+    let language = spoken_language(options);
+    // The helper knows the letters and sounds of English only.
+    let sharpen = transcriber.model_id().is_whisper() && aligner.is_some() && language == "en";
     // Zero overlap means this model's measured registry overlap (step b2).
     let requested_overlap = if options.overlap_secs == 0 {
         transcriber.model_id().chunk_overlap_secs()
@@ -439,7 +482,8 @@ pub fn transcribe_samples(
         if is_cancelled(cancel) {
             return Err(TranscribeError::Cancelled);
         }
-        let mut words = guarded(|| transcriber.transcribe_chunk(audio_chunk.samples, cancel))?;
+        let mut words =
+            guarded(|| transcriber.transcribe_chunk_in(audio_chunk.samples, &language, cancel))?;
         if is_cancelled(cancel) {
             return Err(TranscribeError::Cancelled);
         }
@@ -598,10 +642,11 @@ fn metal_retryable(error: &TranscribeError) -> bool {
 fn run_chunk_guarded(
     model: &dyn Transcriber,
     samples: &[f32],
+    language: &str,
     cancel: &AtomicBool,
 ) -> Result<Vec<TranscriptWord>, TranscribeError> {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        model.transcribe_chunk(samples, cancel)
+        model.transcribe_chunk_in(samples, language, cancel)
     })) {
         Ok(result) => result,
         Err(_) => Err(TranscribeError::Run(
@@ -698,13 +743,22 @@ impl Transcriber for MetalFallbackTranscriber {
         samples: &[f32],
         cancel: &AtomicBool,
     ) -> Result<Vec<TranscriptWord>, TranscribeError> {
+        self.transcribe_chunk_in(samples, "en", cancel)
+    }
+
+    fn transcribe_chunk_in(
+        &self,
+        samples: &[f32],
+        language: &str,
+        cancel: &AtomicBool,
+    ) -> Result<Vec<TranscriptWord>, TranscribeError> {
         let mut guard = self
             .inner
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         guard.run(
             self.id.as_str(),
-            |model| run_chunk_guarded(model.as_ref(), samples, cancel),
+            |model| run_chunk_guarded(model.as_ref(), samples, language, cancel),
             || load_transcriber_strict(self.id, &self.dir, false),
         )
     }

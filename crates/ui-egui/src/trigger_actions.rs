@@ -32,10 +32,10 @@ pub(crate) fn render_seek(
         Some(id) => Some(cue_phrase(slide.seek_cue_named(timeline, id, ms), id)),
         None => end.then(|| tc!("timeline target", "its end").to_owned()),
     };
-    let ms = ms.to_string();
+    let ms = crate::triggers::seconds_text(ms.into());
     let to = match point.as_deref() {
         Some(point) => ("point", RenderedArg::Text(point)),
-        None => ("ms", RenderedArg::Text(&ms)),
+        None => ("time", RenderedArg::Text(&ms)),
     };
     if let Some(TimelineTarget::Layer(id)) = timeline {
         let name = layer_name(slide, id);
@@ -48,7 +48,7 @@ pub(crate) fn render_seek(
         return if point.is_some() {
             fmt_rendered("Move the timeline of layer {layer} to {point}", &args)
         } else {
-            fmt_rendered("Move the timeline of layer {layer} to {ms}ms", &args)
+            fmt_rendered("Move the timeline of layer {layer} to {time}", &args)
         };
     }
     let text = if timeline.is_some() {
@@ -65,7 +65,7 @@ pub(crate) fn render_seek(
     if point.is_some() {
         fmt_rendered("Move {timeline} to {point}", &args)
     } else {
-        fmt_rendered("Move {timeline} to {ms}ms", &args)
+        fmt_rendered("Move {timeline} to {time}", &args)
     }
 }
 
@@ -101,16 +101,13 @@ pub(crate) fn seek_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slid
                 |c| craft_i18n::fmt(tl!("Cue: {name}"), &[("name", c.name.as_str())]),
             ),
             None if form.seek_end => tl!("The end").to_owned(),
-            None => tl!("Specific time (ms)").to_owned(),
+            None => tl!("Specific time").to_owned(),
         };
         field_combo(ui, "action_seek_to_combo")
             .selected_text(shown)
             .show_ui(ui, |ui| {
                 let at_time = form.seek_cue.is_none() && !form.seek_end;
-                if ui
-                    .selectable_label(at_time, tl!("Specific time (ms)"))
-                    .clicked()
-                {
+                if ui.selectable_label(at_time, tl!("Specific time")).clicked() {
                     form.seek_cue = None;
                     form.seek_end = false;
                 }
@@ -121,8 +118,11 @@ pub(crate) fn seek_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slid
                 }
                 for c in cues {
                     let label = craft_i18n::fmt(
-                        tl!("Cue: {name} ({ms} ms)"),
-                        &[("name", c.name.as_str()), ("ms", &c.at_ms.to_string())],
+                        tl!("Cue: {name} ({time})"),
+                        &[
+                            ("name", c.name.as_str()),
+                            ("time", &crate::triggers::seconds_text(c.at_ms.into())),
+                        ],
                     );
                     let on = form.seek_cue.as_deref() == Some(c.id.as_str());
                     if ui.selectable_label(on, label).clicked() {
@@ -134,14 +134,9 @@ pub(crate) fn seek_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slid
             });
     });
     if form.seek_cue.is_none() && !form.seek_end {
-        trigger_row(ui, "Time (ms)", |ui| {
-            ui.add(
-                DragValue::new(&mut form.seek_ms)
-                    .speed(50.0)
-                    .range(0..=86_400_000)
-                    .suffix(" ms"),
-            )
-            .on_hover_text(tl!("A time past the end goes to the end"));
+        trigger_row(ui, "Time", |ui| {
+            crate::properties::duration_ms_drag(ui, &mut form.seek_ms, 0..=86_400_000, 0.05)
+                .on_hover_text(tl!("A time past the end goes to the end"));
         });
     }
 }

@@ -174,18 +174,19 @@ ws["shadow"] = shadow("26", 12, 30)
 ent(ws, FADE, 700, 200)
 
 
-def region(rid, fx0, fy0, fx1, fy1, shape_kind="rect", correct=True):
+def region(rid, label, fx0, fy0, fx1, fy1, shape_kind="rect", correct=True):
     return {"id": rid, "shape": shape_kind, "x": round(IMG["x"] + fx0 * IMG["w"]), "y": round(IMG["y"] + fy0 * IMG["h"]),
-            "w": round((fx1 - fx0) * IMG["w"]), "h": round((fy1 - fy0) * IMG["h"]), "correct": correct}
+            "w": round((fx1 - fx0) * IMG["w"]), "h": round((fy1 - fy0) * IMG["h"]), "correct": correct, "label": label}
 
 
 cd.slide(s)["question"] = {
     "kind": "hotspot", "prompt": "Find the three hazards. Place a marker on each one.",
     "choices": [], "points": 10, "attempts": 2, "scoring": "partial", "markers": 3,
     "hotspot_image": "sp-scene",
-    "regions": [region("boxes", 0.06, 0.10, 0.37, 0.92), region("cable", 0.36, 0.62, 0.67, 0.99),
-                region("spill", 0.70, 0.76, 0.86, 0.93, "ellipse"),
-                region("extinguisher", 0.90, 0.40, 0.99, 0.68, correct=False)],
+    "regions": [region("boxes", "Tall stack of boxes", 0.06, 0.10, 0.37, 0.92),
+                region("cable", "Loose cable across the floor", 0.36, 0.62, 0.67, 0.99),
+                region("spill", "Puddle under the table", 0.70, 0.76, 0.86, 0.93, "ellipse"),
+                region("extinguisher", "Fire extinguisher on the wall", 0.90, 0.40, 0.99, 0.68, correct=False)],
     "frame": {"x": 88, "y": 70, "w": 760, "h": 50},
     "correct_layer": "sp-correct", "incorrect_layer": "sp-incorrect"}
 side = card(s, "sp-side", F(880, 136, 312, 424), P["white"], start=300, effect=fly("right"))

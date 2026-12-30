@@ -473,6 +473,29 @@ fn input_on_row(h: &mut TestHarness, label: &str) -> InputInfo {
         .unwrap_or_else(|| panic!("{label} text input"))
 }
 
+/// The first text field under the `label` row, for a field as wide as the panel.
+fn input_under_row(h: &mut TestHarness, label: &str) -> InputInfo {
+    let panel = properties_rect(h);
+    let row = h
+        .scroll_right_panel_to(label)
+        .unwrap_or_else(|| panic!("{label} row"));
+    h.last_widgets
+        .iter()
+        .filter(|w| {
+            matches!(
+                w.role,
+                egui::accesskit::Role::TextInput | egui::accesskit::Role::MultilineTextInput
+            ) && panel.contains(w.bounds.center())
+                && w.bounds.center().y > row.y
+        })
+        .min_by(|a, b| a.bounds.min.y.total_cmp(&b.bounds.min.y))
+        .map(|w| InputInfo {
+            disabled: w.disabled,
+            center: w.bounds.center(),
+        })
+        .unwrap_or_else(|| panic!("{label} text input"))
+}
+
 #[test]
 fn hotspot_name_and_image_alt_state_lock_and_context_menu_launcher() {
     let mut img = make_image("img1", "Original alt", 40.0);
@@ -515,7 +538,7 @@ fn hotspot_name_and_image_alt_state_lock_and_context_menu_launcher() {
     h.editor.selection.object = Some("img1".to_owned());
     h.editor.enter_edit_state(&slide_id, "img1", "hover");
     frames(&mut h, 3);
-    let alt = input_on_row(&mut h, "Alt");
+    let alt = input_under_row(&mut h, "Alt");
     assert!(
         alt.disabled,
         "Image Alt text input must be disabled during state editing"

@@ -263,8 +263,8 @@ fn order_buttons(
     }
 }
 
-/// Room the three order buttons take at the end of a row's first line.
-const ORDER_BUTTONS_WIDTH: f32 = 3.0 * 30.0;
+/// How many buttons end a row's first line.
+const ORDER_BUTTONS: u8 = 3;
 
 /// A list entry: a card with the name and the order buttons, then its content.
 fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
@@ -291,7 +291,9 @@ fn show_resource_row(
 ) {
     card(ui, |ui| {
         ui.horizontal(|ui| {
-            let title_w = (ui.available_width() - ORDER_BUTTONS_WIDTH).max(80.0);
+            let title_w = (ui.available_width()
+                - crate::widgets::icon_buttons_width(ui, ORDER_BUTTONS))
+            .max(80.0);
             let title = crate::widgets::text_field(
                 ui,
                 TextEdit::singleline(&mut row.title)
@@ -378,7 +380,9 @@ fn show_glossary_row(
 ) {
     card(ui, |ui| {
         ui.horizontal(|ui| {
-            let term_w = (ui.available_width() - ORDER_BUTTONS_WIDTH).max(80.0);
+            let term_w = (ui.available_width()
+                - crate::widgets::icon_buttons_width(ui, ORDER_BUTTONS))
+            .max(80.0);
             let term = crate::widgets::text_field(
                 ui,
                 TextEdit::singleline(&mut row.term)

@@ -5,7 +5,8 @@ use std::collections::BTreeSet;
 
 use coursecraft_course::{
     Course, LanguagePart, MAX_COURSE_LANGUAGES, MAX_LANGUAGE_NAME_CHARS, MediaRole,
-    is_language_tag_valid, known_languages, language_own_name, language_part, same_language_tag,
+    is_language_tag_valid, known_languages, language_english_name, language_own_name,
+    language_part, same_language_tag,
 };
 use coursecraft_format::languages::{
     LanguageMedia, LanguageStatus, LanguageText, TextState, language_status,
@@ -39,6 +40,8 @@ pub(super) enum LanguageForm {
         parts: BTreeSet<LanguagePart>,
     },
     Change(String),
+    /// The language the course is written in, as a tag.
+    Main(String),
 }
 
 impl LanguageForm {
@@ -426,6 +429,7 @@ fn languages_body(editor: &mut Editor, ui: &mut Ui, edits: &mut Vec<Edit>) {
                 }
             }
         }
+        Some(LanguageForm::Main(tag)) => main_language_form(course, state, ui, tag, edits),
         None => languages_list(course, state, ui, &rows, edits),
     }
 }
@@ -450,6 +454,14 @@ fn languages_list(
         (None, 0),
         crate::tl!("Main language"),
         |ui| {
+            if ui
+                .button(crate::tl!("Change…"))
+                .on_hover_text(crate::tl!("Say which language the course is written in"))
+                .clicked()
+            {
+                state.form = Some(LanguageForm::Main(course.main_language().to_owned()));
+                state.refused = None;
+            }
             if show_button(ui, shown.is_none(), true) {
                 edits.push(Edit::ShowOnCanvas(None));
             }
@@ -614,6 +626,100 @@ fn slides_stay(course: &Course, ui: &mut Ui, parts: &BTreeSet<LanguagePart>) {
     }
 }
 
+/// The list of languages to add from, with a field to find one by its own name, its
+/// English name or its tag.
+fn known_language_list(
+    ui: &mut Ui,
+    search: &mut String,
+    tag: &mut String,
+    taken: impl Fn(&str) -> bool,
+) {
+    let selected = match language_own_name(tag) {
+        Some(name) => drawable_name(ui, tag, name).0,
+        None => RichText::new(crate::tl!("Choose a language")),
+    };
+    let shown = crate::widgets::styled_combo(ui, "course_language_known", 200.0)
+        .selected_text(selected)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show_ui(ui, |ui| {
+            // Fonts for the names the interface font has no letters for, once.
+            let _ = coursecraft_render::install_ui_picker_fonts(ui.ctx());
+            let names: String = known_languages().map(|(_, name)| name).collect();
+            super::make_name_drawable(ui, &names);
+
+            let field = crate::widgets::text_field(
+                ui,
+                TextEdit::singleline(search)
+                    .id_salt("course_language_search")
+                    .desired_width(f32::INFINITY)
+                    .hint_text(crate::tl!("Search languages")),
+            );
+            let opened = egui::Id::unique("course_language_search_opened");
+            let pass = ui.ctx().cumulative_pass_nr();
+            let last: u64 = ui.data(|d| d.get_temp(opened)).unwrap_or_default();
+            ui.data_mut(|d| d.insert_temp(opened, pass));
+            if last.saturating_add(1) < pass {
+                field.request_focus();
+            }
+            let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let mut found = false;
+            for (known, name) in known_languages().filter(|(known, _)| !taken(known)) {
+                if !language_matches(search, known, name) {
+                    continue;
+                }
+                let first = !found;
+                found = true;
+                let (text, drawn) = drawable_name(ui, known, name);
+                let english =
+                    language_english_name(known).filter(|english| drawn && *english != name);
+                let item = ui
+                    .horizontal(|ui| {
+                        let item = ui.selectable_label(tag.as_str() == known, text);
+                        if let Some(english) = english {
+                            let p = coursecraft_render::palette(ui.ctx());
+                            ui.label(coursecraft_render::small(english).color(p.text_secondary));
+                        }
+                        item
+                    })
+                    .inner;
+                if item.clicked() || (entered && first && !search.trim().is_empty()) {
+                    known.clone_into(tag);
+                    ui.close();
+                }
+            }
+            if !found {
+                ui.label(crate::tl!("No language matches"));
+            }
+        });
+    if shown.inner.is_none() {
+        search.clear();
+    }
+}
+
+/// A language's own name in a font that has its letters, and `true`; its English name and
+/// `false` when no font has them.
+fn drawable_name(ui: &Ui, tag: &str, name: &str) -> (RichText, bool) {
+    let mut font = egui::TextStyle::Body.resolve(ui.style());
+    if let Some(family) = coursecraft_render::picker_font_family(ui.ctx(), tag) {
+        font.family = family;
+    }
+    let drawn = ui.fonts_mut(|fonts| fonts.has_glyphs(&font, name));
+    if drawn {
+        (RichText::new(name).family(font.family), true)
+    } else {
+        let english = language_english_name(tag).unwrap_or(tag);
+        (RichText::new(english), false)
+    }
+}
+
+/// Whether what was typed is in the language's own name, its English name or its tag.
+pub(crate) fn language_matches(typed: &str, tag: &str, name: &str) -> bool {
+    let typed = typed.trim().to_lowercase();
+    let has = |text: &str| text.to_lowercase().contains(&typed);
+    has(name) || has(tag) || language_english_name(tag).is_some_and(has)
+}
+
+/// The form that adds a language: which one, and what is translated.
 fn add_form(
     course: &Course,
     state: &mut LanguagesUi,
@@ -627,15 +733,7 @@ fn add_form(
     dialog::section(ui, crate::tl!("Add language"));
     let form = Form::new(ui, &[crate::tl!("Language")]);
     form.row(ui, crate::tl!("Language"), |ui, _| {
-        crate::widgets::styled_combo(ui, "course_language_known", 200.0)
-            .selected_text(language_own_name(&tag).unwrap_or(crate::tl!("Choose a language")))
-            .show_ui(ui, |ui| {
-                for (known, name) in known_languages() {
-                    if !taken(known) {
-                        ui.selectable_value(&mut tag, known.to_owned(), name);
-                    }
-                }
-            });
+        known_language_list(ui, &mut state.search, &mut tag, taken);
         crate::widgets::text_field(
             ui,
             TextEdit::singleline(&mut tag)
@@ -705,6 +803,90 @@ fn add_form(
         None => {}
     }
     state.form = Some(LanguageForm::Add { tag, parts });
+}
+
+/// The language the course is written in: a tag, chosen in the list or typed. It translates
+/// nothing.
+fn main_language_form(
+    course: &Course,
+    state: &mut LanguagesUi,
+    ui: &mut Ui,
+    mut tag: String,
+    edits: &mut Vec<Edit>,
+) {
+    dialog::section(ui, crate::tl!("Main language"));
+    let form = Form::new(ui, &[crate::tl!("Language")]);
+    form.row(ui, crate::tl!("Language"), |ui, _| {
+        language_field(course, ui, &mut state.search, &mut tag);
+    });
+    let wanted = tag.trim().to_owned();
+    let reason = main_language_problem(course, &wanted);
+    match reason {
+        Some(reason) => error_text(ui, reason),
+        None => form.help(ui, main_language_help()),
+    }
+    if let Some((_, reason)) = &state.refused {
+        error_text(ui, reason);
+    }
+    ui.add_space(coursecraft_render::SPACE_MD);
+    let escaped = !egui::Popup::is_any_open(ui.ctx())
+        && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    let clicked = Actions::new()
+        .cancel(crate::tl!("Cancel"))
+        .primary_enabled(
+            crate::tl!("Change"),
+            reason.is_none(),
+            reason.unwrap_or_default(),
+        )
+        .show(ui);
+    if clicked == Some(Action::Primary) {
+        edits.push(Edit::SetMain(wanted));
+    } else if clicked.is_some() || escaped {
+        state.form = None;
+        state.refused = None;
+        return;
+    }
+    state.form = Some(LanguageForm::Main(tag));
+}
+
+/// What the main language is for, under its field.
+pub(crate) fn main_language_help() -> &'static str {
+    crate::tl!(
+        "The language the course is written in. Changing it translates nothing. Screen readers use it too."
+    )
+}
+
+/// Why this tag cannot be the main language.
+pub(crate) fn main_language_problem(course: &Course, tag: &str) -> Option<&'static str> {
+    if !is_language_tag_valid(tag) {
+        Some(crate::tl!("Use a tag such as fr, en-GB or pt-BR."))
+    } else if course.course_language(tag).is_some() {
+        Some(crate::tl!("The course already has this language"))
+    } else {
+        None
+    }
+}
+
+/// The list of languages, without the ones the course is translated into, and the tag beside
+/// it. Returns the tag's field, and whether a language was chosen in the list.
+pub(crate) fn language_field(
+    course: &Course,
+    ui: &mut Ui,
+    search: &mut String,
+    tag: &mut String,
+) -> (egui::Response, bool) {
+    let before = tag.clone();
+    known_language_list(ui, search, tag, |tag| course.course_language(tag).is_some());
+    let chosen = *tag != before;
+    let field = crate::widgets::text_field(
+        ui,
+        TextEdit::singleline(tag)
+            .id_salt("main_language_tag")
+            .align(egui::Align2::LEFT_CENTER)
+            .desired_width(90.0)
+            .hint_text(TAG_EXAMPLE),
+    );
+    (field, chosen)
 }
 
 /// The name learners see and what is translated. Each change is stored at once.

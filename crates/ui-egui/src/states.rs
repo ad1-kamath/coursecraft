@@ -926,7 +926,7 @@ pub fn show_compact_states_section(
     });
 }
 
-/// The "Button set" inspector row: type a name, or pick one already used on the slide.
+/// The "Selection group" inspector row: type a name, or pick one already used on the slide.
 /// An empty name leaves the set. Edits go through `object.set_button_set` so joining a set
 /// automatically adds a theme-derived `selected` state when missing.
 fn show_button_set_row(
@@ -947,7 +947,7 @@ fn show_button_set_row(
     names.dedup();
     let buffer_id = ui.make_persistent_id(("button_set_edit", obj.id.as_str()));
     let mut commit: Option<String> = None;
-    crate::properties::inspector_row(ui, "Button set", |ui| {
+    crate::properties::inspector_row(ui, "Selection group", |ui| {
         let mut text: String = ui
             .data_mut(|d| d.get_temp::<String>(buffer_id))
             .unwrap_or_else(|| current.clone());

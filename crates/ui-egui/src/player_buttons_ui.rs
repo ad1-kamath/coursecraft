@@ -37,8 +37,8 @@ const ACTIONS: [ActionTag; 10] = [
     ActionTag::RunJavaScript,
 ];
 
-/// Room the order buttons take at the end of a line.
-const ORDER_BUTTONS_WIDTH: f32 = 3.0 * 30.0;
+/// How many buttons end a line.
+const ORDER_BUTTONS: u8 = 3;
 
 /// A slide without an id and content: it stands for every slide.
 fn any_slide(course: &Course) -> Option<Slide> {
@@ -294,7 +294,8 @@ fn show_button(
     runs: &mut Vec<Run>,
 ) {
     ui.horizontal(|ui| {
-        let width = (ui.available_width() - ORDER_BUTTONS_WIDTH).max(80.0);
+        let width = (ui.available_width() - crate::widgets::icon_buttons_width(ui, ORDER_BUTTONS))
+            .max(80.0);
         let label = crate::widgets::text_field(
             ui,
             TextEdit::singleline(&mut row.label)
@@ -392,7 +393,9 @@ fn show_step(
 ) -> (Option<usize>, bool) {
     let order = ui
         .horizontal(|ui| {
-            let width = (ui.available_width() - ORDER_BUTTONS_WIDTH).max(80.0);
+            let width = (ui.available_width()
+                - crate::widgets::icon_buttons_width(ui, ORDER_BUTTONS))
+            .max(80.0);
             ui.allocate_ui(egui::vec2(width, 26.0), |ui| {
                 ui.set_width(width);
                 ui.strong(crate::tl!(draft.form.action_tag.name()));

@@ -45,7 +45,7 @@ fn a_theme_tile_sets_the_course_colours() {
     let tile = h.find_text("Lagoon").expect("Lagoon tile");
     h.click_at(tile);
     frames(&mut h, 2);
-    assert_eq!(h.editor.session.course.theme.accent.0, "#0E8A8A");
+    assert_eq!(h.editor.session.course.theme.accent.0, "#0C8080");
     h.editor.session.undo().expect("undo");
     assert_eq!(h.editor.session.course.theme.accent.0, "#2F6FEB");
 }

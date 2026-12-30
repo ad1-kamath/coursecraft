@@ -1573,7 +1573,7 @@ pub(super) fn show_state_extra_properties(
                     }
                 }
             });
-            inspector_row(ui, "Color", |ui| {
+            inspector_row(ui, "Colour", |ui| {
                 let mut c = style.color.0.clone();
                 if color_swatch_picker(ui, &mut c, "extra_text_color", 20.0, 4) {
                     let mut new_kind = extra.kind.clone();
@@ -1796,7 +1796,7 @@ fn show_text_box_rows(
         // it applies across the selected range; the style's own valign is
         // not the cell's.
     } else {
-        inspector_row(ui, "VAlign", |ui| {
+        inspector_row(ui, "Vertical align", |ui| {
             let cur_valign = style.valign;
             for (valign, name) in [
                 (VAlign::Top, "top"),
@@ -1845,17 +1845,17 @@ fn show_text_box_rows(
             (
                 coursecraft_course::TextDirection::Horizontal,
                 "horizontal",
-                tl!("Horiz"),
+                tl!("Horizontal"),
             ),
             (
                 coursecraft_course::TextDirection::Vertical,
                 "vertical",
-                tl!("Vert 90"),
+                tl!("Rotate all text 90°"),
             ),
             (
                 coursecraft_course::TextDirection::Vertical270,
                 "vertical270",
-                tl!("Vert 270"),
+                tl!("Rotate all text 270°"),
             ),
             (
                 coursecraft_course::TextDirection::Stacked,
@@ -3773,7 +3773,7 @@ fn show_text_align_row(
             ] {
                 let label = match align {
                     Align::Left => tl!("Left"),
-                    Align::Center => tl!("Center"),
+                    Align::Center => tl!("Centre"),
                     Align::Right => tl!("Right"),
                     Align::Justify => tl!("Justify"),
                 };

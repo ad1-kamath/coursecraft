@@ -133,7 +133,7 @@ fn two_members_starting_selected_warn_and_long_names_are_refused() {
     assert!(
         bad.validate()
             .iter()
-            .any(|i| i.severity == Severity::Error && i.message.contains("button set"))
+            .any(|i| i.severity == Severity::Error && i.message.contains("selection group"))
     );
 }
 

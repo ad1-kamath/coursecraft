@@ -114,8 +114,12 @@ pub(crate) struct TextStateKey {
     story_view: bool,
     editing_state: Option<crate::ui_state::StateEditSession>,
     selection: crate::selection::Selection,
+    table_cells: TableCells,
     pending_caret_style: Option<crate::properties::PendingCaretStyle>,
 }
+
+/// The selected table cell and the other end of the selected range.
+type TableCells = (Option<(usize, usize)>, Option<(usize, usize)>);
 
 impl TextStateKey {
     fn of(editor: &Editor) -> Self {
@@ -125,6 +129,7 @@ impl TextStateKey {
             story_view: editor.ui.story_view,
             editing_state: editor.ui.editing_state.clone(),
             selection: editor.selection.clone(),
+            table_cells: (editor.ui.table_cell, editor.ui.table_cell_focus),
             pending_caret_style: editor.ui.properties.pending_caret_style.clone(),
         }
     }
@@ -136,6 +141,7 @@ impl TextStateKey {
             && self.story_view == editor.ui.story_view
             && self.editing_state == editor.ui.editing_state
             && self.selection == editor.selection
+            && self.table_cells == (editor.ui.table_cell, editor.ui.table_cell_focus)
             && self.pending_caret_style == editor.ui.properties.pending_caret_style
     }
 }
@@ -803,6 +809,7 @@ fn speech_available(editor: &Editor, action: UiAction) -> Result<(), &'static st
         };
     }
     ai_question_available(editor)?;
+    editor.audio_window_free()?;
     match action {
         UiAction::Transcribe => crate::transcription::ribbon_clip(editor).map(|_| ()),
         UiAction::CaptionsFromTranscript => {
@@ -881,7 +888,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
             } else if state {
                 Err(STATE)
             } else {
-                Ok(())
+                editor.audio_window_free()
             }
         }
         UiAction::AiInsertText => ai_insert_text_available(editor),
@@ -2053,7 +2060,7 @@ fn quick_access(
     let customize_resp = crate::widgets::icon_button(
         &mut bar,
         Icon::CaretDown,
-        tl!("Customize Quick Access Toolbar"),
+        tl!("Customise Quick Access Toolbar"),
     );
     widgets::split_popup(&customize_resp, &customize_resp, true)
         .show(|ui| show_customize_menu(editor, ui));
@@ -4172,7 +4179,7 @@ fn text_menu(editor: &mut Editor, ui: &mut Ui, op: spec::TextOp) {
                 ("Sentence case", CaseChange::Sentence),
                 ("lowercase", CaseChange::Lower),
                 ("UPPERCASE", CaseChange::Upper),
-                ("Capitalize Each Word", CaseChange::Title),
+                ("Capitalise Each Word", CaseChange::Title),
                 ("tOGGLE cASE", CaseChange::Toggle),
             ] {
                 item(ui, tl!(label), false, Change::Case(case));
@@ -4273,7 +4280,7 @@ pub(crate) const HIGHLIGHT_COLORS: [(&str, &str); 8] = [
     ("Blue", "#0070FF"),
     ("Red", "#FF0000"),
     ("Orange", "#FFA500"),
-    ("Light Gray", "#D9D9D9"),
+    ("Light Grey", "#D9D9D9"),
 ];
 
 /// Highlight ▾: the theme colours, a few standard highlight colours and No Color.
@@ -4858,10 +4865,14 @@ fn text_styles_menu(editor: &mut Editor, ui: &mut Ui) {
         .collect();
     let mut action: Option<(&'static str, serde_json::Value)> = None;
     let mut hovered_style: Option<String> = None;
-    if course.text_styles.is_empty() {
-        ui.label(tl!("No styles yet"));
-    }
-    for named in &course.text_styles {
+    // The same list as Text style in Properties: the built-in styles, then the course's.
+    for (i, named) in coursecraft_course::all_text_styles(course)
+        .iter()
+        .enumerate()
+    {
+        if i == coursecraft_course::BUILTIN_TEXT_STYLES.len() {
+            ui.separator();
+        }
         let resp = ui.add_enabled(!boxes.is_empty(), egui::Button::new(&named.name));
         let resp = resp.on_disabled_hover_text(tl!("Text styles apply to text boxes"));
         if !boxes.is_empty() && resp.hovered() {

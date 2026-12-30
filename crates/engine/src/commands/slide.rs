@@ -101,6 +101,29 @@ pub(super) fn scene_update(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(Json::Null)
 }
 
+/// Put a scene at another place in the course. An index past the end is the end.
+pub(super) fn scene_move(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "scene.move";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "scene")?;
+    let index: usize = req(C, p, "index")?;
+    let from = s
+        .course
+        .scenes
+        .iter()
+        .position(|sc| sc.id == sid)
+        .ok_or_else(|| EngineError::NotFound(format!("scene {sid:?} does not exist")))?;
+    let to = index.min(s.course.scenes.len().saturating_sub(1));
+    if to == from {
+        s.skip_undo = true;
+        return Ok(Json::Null);
+    }
+    let scene = s.course.scenes.remove(from);
+    s.course.scenes.insert(to, scene);
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
 pub(super) fn scene_delete(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "scene.delete";
     let was_valid = s.is_playable();
@@ -3876,9 +3899,6 @@ struct Placeholder {
     frame: Rect,
 }
 
-const PLACEHOLDER_TITLE: &str = "Click to add a title";
-const PLACEHOLDER_TEXT: &str = "Click to add text";
-
 /// The full list of layout names `slide.add_from_layout` accepts.
 const LAYOUTS: [&str; 6] = [
     "blank",
@@ -4018,12 +4038,8 @@ fn layout_objects(layout: &str, slide: &Slide, size: Size, theme: &Theme) -> Vec
             role => layout_text(
                 next(p.prefix),
                 p.name,
-                if role == LayoutRole::Title {
-                    PLACEHOLDER_TITLE
-                } else {
-                    PLACEHOLDER_TEXT
-                }
-                .to_owned(),
+                // Empty until the author writes: a prompt here would show to the learner.
+                String::new(),
                 layout_font_size(role, p.frame),
                 p.frame,
                 theme,
@@ -4168,7 +4184,7 @@ pub(super) fn course_import_outline(s: &mut Session, p: &Json) -> Result<Json> {
     // add, so no undo step rather than an empty one.
     if outline.slides().next().is_none() {
         s.skip_undo = true;
-        return Ok(json!({ "scenes": 0, "slides": 0, "first_slide": null }));
+        return Ok(json!({ "scenes": 0, "slides": 0, "first_slide": null, "body_in_notes": 0 }));
     }
 
     let scene_at = insertion_point(s, after.as_deref())?;
@@ -4188,6 +4204,7 @@ pub(super) fn course_import_outline(s: &mut Session, p: &Json) -> Result<Json> {
 
     let mut imported_scenes = 0usize;
     let mut imported_slides = 0usize;
+    let mut body_in_notes = 0usize;
     let mut first_slide: Option<String> = None;
     let mut taken: BTreeSet<String> = s.course.taken_slide_ids().map(str::to_owned).collect();
     let mut taken_scenes: BTreeSet<String> =
@@ -4201,14 +4218,10 @@ pub(super) fn course_import_outline(s: &mut Session, p: &Json) -> Result<Json> {
             if first_slide.is_none() {
                 first_slide = Some(id.clone());
             }
-            slides.push(outline_slide(
-                os,
-                &id,
-                &s.course,
-                &theme,
-                size,
-                anchor_master.clone(),
-            ));
+            let (slide, moved) =
+                outline_slide(os, &id, &s.course, &theme, size, anchor_master.clone());
+            slides.push(slide);
+            body_in_notes += usize::from(moved);
             imported_slides += 1;
         }
         if slides.is_empty() {
@@ -4231,6 +4244,7 @@ pub(super) fn course_import_outline(s: &mut Session, p: &Json) -> Result<Json> {
         "scenes": imported_scenes,
         "slides": imported_slides,
         "first_slide": first_slide,
+        "body_in_notes": body_in_notes,
     }))
 }
 
@@ -4274,8 +4288,168 @@ fn insertion_point(s: &Session, after: Option<&str>) -> Result<usize> {
     Ok(s.course.scenes.len())
 }
 
-/// Build one slide from an outline slide: the title layout or the
-/// title-and-content layout, with notes and an optional graded question.
+/// The layout for an imported slide with a body or a question: the master `anchor` when it has
+/// a title above one large box, else the first layout of its family that does, else `anchor`.
+fn outline_master(course: &Course, anchor: Option<String>) -> Option<String> {
+    let anchor = anchor?;
+    let fits = |id: &str| {
+        let slide = blank_master(String::new(), String::new(), Some(id.to_owned()));
+        let (titles, others): (Vec<&Object>, Vec<&Object>) = course
+            .slide_placeholders(&slide)
+            .into_iter()
+            .filter(|o| !o.editor_hidden)
+            .partition(|o| o.placeholder == Some(PlaceholderKind::Title));
+        match (titles.last(), others.as_slice()) {
+            (Some(title), [body]) => {
+                matches!(body.kind, ObjectKind::Text { .. })
+                    && title.frame.y + title.frame.h <= body.frame.y
+                    && body.frame.h >= course.slide_size.h as f32 * 0.4
+            }
+            _ => false,
+        }
+    };
+    if fits(&anchor) {
+        return Some(anchor);
+    }
+    builtin_designs::top_master(course, Some(&anchor))
+        .and_then(|top| {
+            course
+                .layouts_of(&top)
+                .find(|layout| fits(&layout.id))
+                .map(|layout| layout.id.clone())
+        })
+        .or(Some(anchor))
+}
+
+/// Put `lines` in a text object: several lines are a bulleted list.
+fn set_outline_text(object: &mut Object, lines: &[String]) {
+    if let ObjectKind::Text {
+        text,
+        runs,
+        paragraphs,
+        ..
+    } = &mut object.kind
+    {
+        let given = paragraphs.first().cloned();
+        *text = lines.join("\n");
+        runs.clear();
+        *paragraphs = if lines.len() >= 2 {
+            let bullet = coursecraft_course::Paragraph {
+                list: coursecraft_course::ListKind::Bullet,
+                ..given.unwrap_or_default()
+            };
+            vec![bullet; lines.len()]
+        } else {
+            given.into_iter().collect()
+        };
+    }
+}
+
+/// The object that fills the text place `place` with `lines`.
+fn fill_outline_place(place: &Object, lines: &[String]) -> Object {
+    let mut object = place.clone();
+    object.placeholder = None;
+    object.former_group = None;
+    object.phone = None;
+    object.states.clear();
+    object.initial_state = "normal".into();
+    object.entrance = None;
+    object.exit = None;
+    object.motion_paths.clear();
+    object.emphasis.clear();
+    object.focus_order = None;
+    object.decorative = false;
+    object.description = None;
+    object.group = None;
+    object.panel = None;
+    object.drag = None;
+    object.locked = false;
+    set_outline_text(&mut object, lines);
+    object
+}
+
+/// The room text of `size` needs, as a height in slide units, wrapped to `width`.
+fn outline_text_height(lines: &[String], size: f32, width: f32) -> f32 {
+    let wrapped: f32 = lines
+        .iter()
+        .map(|line| {
+            let em: f32 = line
+                .chars()
+                .map(|c| if u32::from(c) >= 0x1100 { 1.0 } else { 0.55 })
+                .sum();
+            (em * size / width.max(1.0)).ceil().max(1.0)
+        })
+        .sum();
+    wrapped * size * 1.4 + 16.0
+}
+
+/// Show an imported question slide's body between the question and its answers. Returns whether
+/// there was room for the text and for every answer; the slide is unchanged when there was not.
+fn place_question_body(slide: &mut Slide, lines: &[String], theme: &Theme, size: Size) -> bool {
+    const GAP: f32 = 12.0;
+    let (w, h) = (size.w as f32, size.h as f32);
+    let Some(layout) = coursecraft_course::question_layout::question_layout(slide, w, h, &[])
+    else {
+        return false;
+    };
+    let Some(question) = &slide.question else {
+        return false;
+    };
+    let top = layout
+        .grid
+        .row_top
+        .max(layout.prompt.y + layout.prompt.h + GAP);
+    let area = Rect {
+        x: layout.grid.row_x,
+        y: top,
+        w: layout.grid.row_w,
+        h: layout.grid.bottom - top,
+    };
+    let row_size = question.answer_style.as_ref().map_or(20.0, |s| s.size);
+    let row_h = question
+        .choices
+        .iter()
+        .map(|c| outline_text_height(std::slice::from_ref(&c.text), row_size, area.w - 64.0))
+        .fold(40.0_f32, f32::max);
+    let rows = (row_h + 4.0) * question.choices.len() as f32;
+    let Some((font, text_h)) = [20.0_f32, 18.0, 16.0].into_iter().find_map(|font| {
+        let text_h = outline_text_height(lines, font, area.w - 48.0);
+        (text_h + GAP + rows <= area.h).then_some((font, text_h))
+    }) else {
+        return false;
+    };
+    let id = fresh_id("text", slide.local_ids());
+    let mut body = layout_text(
+        id,
+        "Text",
+        String::new(),
+        font,
+        Rect { h: text_h, ..area },
+        theme,
+        false,
+    );
+    if let (ObjectKind::Text { style, .. }, Some(answers)) =
+        (&mut body.kind, &question.answer_style)
+    {
+        style.font.clone_from(&answers.font);
+        style.weight = answers.weight;
+        style.color = answers.color.clone();
+    }
+    set_outline_text(&mut body, lines);
+    slide.objects.insert(0, body);
+    if let Some(question) = &mut slide.question {
+        question.answers_frame = Some(Rect {
+            y: area.y + text_h + GAP,
+            h: area.h - text_h - GAP,
+            ..area
+        });
+    }
+    true
+}
+
+/// Build one slide from an outline slide: its title and body fill the layout's places, or
+/// boxes of their own when it has none, with notes and an optional graded question. Also
+/// returns whether a question slide's body had to go to the notes.
 fn outline_slide(
     os: &OutlineSlide,
     id: &str,
@@ -4283,16 +4457,11 @@ fn outline_slide(
     theme: &Theme,
     size: Size,
     master: Option<String>,
-) -> Slide {
-    // A question slide uses the question layout: the visible prompt is the
-    // question, its body is ignored, and `question.insert`'s button and
-    // feedback layers are added below.
-    let layout = if os.question.is_some() {
-        "question"
-    } else if os.body.is_empty() {
-        "title"
+) -> (Slide, bool) {
+    let master = if os.question.is_some() || !os.body.is_empty() {
+        outline_master(course, master)
     } else {
-        "title_content"
+        master
     };
     let mut slide = Slide {
         hide_from_menu: false,
@@ -4324,67 +4493,77 @@ fn outline_slide(
         player: None,
         pack: String::new(),
     };
-    // Fill the layout's own placeholders so the slide keeps one text object per
-    // role (the title and, when there is body text, the content box).
-    let placeholders = layout_placeholders(layout, size);
-    let mut body_text = String::new();
-    let mut bullet_count = 0usize;
-    if os.question.is_none() {
-        if os.body.len() >= 2 {
-            body_text = os.body.join("\n");
-            bullet_count = os.body.len();
-        } else if let Some(line) = os.body.first() {
-            body_text.push_str(line);
-        }
+    let Some(q) = &os.question else {
+        outline_texts(&mut slide, os, course, theme, size);
+        return (slide, false);
+    };
+    let mut question = outline_question(q);
+    course.question_defaults.apply(&mut question);
+    slide.question = Some(question);
+    add_feedback_layers(&mut slide, theme, size);
+    super::feedback_layouts::fill_detached(
+        course,
+        &mut slide,
+        &[
+            coursecraft_course::FeedbackKind::Correct,
+            coursecraft_course::FeedbackKind::Incorrect,
+        ],
+    );
+    if !course.bar_submits(&slide) {
+        add_submit_button(&mut slide, theme, size);
     }
-    slide.objects = layout_objects(layout, &slide, size, theme);
-    for (object, placeholder) in slide.objects.iter_mut().zip(placeholders) {
-        let fill = match placeholder.role {
-            LayoutRole::Title => &os.title,
-            LayoutRole::Content => &body_text,
+    course.fit_question_to_layout(&mut slide, false);
+    if os.body.is_empty() || place_question_body(&mut slide, &os.body, theme, size) {
+        return (slide, false);
+    }
+    if !slide.notes.is_empty() {
+        slide.notes.push_str("\n\n");
+    }
+    slide.notes.push_str(&os.body.join("\n"));
+    (slide, true)
+}
+
+/// Put an imported slide's title and body on it.
+fn outline_texts(slide: &mut Slide, os: &OutlineSlide, course: &Course, theme: &Theme, size: Size) {
+    let text_place = |place: Option<&Object>| {
+        place
+            .filter(|o| matches!(o.kind, ObjectKind::Text { .. }))
+            .cloned()
+    };
+    let title_place = text_place(course.slide_title_placeholder(slide));
+    let body_place = text_place(course.slide_body_placeholder(slide));
+    let layout = if os.body.is_empty() {
+        "title"
+    } else {
+        "title_content"
+    };
+    let boxes = layout_objects(layout, slide, size, theme);
+    for (mut object, spec) in boxes.into_iter().zip(layout_placeholders(layout, size)) {
+        let (place, lines) = match spec.role {
+            LayoutRole::Title => (&title_place, std::slice::from_ref(&os.title)),
+            LayoutRole::Content => (&body_place, os.body.as_slice()),
             LayoutRole::Media => continue,
         };
-        if let ObjectKind::Text {
-            text,
-            runs,
-            paragraphs,
-            ..
-        } = &mut object.kind
+        if let Some(place) = place {
+            slide.objects.push(fill_outline_place(place, lines));
+            continue;
+        }
+        // A box of its own goes below the title's place.
+        if spec.role == LayoutRole::Content
+            && let Some(title) = &title_place
         {
-            text.clone_from(fill);
-            runs.clear();
-            if placeholder.role == LayoutRole::Content {
-                if bullet_count >= 2 {
-                    *paragraphs = (0..bullet_count)
-                        .map(|_| coursecraft_course::Paragraph {
-                            list: coursecraft_course::ListKind::Bullet,
-                            ..coursecraft_course::Paragraph::default()
-                        })
-                        .collect();
-                } else {
-                    paragraphs.clear();
-                }
+            let top = title.frame.y + title.frame.h + 16.0;
+            let room = size.h as f32 - LAYOUT_MARGIN - top;
+            if room >= size.h as f32 * 0.25 {
+                object.frame = layout_rect(title.frame.x, top, title.frame.w, room, size);
             }
         }
-    }
-    if let Some(q) = &os.question {
-        let mut question = outline_question(q);
-        course.question_defaults.apply(&mut question);
-        slide.question = Some(question);
-        add_feedback_layers(&mut slide, theme, size);
-        super::feedback_layouts::fill_detached(
-            course,
-            &mut slide,
-            &[
-                coursecraft_course::FeedbackKind::Correct,
-                coursecraft_course::FeedbackKind::Incorrect,
-            ],
-        );
-        if !course.bar_submits(&slide) {
-            add_submit_button(&mut slide, theme, size);
+        set_outline_text(&mut object, lines);
+        if slide.local_ids().any(|id| id == object.id) {
+            object.id = fresh_id("text", slide.local_ids());
         }
+        slide.objects.push(object);
     }
-    slide
 }
 
 /// A multiple-choice question from an outline question. Choices get ids `a`,
@@ -5970,15 +6149,16 @@ fn build_certificate_slide(id: &str, theme: &Theme, size: Size) -> Slide {
         frame(0.10, 0.76, 0.80, 0.05),
     );
 
-    let margin = 40.0;
+    // Clear of the border, whose corner is at 95 % of the slide.
+    let inset = 28.0;
     let button_id = fresh_id("print", slide.local_ids());
     slide.objects.push(results_button(
         button_id.clone(),
         "Print",
         theme.accent.clone(),
         Rect {
-            x: (w - margin - 160.0).max(0.0),
-            y: (h - margin - 48.0).max(0.0),
+            x: (w * 0.95 - inset - 160.0).max(0.0),
+            y: (h * 0.95 - inset - 48.0).max(0.0),
             w: 160.0,
             h: 48.0,
         },

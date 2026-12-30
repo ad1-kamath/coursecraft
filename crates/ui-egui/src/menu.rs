@@ -2555,7 +2555,7 @@ fn render_align_actions(
 ) {
     for (label, edge) in [
         ("Align left", "left"),
-        ("Align center", "center"),
+        ("Align centre", "center"),
         ("Align right", "right"),
         ("Align top", "top"),
         ("Align middle", "middle"),
@@ -2821,9 +2821,12 @@ fn render_extra_category_items(
             ui.close();
         }
         ui.separator();
-        let audio_off = state_locked || master;
+        let audio_window = editor.audio_window_open();
+        let audio_off = state_locked || master || audio_window;
         let audio_tip = if master {
             tl!("Not available in Master View")
+        } else if audio_window && !state_locked {
+            tl!(crate::audio_ai::AUDIO_WINDOW_OPEN)
         } else {
             state_tip
         };

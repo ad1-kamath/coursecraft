@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, HashMap};
 #[must_use]
 pub fn value_kind_name(kind: ValueKind) -> &'static str {
     match kind {
-        ValueKind::Bool => "Boolean",
+        ValueKind::Bool => "True/false",
         ValueKind::Number => "Number",
         ValueKind::Text => "Text",
     }

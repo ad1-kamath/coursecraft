@@ -153,7 +153,6 @@
 	A draw slide has no question of its own	டிரா ஸ்லைடுக்கு சொந்தக் கேள்வி கிடையாது
 	A draw slide has no question.	டிரா ஸ்லைடுக்குக் கேள்வி கிடையாது.
 	A failed quiz shows as failed, even after the course was completed.	க்விஸ் தோற்றால், கோர்ஸ் முடிந்த பிறகும் “தோல்வி” என்றே காட்டும்.
-	A file is kept as it is when re-encoding would not make it smaller. Resources are never re-encoded.	மீண்டும் என்கோட் செய்தால் ஃபைல் சிறியதாகாவிட்டால், அது அப்படியே வைக்கப்படும். ரிசோர்ஸ்கள் ஒருபோதும் மீண்டும் என்கோட் செய்யப்படாது.
 	A free, natural-sounding voice that runs on this computer, with no account and no internet once downloaded. It makes audio slower than real time.	ஒருமுறை பதிவிறக்கியதும் கணக்கோ இணையமோ இல்லாமல் இந்தக் கணினியிலேயே இயங்கும் இலவச, இயல்பான குரல். ஆடியோ உருவாக்க சற்று அதிக நேரம் எடுக்கும்.
 	A friendly look: cream pages, soft rounded shapes and two warm accents.	இனிமையான தோற்றம்: கிரீம் நிறப் பக்கங்கள், மென்மையான வளைமூலை வடிவங்கள், இரண்டு இதமான அக்சென்ட் நிறங்கள்.
 	A labelled dot with a short note.	சிறு குறிப்புடன் லேபிள் உள்ள புள்ளி.
@@ -411,7 +410,7 @@
 	Align bullets to cues	புல்லட்களை க்யூக்களுடன் சீரமை
 	Align cell text to the bottom of the cell.	செல் டெக்ஸ்ட்டை செல்லின் கீழே சீரமைக்கவும்.
 	Align cell text to the top of the cell.	செல் டெக்ஸ்ட்டை செல்லின் மேலே சீரமைக்கவும்.
-	Align center	மையமாகச் சீரமை
+	Align centre	மையமாகச் சீரமை
 	Align left	இடதுபுறம் சீரமை
 	Align middle	நடுவில் சீரமை
 	Align objects	ஆப்ஜெக்ட்களைச் சீரமை
@@ -717,7 +716,6 @@
 	Body text sample	உள்ளடக்க டெக்ஸ்ட் மாதிரி
 	Bold	தடித்த
 	Book	புத்தகம்
-	Boolean	பூலியன்
 	Border diagram	பார்டர் வரைபடம்
 	Borders	பார்டர்கள்
 	Bottom	கீழ்
@@ -768,7 +766,6 @@
 	Button Styles	பட்டன் ஸ்டைல்கள்
 	Button Tools	பட்டன் கருவிகள்
 	Button label	பட்டன் லேபிள்
-	Button set	பட்டன் தொகுப்பு
 	Button text style is shared by all states	பட்டன் டெக்ஸ்ட் ஸ்டைல் எல்லா ஸ்டேட்களுக்கும் பொது
 	Buttons	பட்டன்கள்
 	Buttons with the same set name act as radio buttons: choosing one deselects the others.	ஒரே தொகுப்புப் பெயர் உள்ள பட்டன்கள் ரேடியோ பட்டன்கள் போல வேலை செய்யும்: ஒன்றைத் தேர்ந்தெடுத்தால் மற்றவை நீங்கும்.
@@ -807,7 +804,7 @@
 	Cannot delete state	ஸ்டேட்டை நீக்க முடியாது
 	Cannot divide by zero	பூஜ்ஜியத்தால் வகுக்க முடியாது
 	Canvas	கேன்வாஸ்
-	Capitalize Each Word	ஒவ்வொரு வார்த்தையின் முதல் எழுத்தும் பெரிது
+	Capitalise Each Word	ஒவ்வொரு வார்த்தையின் முதல் எழுத்தும் பெரிது
 	Caps	முனைகள்
 	Caption	கேப்ஷன்
 	Caption file not found in the media library.	மீடியா லைப்ரரியில் கேப்ஷன் ஃபைல் கிடைக்கவில்லை.
@@ -833,9 +830,8 @@
 	Cell Margins	செல் ஓரங்கள்
 	Cell Size	செல் அளவு
 	Cent	சென்ட்
-	Center	மையம்
-	Center Vertically	செங்குத்தாக நடுவில் வை
 	Centre	மையம்
+	Centre Vertically	செங்குத்தாக நடுவில் வை
 	Centre X	மையம் X
 	Centre Y	மையம் Y
 	Centre cell text vertically within the cell.	செல் டெக்ஸ்ட்டை செல்லுக்குள் செங்குத்தாக நடுவில் வைக்கவும்.
@@ -1085,7 +1081,6 @@
 	Collapse section	பகுதியைச் சுருக்கு
 	Collapse weights for {family}	{family}-இன் தடிமன்களைச் சுருக்கு
 	Collate	ஒன்றிணைப்பு
-	Color	நிறம்
 	Colour	நிறம்
 	Colour pulse	நிறத் துடிப்பு
 	Colour ring	வண்ண வளையம்
@@ -1370,7 +1365,7 @@
 	Cue {n}: invalid end time.	க்யூ {n}: முடிவு நேரம் தவறு.
 	Cue {n}: invalid start time.	க்யூ {n}: தொடக்க நேரம் தவறு.
 	Cue: {name}	க்யூ: {name}
-	Cue: {name} ({ms} ms)	க்யூ: {name} ({ms} ms)
+	Cue: {name} ({time})	க்யூ: {name} ({time})
 	Cues	க்யூக்கள்
 	Currency sign	நாணயக் குறி
 	Current size (no change).	தற்போதைய அளவு (மாற்றமில்லை).
@@ -1388,7 +1383,7 @@
 	Custom	தனிப்பயன்
 	Custom interactive question graded by slide triggers.	ஸ்லைடு ட்ரிகர்கள் மூலம் கிரேடு தரும் தனிப்பயன் இன்டராக்டிவ் கேள்வி.
 	Custom question (graded by a condition)	கஸ்டம் கேள்வி (நிபந்தனை மூலம் கிரேடு)
-	Customize Quick Access Toolbar	விரைவு அணுகல் கருவிப்பட்டையைத் தனிப்பயனாக்கு
+	Customise Quick Access Toolbar	விரைவு அணுகல் கருவிப்பட்டையைத் தனிப்பயனாக்கு
 	Custom…	தனிப்பயன்…
 	Cut	கட்
 	Cut / Copy / Paste / Select all	கட் / நகலெடு / ஒட்டு / அனைத்தையும் தேர்ந்தெடு
@@ -1747,7 +1742,6 @@
 	Enable quiz grading and passing percentage	க்விஸ் கிரேடிங்கையும் தேர்ச்சி சதவீதத்தையும் இயக்கு
 	Enabled	இயக்கப்பட்டது
 	End	முடிவு
-	End (ms)	முடிவு (ms)
 	End action button	முடிவு செயல் பட்டன்
 	End angle	முடிவுக் கோணம்
 	End empty = to the end of the file	முடிவு காலி = ஃபைலின் இறுதி வரை
@@ -1906,7 +1900,6 @@
 	Field notes	களக் குறிப்புகள்
 	Figure eight	எட்டு வடிவம்
 	File	ஃபைல்
-	File name	ஃபைல் பெயர்
 	File not found: {path}	ஃபைல் கிடைக்கவில்லை: {path}
 	File not in the course. Choose image…	ஃபைல் கோர்ஸில் இல்லை. படத்தைத் தேர்வுசெய்…
 	File open is unavailable in this host	இந்த ஹோஸ்ட்டில் ஃபைல் திறக்க முடியாது
@@ -2205,7 +2198,6 @@
 	Home	முகப்பு
 	Home action button	முகப்பு செயல் பட்டன்
 	Hops up and lands	துள்ளி எழுந்து இறங்கும்
-	Horiz	கிடை.
 	Horizontal	கிடைமட்டம்
 	Horizontal line	கிடைமட்டக் கோடு
 	Horizontal scroll	கிடைமட்டச் சுருள்
@@ -2260,7 +2252,6 @@
 	Image	படம்
 	Image shape	படத்தின் வடிவம்
 	Image {number} of {total}	படம் {number} / {total}
-	Images	படங்கள்
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)	படங்கள் (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)	படங்கள் (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)
 	Import	இம்போர்ட் செய்
@@ -2638,7 +2629,7 @@
 	Light 1	வெளிர் 1
 	Light 2	வெளிர் 2
 	Light 3	வெளிர் 3
-	Light Gray	வெளிர் சாம்பல்
+	Light Grey	வெளிர் சாம்பல்
 	Lightbox	லைட்பாக்ஸ்
 	Lightbox slide	லைட்பாக்ஸ் ஸ்லைடு
 	Lightbox slide cannot be empty	லைட்பாக்ஸ் ஸ்லைடு காலியாக இருக்கக்கூடாது
@@ -2916,8 +2907,8 @@
 	Move the playhead over the selected clip first	முதலில் பிளேஹெட்டைத் தேர்ந்தெடுத்த கிளிப்பின் மேல் நகர்த்தவும்
 	Move the points of the selected freeform.	தேர்ந்தெடுத்த ஃப்ரீஃபார்மின் புள்ளிகளை நகர்த்தவும்.
 	Move the selected object along a path. The arrow lists shapes and Draw Path.	தேர்ந்தெடுத்த ஆப்ஜெக்ட்டை ஒரு பாதையில் நகர்த்து. அம்புக்குறி வடிவங்களையும் “பாதை வரை”யையும் பட்டியலிடும்.
-	Move the timeline of layer {layer} to {ms}ms	{layer} லேயரின் டைம்லைனை {ms}ms-க்கு நகர்த்து
 	Move the timeline of layer {layer} to {point}	{layer} லேயரின் டைம்லைனை நகர்த்து: {point}
+	Move the timeline of layer {layer} to {time}	{layer} லேயரின் டைம்லைனை {time}-க்கு நகர்த்து
 	Move to Scene	சீனுக்கு நகர்த்து
 	Move to bank	வங்கிக்கு நகர்த்து
 	Move to layer	லேயருக்கு நகர்த்து
@@ -2927,8 +2918,8 @@
 	Move up	மேலே நகர்த்து
 	Move {object} along {path}	{object}-ஐ {path} வழியாக நகர்த்து
 	Move {object} back to start	{object}-ஐத் தொடக்கத்துக்குத் திரும்ப நகர்த்து
-	Move {timeline} to {ms}ms	{timeline}-ஐ {ms}ms-க்கு நகர்த்து
 	Move {timeline} to {point}	{timeline}-ஐ நகர்த்து: {point}
+	Move {timeline} to {time}	{timeline}-ஐ {time}-க்கு நகர்த்து
 	Move, tab, float and close the panels. Off keeps them fixed.	பேனல்களை நகர்த்தவும், டேப் ஆக்கவும், மிதக்கவிடவும், மூடவும் முடியும். ஆஃப் செய்தால் அவை நிலையாக இருக்கும்.
 	Move/resize object	ஆப்ஜெக்ட்டை நகர்த்து/அளவு மாற்று
 	Moved and resized objects line up with guides and other objects.	நகர்த்தும், அளவு மாற்றும் ஆப்ஜெக்ட்கள் அளவுகோட்டு வரிகளுடனும் மற்ற ஆப்ஜெக்ட்களுடனும் சீராகும்.
@@ -3122,12 +3113,11 @@
 	No slides yet	இன்னும் ஸ்லைடுகள் இல்லை
 	No spelling dictionary was found for {lang}, so nothing is marked.	{lang} மொழிக்கான எழுத்துப்பிழை அகராதி கிடைக்கவில்லை, எனவே எதுவும் குறிக்கப்படவில்லை.
 	No style	ஸ்டைல் இல்லை
-	No styles yet	ஸ்டைல்கள் இன்னும் இல்லை
 	No suggestions	பரிந்துரைகள் இல்லை
 	No symbol	தடைக் குறியீடு
 	No symbol matches the search.	தேடலுக்குப் பொருந்தும் குறியீடு இல்லை.
 	No target (distractor)	இலக்கு இல்லை (திசைதிருப்பி)
-	No text found to summarize.	சுருக்க டெக்ஸ்ட் எதுவும் இல்லை.
+	No text found to summarise.	சுருக்க டெக்ஸ்ட் எதுவும் இல்லை.
 	No text on this slide to sync.	இந்த ஸ்லைடில் ஒத்திசைக்க டெக்ஸ்ட் இல்லை.
 	No title	தலைப்பு இல்லை
 	No transcript is available for this clip.	இந்தக் கிளிப்புக்கு டிரான்ஸ்கிரிப்ட் இல்லை.
@@ -3261,7 +3251,6 @@
 	On the slide	ஸ்லைடில்
 	On this computer	இந்தக் கணினியில்
 	On this slide	இந்த ஸ்லைடில்
-	On timeline	டைம்லைனில்
 	On touch screens, swipe left for Next and right for Previous.	தொடுதிரைகளில், அடுத்துக்கு இடப்புறமும் முந்தையதற்கு வலப்புறமும் ஸ்வைப் செய்யவும்.
 	Once completed, the course stays completed; a failed quiz still records its score.	ஒருமுறை முடிந்தால் கோர்ஸ் முடிந்ததாகவே இருக்கும்; தோற்ற க்விஸின் ஸ்கோரும் பதிவாகும்.
 	Once open, the course plays on without a connection. It cannot be opened from the LMS without one.	ஒருமுறை திறந்ததும், இணைப்பு இல்லாமலும் கோர்ஸ் தொடர்ந்து இயங்கும். இணைப்பு இல்லாமல் அதை LMS-இலிருந்து திறக்க முடியாது.
@@ -3273,7 +3262,6 @@
 	One per target	ஒரு இலக்குக்கு ஒன்று
 	One quarter	கால்
 	One way takes {seconds} s	ஒரு திசைக்கு {seconds} வி ஆகும்
-	Only a relative path can move on: turn Relative on	சார்புப் பாதையால் மட்டுமே தொடர முடியும்: “சார்புடைய” என்பதை ஆன் செய்யவும்
 	Only available for Tablet or Phone	டேப்லெட் அல்லது ஃபோனுக்கு மட்டுமே கிடைக்கும்
 	Only clips have captions in this language. Remove them in the clip's properties.	கிளிப்புகளுக்கு மட்டுமே இந்த மொழியில் கேப்ஷன்கள் உள்ளன. கிளிப்பின் பண்புகளில் அவற்றை நீக்கவும்.
 	Only if a condition is true	ஒரு நிபந்தனை உண்மையானால் மட்டும்
@@ -3412,8 +3400,6 @@
 	PDF for review…	மதிப்பாய்வுக்கு PDF…
 	PNG	PNG
 	PNG image (*.png)	PNG படம் (*.png)
-	Package size: {before} → about {after}	பேக்கேஜ் அளவு: {before} → சுமார் {after}
-	Package size: {size}	பேக்கேஜ் அளவு: {size}
 	Padding	உள் இடைவெளி
 	Pair left	ஜோடியின் இடது பக்கம்
 	Pair prompts on the left with matching items on the right.	இடப்புறக் குறிப்புகளை வலப்புறப் பொருந்தும் உருப்படிகளுடன் இணைக்கவும்.
@@ -3449,7 +3435,6 @@
 	Paste Special	சிறப்பாக ஒட்டு
 	Paste Special…	சிறப்பாக ஒட்டு…
 	Paste a document first	முதலில் ஒரு ஆவணத்தை ஒட்டவும்
-	Paste an outline: `#` starts a scene, `##` a slide, `-` a body line, `>` speaker notes, `?` a question and `[x]` / `[ ]` its choices.	ஒரு அவுட்லைனை ஒட்டவும்: `#` சீன், `##` ஸ்லைடு, `-` உள்ளடக்க வரி, `>` பேச்சாளர் குறிப்புகள், `?` கேள்வி, `[x]` / `[ ]` அதன் தேர்வுகள்.
 	Paste as	இப்படி ஒட்டு
 	Paste chart data	சார்ட் தரவை ஒட்டு
 	Paste clipboard items using the destination theme formatting.	இங்குள்ள தீம் ஃபார்மேட்டிங்கில் கிளிப்போர்டு உருப்படிகளை ஒட்டவும்.
@@ -3500,7 +3485,6 @@
 	Pause timer	டைமரை இடைநிறுத்து
 	Pause timer {timer}	{timer} டைமரை இடைநிறுத்து
 	Pause {timeline}	{timeline} இயக்கத்தை இடைநிறுத்து
-	Peak resume data: {peak} / {limit} chars	உச்சத் தொடரும் தரவு: {peak} / {limit} எழுத்துகள்
 	Peek in	எட்டிப் பார்த்து உள்ளே
 	Peek out	எட்டிப் பார்த்து வெளியே
 	Pen	பேனா
@@ -3824,8 +3808,6 @@
 	Regroup	மீண்டும் குரூப் செய்
 	Regular	வழக்கமானது
 	Rejected rows: {n}	நிராகரித்த வரிசைகள்: {n}
-	Relative	சார்புடைய
-	Relative, orient, reverse and play back for the object's motion path.	ஆப்ஜெக்ட்டின் நகர்வுப் பாதைக்கு: சார்புடையது, திருப்பம், தலைகீழ், பின்னோக்கி ப்ளே.
 	Remainder (modulo)	மீதி (modulo)
 	Remove	நீக்கு
 	Remove All Cue Points	எல்லா க்யூ புள்ளிகளையும் நீக்கு
@@ -4258,8 +4240,6 @@
 	Select a clip on this timeline first	முதலில் இந்த டைம்லைனில் ஒரு கிளிப்பைத் தேர்ந்தெடுக்கவும்
 	Select a copy of a component to see what it follows	ஒரு காம்போனென்ட்டின் நகல் எதைப் பின்பற்றுகிறது என்று காண அதைத் தேர்ந்தெடுக்கவும்
 	Select a draw slide to change its bank and count	வங்கியையும் எண்ணிக்கையையும் மாற்ற ஒரு டிரா ஸ்லைடைத் தேர்ந்தெடுக்கவும்
-	Select a file to replace	மாற்ற ஒரு ஃபைலைத் தேர்ந்தெடுக்கவும்
-	Select a file to save	சேமிக்க ஒரு ஃபைலைத் தேர்ந்தெடுக்கவும்
 	Select a former group member with at least one other former member on this layer	இந்த லேயரில் குறைந்தது இன்னொரு பழைய உறுப்பினருடன் ஒரு பழைய குரூப் உறுப்பினரைத் தேர்ந்தெடுக்கவும்
 	Select a group first	முதலில் ஒரு குரூப்பைத் தேர்ந்தெடுக்கவும்
 	Select a layer first	முதலில் ஒரு லேயரைத் தேர்ந்தெடுக்கவும்
@@ -4330,7 +4310,6 @@
 	Select an object to delete	நீக்க ஒரு ஆப்ஜெக்ட்டைத் தேர்ந்தெடுக்கவும்
 	Select an object to duplicate	நகலாக்க ஒரு ஆப்ஜெக்ட்டைத் தேர்ந்தெடுக்கவும்
 	Select an object with a motion path	நகர்வுப் பாதை உள்ள ஒரு ஆப்ஜெக்ட்டைத் தேர்ந்தெடுக்கவும்
-	Select an unused file to delete	நீக்கப் பயன்படாத ஒரு ஃபைலைத் தேர்ந்தெடுக்கவும்
 	Select anything to edit it here.	இங்கே திருத்த எதையாவது தேர்ந்தெடுக்கவும்.
 	Select at least one matched item to sync.	ஒத்திசைக்கக் குறைந்தது ஒரு பொருந்திய உருப்படியைத் தேர்ந்தெடுக்கவும்.
 	Select at least one question to insert.	செருக குறைந்தது ஒரு கேள்வியைத் தேர்ந்தெடுக்கவும்.
@@ -4410,7 +4389,7 @@
 	Set case sensitive	பெரிய/சிறிய எழுத்து வேறுபாட்டை அமை
 	Set chart data	சார்ட் டேட்டாவை அமை
 	Set chart options	சார்ட் விருப்பங்களை அமை
-	Set chart series color	சார்ட் சீரிஸ் நிறத்தை அமை
+	Set chart series colour	சார்ட் சீரிஸ் நிறத்தை அமை
 	Set comment status	கருத்தின் நிலையை அமை
 	Set default shape	இயல்பு வடிவத்தை அமை
 	Set drag	இழுத்தலை அமை
@@ -4704,7 +4683,6 @@
 	Slides can't be pasted as text	ஸ்லைடுகளை டெக்ஸ்ட்டாக ஒட்ட முடியாது
 	Slides from Outline…	அவுட்லைனிலிருந்து ஸ்லைடுகள்…
 	Slides from a .pptx file.	.pptx ஃபைலிலிருந்து ஸ்லைடுகள்.
-	Slides from a text or Markdown document.	டெக்ஸ்ட் அல்லது Markdown ஆவணத்திலிருந்து ஸ்லைடுகள்.
 	Slides from outline	அவுட்லைனிலிருந்து ஸ்லைடுகள்
 	Slides from outline…	அவுட்லைனிலிருந்து ஸ்லைடுகள்…
 	Slides in the menu	மெனுவில் உள்ள ஸ்லைடுகள்
@@ -4723,7 +4701,7 @@
 	Snap moved and resized objects to the grid.	நகர்த்தும், அளவு மாற்றும் ஆப்ஜெக்ட்களை கிரிட்டுடன் ஒட்டவும்.
 	Snap to Grid	கிரிட்டுடன் ஒட்டு
 	Snap to Guides	அளவுகோட்டு வரிகளுடன் ஒட்டு
-	Snap to center	மையத்துடன் ஒட்டு
+	Snap to centre	மையத்துடன் ஒட்டு
 	Snap to grid	கிரிட்டுடன் ஒட்டு
 	Snap to guides	அளவுகோட்டு வரிகளுடன் ஒட்டு
 	Snip diagonal	குறுக்கு மூலை வெட்டிய செவ்வகம்
@@ -4772,7 +4750,7 @@
 	Speak its words again, with the same voice or another	அதன் சொற்களை அதே குரலிலோ வேறு குரலிலோ மீண்டும் பேசவை
 	Special Text	சிறப்பு டெக்ஸ்ட்
 	Specific slide	குறிப்பிட்ட ஸ்லைடு
-	Specific time (ms)	குறிப்பிட்ட நேரம் (ms)
+	Specific time	குறிப்பிட்ட நேரம்
 	Speech Models…	பேச்சு மாடல்கள்…
 	Speech bubble	பேச்சுக் குமிழி
 	Speech models on this computer	இந்தக் கணினியில் உள்ள பேச்சு மாடல்கள்
@@ -4800,7 +4778,6 @@
 	Spotlight Tools	ஸ்பாட்லைட் கருவிகள்
 	Spotlight style	ஸ்பாட்லைட் ஸ்டைல்
 	Square	சதுரம்
-	Src	Src
 	Stack	அடுக்கி வை
 	Stacked	அடுக்கியது
 	Stacked bar chart	அடுக்கப்பட்ட பார் சார்ட்
@@ -4813,7 +4790,6 @@
 	Stars and Banners	நட்சத்திரங்களும் பேனர்களும்
 	Start	தொடக்கம்
 	Start "{name}" here	"{name}"-ஐ இங்கே தொடங்கு
-	Start (ms)	தொடக்கம் (ms)
 	Start Section	பகுதியைத் தொடங்கு
 	Start and duration must be numbers.	தொடக்கமும் கால அளவும் எண்களாக இருக்க வேண்டும்.
 	Start angle	தொடக்கக் கோணம்
@@ -4824,7 +4800,6 @@
 	Start over	முதலிலிருந்து தொடங்கு
 	Start screen	தொடக்கத் திரை
 	Start selected objects here	தேர்ந்தெடுத்த ஆப்ஜெக்ட்களை இங்கே தொடங்கு
-	Start the path by itself at its start time. Off: only a trigger starts it.	தொடக்க நேரத்தில் பாதை தானாகத் தொடங்கும். ஆஃப் என்றால் ட்ரிகர் மட்டுமே தொடங்கும்.
 	Start this bullet here	இந்த புல்லட்டை இங்கே தொடங்கு
 	Start time for {name}	{name}-இன் தொடக்க நேரம்
 	Start timer	டைமரைத் தொடங்கு
@@ -5295,7 +5270,6 @@
 	This language has no texts to translate	இந்த மொழியில் மொழிபெயர்க்க டெக்ஸ்ட் எதுவும் இல்லை
 	This language uses a script the bundled font may not draw. The translation will still be saved.	இந்த மொழி பயன்படுத்தும் எழுத்துமுறையை உள்ளமைந்த ஃபான்ட் காட்டாமல் போகலாம். இருந்தாலும் மொழிபெயர்ப்பு சேமிக்கப்படும்.
 	This layer	இந்த லேயர்
-	This layer (owner)	இந்த லேயர் (உரிமையாளர்)
 	This layer has no text box	இந்த லேயரில் டெக்ஸ்ட் பாக்ஸ் இல்லை
 	This look has a problem that stops it being saved as a pack.	இந்தத் தோற்றத்தில் உள்ள ஒரு பிரச்சனையால் பேக்காகச் சேமிக்க முடியவில்லை.
 	This object already has the maximum of {max} states. Skipped 1 file.	இந்த ஆப்ஜெக்ட்டில் ஏற்கனவே அதிகபட்சமான {max} ஸ்டேட்கள் உள்ளன. 1 ஃபைல் தவிர்க்கப்பட்டது.
@@ -5376,7 +5350,7 @@
 	Tick the drag items and choose the target each belongs on.	இழுக்கும் உருப்படிகளை டிக் செய்து, ஒவ்வொன்றும் சேர வேண்டிய இலக்கைத் தேர்வுசெய்யவும்.
 	Tick the objects that are answers, then mark the correct one.	பதில்களாக உள்ள ஆப்ஜெக்ட்களை டிக் செய்து, சரியானதைக் குறிக்கவும்.
 	Tile	டைல்
-	Time (ms)	நேரம் (ms)
+	Time	நேரம்
 	Time limit	நேர வரம்பு
 	Timed by	நேரம் தீர்மானிப்பது
 	Timeline	டைம்லைன்
@@ -5608,7 +5582,6 @@
 	Use Destination Theme	இங்குள்ள தீம்-ஐப் பயன்படுத்து
 	Use a rectangular cutout around each target object.	ஒவ்வொரு இலக்கு ஆப்ஜெக்ட்டையும் சுற்றிச் செவ்வகத் துளை பயன்படுத்தவும்.
 	Use a rounded rectangular cutout around each target object.	ஒவ்வொரு இலக்கு ஆப்ஜெக்ட்டையும் சுற்றி வட்டமூலைச் செவ்வகத் துளை பயன்படுத்தவும்.
-	Use a tag such as en, fr or pt-BR.	en, fr அல்லது pt-BR போன்ற குறியீட்டைப் பயன்படுத்தவும்.
 	Use a tag such as fr, en-GB or pt-BR.	fr, en-GB அல்லது pt-BR போன்ற குறியீட்டைப் பயன்படுத்தவும்.
 	Use a text box for an answer	பதிலுக்கு ஒரு டெக்ஸ்ட் பாக்ஸைப் பயன்படுத்தவும்
 	Use an elliptical cutout around each target object.	ஒவ்வொரு இலக்கு ஆப்ஜெக்ட்டையும் சுற்றி நீள்வட்டத் துளை பயன்படுத்தவும்.
@@ -5639,7 +5612,6 @@
 	Use usual corners	வழக்கமான மூலைகளைப் பயன்படுத்து
 	Used as your name on replies in the Comments panel.	கருத்துப் பேனலில் பதில்களில் உங்கள் பெயராக வரும்.
 	Used by	பயன்படுத்துவது
-	Used by screen readers. For example en, fr or pt-BR.	ஸ்கிரீன் ரீடர்கள் பயன்படுத்தும். எடுத்துக்காட்டாக en, fr அல்லது pt-BR.
 	Used by triggers, conditions or objects; remove those uses to change its type	ட்ரிகர்கள், நிபந்தனைகள் அல்லது ஆப்ஜெக்ட்கள் பயன்படுத்துகின்றன; வகையை மாற்ற அவற்றை நீக்கவும்
 	Used by {count}	{count} இடங்களில் பயன்பாடு
 	Used {n} times by triggers, conditions or objects; remove those uses first	ட்ரிகர்கள், நிபந்தனைகள் அல்லது ஆப்ஜெக்ட்கள் {n} முறை பயன்படுத்துகின்றன; முதலில் அவற்றை நீக்கவும்
@@ -5653,7 +5625,6 @@
 	User submits	பயனர் சமர்ப்பிக்கும்போது
 	Uses	பயன்பாடுகள்
 	Uses: {n}	பயன்பாடுகள்: {n}
-	VAlign	செ. சீரமைப்பு
 	VP9 (WebM)	VP9 (WebM)
 	Value	மதிப்பு
 	Value Labels	மதிப்பு லேபிள்கள்
@@ -5676,14 +5647,12 @@
 	Variant name	வகையின் பெயர்
 	Variant {n}	வகை {n}
 	Veil	மங்கல் திரை
-	Veil Color	மங்கல் திரை நிறம்
+	Veil Colour	மங்கல் திரை நிறம்
 	Version History…	பதிப்பு வரலாறு…
 	Version history	பதிப்பு வரலாறு
 	Version history…	பதிப்பு வரலாறு…
 	Version {version}	பதிப்பு {version}
 	Versions to keep	வைத்திருக்கும் பதிப்புகள்
-	Vert 270	செங் 270
-	Vert 90	செங் 90
 	Vertical	செங்குத்து
 	Vertical align	செங்குத்துச் சீரமைப்பு
 	Vertical line	செங்குத்துக் கோடு
@@ -6082,7 +6051,7 @@
 	this scene	இந்த சீன்
 	timeline ends on layer {layer}	{layer} லேயரின் டைம்லைன் முடியும்போது
 	timeline reaches {cue} on layer {layer}	{layer} லேயரின் டைம்லைன் {cue} எட்டும்போது
-	timeline reaches {ms}ms on layer {layer}	{layer} லேயரின் டைம்லைன் {ms}ms-ஐ எட்டும்போது
+	timeline reaches {time} on layer {layer}	{layer} லேயரின் டைம்லைன் {time}-ஐ எட்டும்போது
 	timeline starts on layer {layer}	{layer} லேயரின் டைம்லைன் தொடங்கும்போது
 	timeline target	டைம்லைன் இலக்கு
 	timer {timer} ends	{timer} டைமர் முடியும்போது
@@ -6112,7 +6081,6 @@
 	{collected}…	{collected}…
 	{count}	{count}
 	{count} triggers use "{name}". Deleting this cue also removes those triggers.	{count} ட்ரிகர்கள் "{name}"-ஐப் பயன்படுத்துகின்றன. இந்த க்யூவை நீக்கினால் அந்த ட்ரிகர்களும் நீங்கும்.
-	{count} uses	{count} பயன்பாடுகள்
 	{cur_cols}	{cur_cols}
 	{done} of {total}	{done} / {total}
 	{done} of {total} MB	{total} MB-இல் {done}
@@ -6168,7 +6136,7 @@
 	{master_title} — {layout_title}	{master_title} — {layout_title}
 	{matches} on {slides}	{matches} ({slides})
 	{mb} MB	{mb} MB
-	{media} reaches {ms}ms	{media} {ms}ms-ஐ அடையும்போது
+	{media} reaches {time}	{media} {time}-ஐ அடையும்போது
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (பட்டன் குரூப்)
@@ -6178,7 +6146,6 @@
 	{name} ({count})	{name} ({count})
 	{name} ({kind})	{name} ({kind})
 	{name} ({layer})	{name} ({layer})
-	{name} ({ms} ms)	{name} ({ms} ms)
 	{name} ({role})	{name} ({role})
 	{name} ({slide}): This PDF's folder has other files; the PDF is shown locked down and may not display in Chrome or Edge.	{name} ({slide}): இந்த PDF-இன் ஃபோல்டரில் வேறு ஃபைல்களும் உள்ளன; PDF கட்டுப்பாடுகளுடன் காட்டப்படும், Chrome அல்லது Edge-இல் தெரியாமல் போகலாம்.
 	{name} ({slide}): runs locked down. Tick "Trust this content" if it needs saved progress.	{name} ({slide}): கட்டுப்பாடுகளுடன் இயங்கும். சேமித்த முன்னேற்றம் தேவை என்றால் “இந்த உள்ளடக்கத்தை நம்பு” என்பதை டிக் செய்யவும்.
@@ -6320,8 +6287,7 @@
 	{target} is in an interactive group, so items dropped on it are never counted. Ungroup it or turn the group's interactivity off.	{target} ஒரு இன்டராக்டிவ் குரூப்பில் உள்ளது, அதனால் அதில் போடும் உருப்படிகள் கணக்கில் வராது. குரூப்பைப் பிரிக்கவும் அல்லது அதன் இன்டராக்டிவ் தன்மையை ஆஃப் செய்யவும்.
 	{text} on {background}	{background} மீது {text}
 	{timeline} reaches {cue}	{timeline} {cue} எட்டும்போது
-	{timeline} reaches {ms}ms	{timeline} {ms}ms-ஐ எட்டும்போது
-	{title} ({id})	{title} ({id})
+	{timeline} reaches {time}	{timeline} {time}-ஐ எட்டும்போது
 	{title}: {reason} — needs a manual test	{title}: {reason} — கையால் சோதிக்க வேண்டும்
 	{translated} translated, {attention} need attention.	{translated} மொழிபெயர்க்கப்பட்டன, {attention}-க்குக் கவனம் தேவை.
 	{type}. Uses: {n}	{type}. பயன்பாடுகள்: {n}
@@ -6907,4 +6873,4 @@ timeline target	this layer	இந்த லேயரின் டைம்லை
 timeline target	timeline	டைம்லைன்
 verb	Format	ஃபார்மேட் செய்
 verb	Open…	திற…
-# end-of-catalog 6896
+# end-of-catalog 6862

@@ -405,7 +405,7 @@ fn m100_50_timeline_drag_snap_clamp_first_drag_freeze_and_undo() {
     drag(&mut h, -255.0, egui::Modifiers::SHIFT);
     assert_eq!(starts(&h), Some([0, 645, 1200].as_slice()));
     drag(&mut h, 1100.0, egui::Modifiers::SHIFT);
-    assert_eq!(starts(&h), Some([0, 1200, 1200].as_slice()));
+    assert_eq!(starts(&h), Some([0, 1745, 1745].as_slice()));
 
     let start = bullet_bar(&h, 1).center();
     let end = start - egui::vec2(500.0 * px_per_ms, 0.0);
@@ -421,7 +421,7 @@ fn m100_50_timeline_drag_snap_clamp_first_drag_freeze_and_undo() {
     h.frame(vec![egui::Event::PointerMoved(end)]);
     h.idle_frame();
     assert!(h.editor.ui.timeline.bullet_drag.is_some());
-    assert_eq!(starts(&h), Some([0, 1200, 1200].as_slice()));
+    assert_eq!(starts(&h), Some([0, 1745, 1745].as_slice()));
     let zoom_before = h.editor.ui.timeline.zoom;
     let scroll_before = h.editor.ui.timeline.scroll_x;
     h.frame(vec![
@@ -443,7 +443,7 @@ fn m100_50_timeline_drag_snap_clamp_first_drag_freeze_and_undo() {
     let undo_before_cancel = h.editor.undo_len_for_test();
     h.press(egui::Key::Escape, egui::Modifiers::NONE);
     h.frame(vec![button(end, false)]);
-    assert_eq!(starts(&h), Some([0, 1200, 1200].as_slice()));
+    assert_eq!(starts(&h), Some([0, 1745, 1745].as_slice()));
     assert_eq!(h.editor.undo_len_for_test(), undo_before_cancel);
 }
 

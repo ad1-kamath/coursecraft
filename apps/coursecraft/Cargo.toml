@@ -40,6 +40,8 @@ coursecraft-open-fonts = { workspace = true, features = ["bundled"] }
 coursecraft-cli.workspace = true
 coursecraft-control.workspace = true
 coursecraft-mcp.workspace = true
+# The machine's time zone, for the times in Version History.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 coursecraft-export.workspace = true
 coursecraft-kokoro.workspace = true
 coursecraft-transcribe.workspace = true

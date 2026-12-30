@@ -150,6 +150,7 @@ fn info(
         family_label: family.to_owned(),
         is_aligner,
         requires_aligner,
+        several_languages: false,
         size_bytes,
         licence: licence.to_owned(),
         credit: credit.to_owned(),

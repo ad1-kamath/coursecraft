@@ -4,9 +4,9 @@ use std::collections::BTreeSet;
 
 use coursecraft_course::{
     Action, Animation, Condition, Easing, Event, MAX_MOTION_REPEAT, MOTION_PRESET_SIZE,
-    MOTION_PRESET_SIZE_RANGE, MOTION_SPEED_RANGE, MotionControls, MotionPath, MotionPathRestart,
-    MotionPreset, MotionShape, ObjectKind, Point, Slide, SlideTarget, StateDef, TimelineTarget,
-    Trigger, ValueSource,
+    MOTION_PRESET_SIZE_RANGE, MOTION_SPEED_RANGE, MotionControls, MotionPath, MotionPathClock,
+    MotionPathRestart, MotionPreset, MotionShape, ObjectKind, Point, Slide, SlideTarget, StateDef,
+    TimelineTarget, Trigger, ValueSource,
 };
 use serde_json::{Value as Json, json};
 
@@ -1958,6 +1958,7 @@ pub(super) fn object_add_motion_path(s: &mut Session, p: &Json) -> Result<Json> 
     let reverse: Option<bool> = opt(C, p, "reverse")?;
     let auto_reverse: Option<bool> = opt(C, p, "auto_reverse")?;
     let start_ms: Option<u32> = opt(C, p, "start_ms")?;
+    let clock: Option<MotionPathClock> = opt(C, p, "clock")?;
     let restart: Option<MotionPathRestart> = opt(C, p, "restart")?;
     let repeat: Option<u32> = opt(C, p, "repeat")?;
     let speed_px_s: Option<f32> = opt(C, p, "speed_px_s")?;
@@ -1995,6 +1996,7 @@ pub(super) fn object_add_motion_path(s: &mut Session, p: &Json) -> Result<Json> 
     let id = format!("path{next_num}");
 
     target.motion_paths.push(MotionPath {
+        clock: clock.unwrap_or_default(),
         id: id.clone(),
         start_ms,
         points,
@@ -2039,6 +2041,7 @@ pub(super) fn object_update_motion_path(s: &mut Session, p: &Json) -> Result<Jso
     if let Some(start) = start_ms {
         check_motion_start(C, start)?;
     }
+    let clock: Option<MotionPathClock> = opt(C, p, "clock")?;
     let (points, controls, relative) = match motion_preset_shape(C, p)? {
         Some(shape) => (Some(shape.points), Some(shape.controls), Some(true)),
         None => (points, controls, relative),
@@ -2107,6 +2110,9 @@ pub(super) fn object_update_motion_path(s: &mut Session, p: &Json) -> Result<Jso
     }
     if let Some(start) = start_ms {
         path.start_ms = start;
+    }
+    if let Some(c) = clock {
+        path.clock = c;
     }
     if let Some(r) = restart {
         path.restart = r;

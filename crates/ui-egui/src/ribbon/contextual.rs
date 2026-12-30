@@ -151,8 +151,9 @@ fn media_src(object: &coursecraft_course::Object) -> Option<&str> {
     }
 }
 
-/// Whether `op` can run now, with the reason when it cannot.
-pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
+/// While a state is being edited, only the frame of what it shows and the question panel can
+/// change.
+fn state_editing_allows(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
     if let Some(session) = editor.editing_custom_state() {
         if matches!(op, ContextOp::Frame(_)) && session.selected_extra.is_none() {
             if let Some((s, o)) = one(editor)
@@ -169,6 +170,12 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
             return Err(super::STATE);
         }
     }
+    Ok(())
+}
+
+/// Whether `op` can run now, with the reason when it cannot.
+pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
+    state_editing_allows(editor, op)?;
     let kind = one(editor).map(|(_, o)| &o.kind);
     let need = |ok: bool, reason: &'static str| if ok { Ok(()) } else { Err(reason) };
     match op {
@@ -227,6 +234,9 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
         ),
         ContextOp::VideoControls => video_controls_available(editor),
         ContextOp::MediaVolume => media_volume_available(editor),
+        ContextOp::EditCaptions | ContextOp::AudioEditor if editor.audio_window_open() => {
+            Err(crate::audio_ai::AUDIO_WINDOW_OPEN)
+        }
         ContextOp::EditCaptions | ContextOp::ImportCaptions | ContextOp::MediaCompression => need(
             matches!(
                 kind,

@@ -257,8 +257,8 @@ fn show_add(ui: &mut Ui, course: &Course, runs: &mut Vec<Run>) {
 const SLIDE_HIDDEN: &str = "The learner does not see this entry: its slide has Hide from navigation on (Properties, Slide).";
 /// How far each level is set in.
 const INDENT: f32 = 12.0;
-/// Room the five order buttons take at the end of an entry's first line.
-const ORDER_BUTTONS_WIDTH: f32 = 5.0 * 30.0;
+/// How many buttons end a row's first line.
+const ORDER_BUTTONS: u8 = 5;
 
 fn show_row(
     ui: &mut Ui,
@@ -276,7 +276,9 @@ fn show_row(
             let hint = slide
                 .map_or_else(|| crate::tl!("Title"), slide_name)
                 .to_owned();
-            let width = (ui.available_width() - ORDER_BUTTONS_WIDTH).max(80.0);
+            let width = (ui.available_width()
+                - crate::widgets::icon_buttons_width(ui, ORDER_BUTTONS))
+            .max(80.0);
             let title = crate::widgets::text_field(
                 ui,
                 TextEdit::singleline(&mut row.title)

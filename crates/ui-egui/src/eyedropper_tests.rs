@@ -74,7 +74,7 @@ fn m100_52_theme_dialog_groups_reset_and_recolor_count() {
             .y
     });
     assert!(headings.windows(2).all(|pair| pair[0] < pair[1]));
-    assert!(h.find_text("1 uses").is_some());
+    assert!(h.find_text("1 use").is_some());
     assert!(
         h.find_text("Shared with another colour; only course objects change")
             .is_some()

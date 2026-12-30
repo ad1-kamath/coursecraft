@@ -361,8 +361,11 @@ pub struct TimelineState {
     pub timing_dialog: Option<crate::timeline_timing::TimingDialog>,
     /// Confirmation before removing every cue point of the owner.
     pub pending_clear_cues: Option<crate::timeline_menu::PendingClearCues>,
-    /// How far the track is zoomed in; 1.0 fits the whole duration.
+    /// How far the track is zoomed in; 1.0 fits the whole duration. With the fixed scale it
+    /// follows from the slide's length, and is less than 1.0 for a slide shorter than the panel.
     pub zoom: f32,
+    /// The wheel changed the fixed scale, and the program has not kept it yet.
+    pub(crate) scale_changed: bool,
     /// How far the zoomed track is scrolled, in screen points.
     pub scroll_x: f32,
 
@@ -486,6 +489,7 @@ impl Default for TimelineState {
             timing_dialog: None,
             pending_clear_cues: None,
             zoom: 1.0,
+            scale_changed: false,
             scroll_x: 0.0,
             cached_objects: std::sync::Arc::from([]),
             cached_slide_cues: std::sync::Arc::from([]),
@@ -1216,6 +1220,18 @@ fn render_timeline_header(
                 .x;
             if ui.available_width() >= dur_w + 10.0 {
                 ui.label(coursecraft_render::caption(dur_label).color(p.text_secondary));
+            }
+            // The empty part of the track has the same choice in its menu.
+            if ui.available_width() >= 34.0 {
+                let toggle = crate::widgets::icon_toggle(
+                    ui,
+                    coursecraft_render::Icon::ArrowsOut,
+                    editor.ui.timeline_scale.fixed,
+                    crate::timeline_scale::tip(),
+                );
+                if toggle.clicked() {
+                    crate::timeline_scale::toggle(editor);
+                }
             }
         });
     });
@@ -4640,9 +4656,17 @@ const TIMELINE_MAX_ZOOM: f32 = 20.0;
 
 /// Pinch (or Ctrl+scroll) over the timeline zooms around the pointer, and a
 /// sideways two-finger swipe (or Shift+scroll) pans once it is zoomed in.
-fn zoom_and_scroll_track(editor: &mut Editor, ui: &Ui, area: Rect, track: Rect) {
-    let state = &mut editor.ui.timeline;
+///
+/// With the fixed scale a second is as long on every slide, so the zoom goes both ways and a
+/// short slide can end before the panel does.
+fn zoom_and_scroll_track(editor: &mut Editor, ui: &Ui, area: Rect, track: Rect, duration_ms: u32) {
     let width = track.width();
+    let scale = &mut editor.ui.timeline_scale;
+    let state = &mut editor.ui.timeline;
+    if scale.fixed {
+        state.zoom = scale.zoom(duration_ms, width);
+    }
+    let mut zooming = false;
     if ui.rect_contains_pointer(area)
         && state.active_drag.is_none()
         && state.group_drag.is_none()
@@ -4657,7 +4681,15 @@ fn zoom_and_scroll_track(editor: &mut Editor, ui: &Ui, area: Rect, track: Rect) 
             )
         });
         if delta.is_finite() && delta > 0.0 && (delta - 1.0).abs() >= 0.0001 {
-            let zoom = (state.zoom * delta).clamp(1.0, TIMELINE_MAX_ZOOM);
+            let zoom = if scale.fixed {
+                scale.points_per_s =
+                    crate::TimelineScale::points_for(state.zoom * delta, duration_ms, width);
+                state.scale_changed = true;
+                zooming = true;
+                scale.zoom(duration_ms, width)
+            } else {
+                (state.zoom * delta).clamp(1.0, TIMELINE_MAX_ZOOM)
+            };
             let anchor = pointer
                 .map_or(0.0, |pos| pos.x - track.min.x)
                 .clamp(0.0, width);
@@ -4676,6 +4708,12 @@ fn zoom_and_scroll_track(editor: &mut Editor, ui: &Ui, area: Rect, track: Rect) 
     } else {
         0.0
     };
+    // Kept once the wheel rests, not at every step of it.
+    if zooming {
+        ui.ctx().request_repaint();
+    } else if state.scale_changed {
+        crate::timeline_scale::remember(editor);
+    }
 }
 
 /// Render the Timeline bottom panel, with the Slide Layers panel on its right.
@@ -5393,7 +5431,7 @@ pub(crate) fn show_timeline_content(
         ),
     );
     let visible_track = track_rect;
-    zoom_and_scroll_track(editor, ui, total_area, visible_track);
+    zoom_and_scroll_track(editor, ui, total_area, visible_track, duration_ms);
     // The horizontal scrollbar runs under the track, below the rows.
     let hscroll_top = total_area.max.y - crate::timeline_bars::TIMELINE_HSCROLL_HEIGHT;
     let hscroll_rect = Rect::from_min_max(

@@ -237,9 +237,11 @@ pub(crate) fn output_quality_section(
     };
     form.row(ui, "", |ui, _| {
         let (before, after) = sizes;
+        let player = editor.player_size.map_or(0, |size| size());
+        let (before, after) = (before.saturating_add(player), after.saturating_add(player));
         let text = if after < before {
             craft_i18n::fmt(
-                crate::tl!("Package size: {before} → about {after}"),
+                crate::tl!("Package size: about {before} → {after} (estimate)"),
                 &[
                     ("before", format_bytes(before).as_str()),
                     ("after", format_bytes(after).as_str()),
@@ -247,7 +249,7 @@ pub(crate) fn output_quality_section(
             )
         } else {
             craft_i18n::fmt(
-                crate::tl!("Package size: {size}"),
+                crate::tl!("Package size: about {size} (estimate)"),
                 &[("size", format_bytes(before).as_str())],
             )
         };
@@ -257,7 +259,7 @@ pub(crate) fn output_quality_section(
                 .size(coursecraft_render::SIZE_SMALL),
         )
         .on_hover_text(crate::tl!(
-            "A file is kept as it is when re-encoding would not make it smaller. Resources are never re-encoded."
+            "The course's files and the player that opens them. A file is kept as it is when re-encoding would not make it smaller. Resources are never re-encoded."
         ));
     });
 
@@ -296,14 +298,16 @@ pub(crate) fn output_quality_section(
             if q.pictures.codec != PictureCodec::Png {
                 let slider_width = (rem_w * 0.3).max(80.0);
                 keep_together(ui, crate::tl!("Quality"), slider_width + 60.0);
-                let response = ui.add_sized(
-                    [slider_width, coursecraft_render::CONTROL_COMPACT],
-                    egui::Slider::new(
-                        &mut q.pictures.quality,
-                        coursecraft_course::MIN_IMAGE_QUALITY..=100,
+                let response = crate::widgets::with_slider_rail(ui, |ui| {
+                    ui.add_sized(
+                        [slider_width, coursecraft_render::CONTROL_COMPACT],
+                        egui::Slider::new(
+                            &mut q.pictures.quality,
+                            coursecraft_course::MIN_IMAGE_QUALITY..=100,
+                        )
+                        .suffix("%"),
                     )
-                    .suffix("%"),
-                );
+                });
                 if response.changed() {
                     changed = true;
                 }

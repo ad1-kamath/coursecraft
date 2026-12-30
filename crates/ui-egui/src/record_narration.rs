@@ -81,6 +81,8 @@ impl Editor {
             return;
         }
         close_record_narration(self);
+        // The notes to read may still be in their field, half typed.
+        self.flush_panel_edits();
         self.ui.record_narration = RecordNarrationState {
             open: true,
             ..RecordNarrationState::default()
@@ -205,8 +207,47 @@ pub fn show_record_narration_window(editor: &mut Editor, ctx: &egui::Context) {
     }
 }
 
+/// How tall the notes may grow before they scroll.
+#[cfg(not(target_arch = "wasm32"))]
+const NOTES_HEIGHT: f32 = 220.0;
+
+/// The slide's notes, large enough to read aloud from while recording.
+#[cfg(not(target_arch = "wasm32"))]
+fn notes_to_read(editor: &Editor, ui: &mut egui::Ui) {
+    let p = palette(ui.ctx());
+    let slide = editor.session.course.slide(&editor.selection.slide);
+    let notes = slide.map_or("", |slide| slide.notes.trim());
+    if notes.is_empty() {
+        ui.label(
+            RichText::new(tl!(
+                "This slide has no notes. Text written in its notes shows here, to read while recording."
+            ))
+            .size(coursecraft_render::SIZE_SMALL)
+            .color(p.text_secondary),
+        );
+    } else {
+        ui.label(RichText::new(tl!("Notes")).color(p.text_secondary));
+        egui::Frame::new()
+            .fill(p.input)
+            .stroke(egui::Stroke::new(1.0, p.border))
+            .corner_radius(6.0)
+            .inner_margin(egui::Margin::same(10))
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("record_narration_notes")
+                    .max_height(NOTES_HEIGHT)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        ui.add(egui::Label::new(RichText::new(notes).size(16.0)).wrap());
+                    });
+            });
+    }
+    ui.add_space(8.0);
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn desktop_contents(editor: &mut Editor, ui: &mut egui::Ui) {
+    notes_to_read(editor, ui);
     let p = palette(ui.ctx());
     let mut start = false;
     let mut stop = false;

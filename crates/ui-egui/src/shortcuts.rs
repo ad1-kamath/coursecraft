@@ -116,22 +116,26 @@ pub(crate) struct ShortcutGroup {
     pub(crate) items: Vec<ShortcutRow>,
 }
 
-/// Dialog width in points.
+/// Dialog width in points with one column of shortcuts.
 const DIALOG_WIDTH: f32 = 480.0;
+/// Dialog width in points with two columns, on a window that has the room.
+const DIALOG_WIDTH_TWO: f32 = 960.0;
+/// Space between the two columns.
+const COLUMN_GAP: f32 = 24.0;
 /// Dialog height is capped at this fraction of the window height.
 const DIALOG_MAX_HEIGHT_FRACTION: f32 = 0.8;
 /// Height reserved for the pinned title, hint, and separator above the list.
 const DIALOG_HEADER_HEIGHT: f32 = 82.0;
 /// Height of one shortcut row.
-const SHORTCUT_ROW_HEIGHT: f32 = 15.0;
+const SHORTCUT_ROW_HEIGHT: f32 = 22.0;
 /// Vertical gap between consecutive shortcut rows (`item_spacing.y`).
 const SHORTCUT_ROW_GAP: f32 = 0.0;
 /// Height of a category caption line.
 const SHORTCUT_GROUP_HEADER_HEIGHT: f32 = 14.0;
 /// Space above each category.
-const SHORTCUT_GROUP_TOP_SPACE: f32 = 2.0;
+const SHORTCUT_GROUP_TOP_SPACE: f32 = 6.0;
 /// Space below each category.
-const SHORTCUT_GROUP_BOTTOM_SPACE: f32 = 1.0;
+const SHORTCUT_GROUP_BOTTOM_SPACE: f32 = 4.0;
 
 /// Show the modal keyboard shortcuts dialog if `editor.ui.show_shortcuts_dialog` is true.
 pub fn show_shortcuts_dialog(editor: &mut Editor, ctx: &egui::Context) {
@@ -166,8 +170,20 @@ pub fn show_shortcuts_dialog(editor: &mut Editor, ctx: &egui::Context) {
 
     let groups = build_shortcut_groups();
     let area = crate::dialog::dialog_area(ctx);
-    let dialog_w = DIALOG_WIDTH.min(area.width());
-    let dialog_h = dialog_height(&groups, screen_rect.height()).min(area.height());
+    let two_columns = area.width() >= DIALOG_WIDTH_TWO;
+    let dialog_w = if two_columns {
+        DIALOG_WIDTH_TWO
+    } else {
+        DIALOG_WIDTH.min(area.width())
+    };
+    let (groups, second) = if two_columns {
+        split_columns(groups)
+    } else {
+        (groups, Vec::new())
+    };
+    let dialog_h = dialog_height(&groups, screen_rect.height())
+        .max(dialog_height(&second, screen_rect.height()))
+        .min(area.height());
     let dialog_x = area.min.x + (area.width() - dialog_w) * 0.5;
     let dialog_y = area.min.y + (area.height() - dialog_h) * 0.5;
     let dialog_rect = Rect::from_min_size(pos2(dialog_x, dialog_y), vec2(dialog_w, dialog_h));
@@ -229,120 +245,22 @@ pub fn show_shortcuts_dialog(editor: &mut Editor, ctx: &egui::Context) {
                         .auto_shrink([false, false])
                         .max_height(list_height)
                         .show(ui, |ui| {
-                            for group in groups {
-                                ui.add_space(SHORTCUT_GROUP_TOP_SPACE);
-                                ui.label(
-                                    RichText::new(group.category)
-                                        .size(SIZE_CAPTION)
-                                        .strong()
-                                        .color(p.text_secondary),
-                                );
-                                ui.add_space(4.0);
-                                ui.spacing_mut().item_spacing.y = SHORTCUT_ROW_GAP;
-
-                                for item in group.items {
-                                    let formatted_key = shortcut_label(ui.ctx(), &item.shortcut);
-                                    let key_w = ui
-                                        .painter()
-                                        .layout_no_wrap(
-                                            formatted_key.clone(),
-                                            egui::FontId::proportional(SIZE_SMALL),
-                                            p.text,
-                                        )
-                                        .size()
-                                        .x
-                                        + 12.0;
-                                    let action_max_w =
-                                        (ui.available_width() - key_w - 12.0).max(60.0);
-                                    let single_w = ui
-                                        .painter()
-                                        .layout_no_wrap(
-                                            item.action.to_owned(),
-                                            egui::FontId::proportional(SIZE_BODY),
-                                            p.text,
-                                        )
-                                        .size()
-                                        .x;
-                                    let action_galley = if single_w <= action_max_w {
-                                        ui.painter().layout_no_wrap(
-                                            item.action.to_owned(),
-                                            egui::FontId::proportional(SIZE_BODY),
-                                            p.text,
-                                        )
-                                    } else {
-                                        let action_font = egui::FontId::proportional(SIZE_BODY);
-                                        let action_line_h = coursecraft_render::ui_line_height(
-                                            ui.ctx(),
-                                            action_font.size,
-                                        );
-                                        let mut action_job = egui::text::LayoutJob::single_section(
-                                            item.action.to_owned(),
-                                            egui::TextFormat {
-                                                font_id: action_font,
-                                                color: p.text,
-                                                line_height: action_line_h,
-                                                ..Default::default()
-                                            },
-                                        );
-                                        action_job.wrap =
-                                            egui::text::TextWrapping::wrap_at_width(action_max_w);
-                                        ui.painter().layout_job(action_job)
-                                    };
-                                    let ink_h = action_galley.mesh_bounds.height();
-                                    let needs_extra_h = ui.spacing().extra_text_line_spacing > 0.0
-                                        || crate::i18n::is_rtl();
-                                    let row_h = if single_w <= action_max_w
-                                        && (!needs_extra_h || ink_h <= SHORTCUT_ROW_HEIGHT - 2.0)
-                                    {
-                                        SHORTCUT_ROW_HEIGHT
-                                    } else {
-                                        (action_galley.size().y.max(ink_h) + 6.0)
-                                            .max(SHORTCUT_ROW_HEIGHT)
-                                    };
-                                    let (row_rect, _) = ui.allocate_exact_size(
-                                        vec2(ui.available_width(), row_h),
-                                        Sense::hover(),
-                                    );
-                                    if ui.is_rect_visible(row_rect) {
-                                        let rtl = crate::i18n::is_rtl();
-                                        let text_pos = if rtl {
-                                            pos2(
-                                                row_rect.max.x - action_galley.size().x,
-                                                row_rect.center().y - action_galley.size().y * 0.5,
-                                            )
+                            if two_columns {
+                                ui.spacing_mut().item_spacing.x = COLUMN_GAP;
+                                ui.columns(2, |columns| {
+                                    if let [start, end] = columns {
+                                        // The first column is on the side reading starts from.
+                                        let (start, end) = if crate::i18n::is_rtl() {
+                                            (end, start)
                                         } else {
-                                            pos2(
-                                                row_rect.min.x,
-                                                row_rect.center().y - action_galley.size().y * 0.5,
-                                            )
+                                            (start, end)
                                         };
-                                        ui.painter().galley(text_pos, action_galley, p.text);
-
-                                        // Formatted keycap chip at the reading end (right in LTR, left in RTL).
-                                        let chip_right_x = if rtl {
-                                            let chip_w = ui
-                                                .painter()
-                                                .layout_no_wrap(
-                                                    formatted_key.clone(),
-                                                    egui::FontId::proportional(SIZE_SMALL),
-                                                    p.text,
-                                                )
-                                                .size()
-                                                .x
-                                                + 16.0;
-                                            row_rect.min.x + chip_w
-                                        } else {
-                                            row_rect.max.x
-                                        };
-                                        draw_keycap_chip(
-                                            ui,
-                                            chip_right_x,
-                                            row_rect.center().y,
-                                            &formatted_key,
-                                        );
+                                        crate::i18n::column(start, |ui| show_groups(ui, groups));
+                                        crate::i18n::column(end, |ui| show_groups(ui, second));
                                     }
-                                }
-                                ui.add_space(SHORTCUT_GROUP_BOTTOM_SPACE);
+                                });
+                            } else {
+                                show_groups(ui, groups);
                             }
                         });
                 });
@@ -354,20 +272,144 @@ pub fn show_shortcuts_dialog(editor: &mut Editor, ctx: &egui::Context) {
     }
 }
 
+/// `groups` in two columns of about the same height, in reading order.
+fn split_columns(mut groups: Vec<ShortcutGroup>) -> (Vec<ShortcutGroup>, Vec<ShortcutGroup>) {
+    let half = shortcut_list_height(&groups) * 0.5;
+    let mut height = 0.0;
+    let mut first = 0usize;
+    for group in &groups {
+        let next = height + group_height(group);
+        // A group goes where it leaves the columns most alike.
+        if first > 0 && next - half > half - height {
+            break;
+        }
+        height = next;
+        first += 1;
+    }
+    let second = groups.split_off(first.min(groups.len()));
+    (groups, second)
+}
+
+/// The groups of shortcuts, one under the other.
+fn show_groups(ui: &mut Ui, groups: Vec<ShortcutGroup>) {
+    let p = palette(ui.ctx());
+    for group in groups {
+        ui.add_space(SHORTCUT_GROUP_TOP_SPACE);
+        ui.label(
+            RichText::new(group.category)
+                .size(SIZE_CAPTION)
+                .strong()
+                .color(p.text_secondary),
+        );
+        ui.add_space(4.0);
+        ui.spacing_mut().item_spacing.y = SHORTCUT_ROW_GAP;
+
+        for item in group.items {
+            let formatted_key = shortcut_label(ui.ctx(), &item.shortcut);
+            let key_w = ui
+                .painter()
+                .layout_no_wrap(
+                    formatted_key.clone(),
+                    egui::FontId::proportional(SIZE_SMALL),
+                    p.text,
+                )
+                .size()
+                .x
+                + 12.0;
+            let action_max_w = (ui.available_width() - key_w - 12.0).max(60.0);
+            let single_w = ui
+                .painter()
+                .layout_no_wrap(
+                    item.action.to_owned(),
+                    egui::FontId::proportional(SIZE_BODY),
+                    p.text,
+                )
+                .size()
+                .x;
+            let action_galley = if single_w <= action_max_w {
+                ui.painter().layout_no_wrap(
+                    item.action.to_owned(),
+                    egui::FontId::proportional(SIZE_BODY),
+                    p.text,
+                )
+            } else {
+                let action_font = egui::FontId::proportional(SIZE_BODY);
+                let action_line_h = coursecraft_render::ui_line_height(ui.ctx(), action_font.size);
+                let mut action_job = egui::text::LayoutJob::single_section(
+                    item.action.to_owned(),
+                    egui::TextFormat {
+                        font_id: action_font,
+                        color: p.text,
+                        line_height: action_line_h,
+                        ..Default::default()
+                    },
+                );
+                action_job.wrap = egui::text::TextWrapping::wrap_at_width(action_max_w);
+                ui.painter().layout_job(action_job)
+            };
+            let ink_h = action_galley.mesh_bounds.height();
+            let needs_extra_h = ui.spacing().extra_text_line_spacing > 0.0 || crate::i18n::is_rtl();
+            let row_h = if single_w <= action_max_w
+                && (!needs_extra_h || ink_h <= SHORTCUT_ROW_HEIGHT - 2.0)
+            {
+                SHORTCUT_ROW_HEIGHT
+            } else {
+                (action_galley.size().y.max(ink_h) + 6.0).max(SHORTCUT_ROW_HEIGHT)
+            };
+            let (row_rect, _) =
+                ui.allocate_exact_size(vec2(ui.available_width(), row_h), Sense::hover());
+            if ui.is_rect_visible(row_rect) {
+                let rtl = crate::i18n::is_rtl();
+                let text_pos = if rtl {
+                    pos2(
+                        row_rect.max.x - action_galley.size().x,
+                        row_rect.center().y - action_galley.size().y * 0.5,
+                    )
+                } else {
+                    pos2(
+                        row_rect.min.x,
+                        row_rect.center().y - action_galley.size().y * 0.5,
+                    )
+                };
+                ui.painter().galley(text_pos, action_galley, p.text);
+
+                // Formatted keycap chip at the reading end (right in LTR, left in RTL).
+                let chip_right_x = if rtl {
+                    let chip_w = ui
+                        .painter()
+                        .layout_no_wrap(
+                            formatted_key.clone(),
+                            egui::FontId::proportional(SIZE_SMALL),
+                            p.text,
+                        )
+                        .size()
+                        .x
+                        + 16.0;
+                    row_rect.min.x + chip_w
+                } else {
+                    row_rect.max.x
+                };
+                draw_keycap_chip(ui, chip_right_x, row_rect.center().y, &formatted_key);
+            }
+        }
+        ui.add_space(SHORTCUT_GROUP_BOTTOM_SPACE);
+    }
+}
+
 /// Height of the scrollable shortcut list, including row gaps and category headings.
 fn shortcut_list_height(groups: &[ShortcutGroup]) -> f32 {
-    groups
-        .iter()
-        .map(|group| {
-            let rows = group.items.len() as f32;
-            SHORTCUT_GROUP_TOP_SPACE
-                + SHORTCUT_GROUP_HEADER_HEIGHT
-                + 4.0
-                + rows * SHORTCUT_ROW_HEIGHT
-                + rows * SHORTCUT_ROW_GAP
-                + SHORTCUT_GROUP_BOTTOM_SPACE
-        })
-        .sum()
+    groups.iter().map(group_height).sum()
+}
+
+/// Height of one group: its heading and rows.
+fn group_height(group: &ShortcutGroup) -> f32 {
+    let rows = group.items.len() as f32;
+    SHORTCUT_GROUP_TOP_SPACE
+        + SHORTCUT_GROUP_HEADER_HEIGHT
+        + 4.0
+        + rows * SHORTCUT_ROW_HEIGHT
+        + rows * SHORTCUT_ROW_GAP
+        + SHORTCUT_GROUP_BOTTOM_SPACE
 }
 
 /// Height the dialog needs for `groups`, capped at 80% of the window.
@@ -428,6 +470,10 @@ pub(crate) fn build_shortcut_groups() -> Vec<ShortcutGroup> {
             shortcut: join_actions(&[ShortcutAction::Save, ShortcutAction::SaveAs]),
         },
         ShortcutRow {
+            action: tl!("Close course"),
+            shortcut: Cow::Borrowed(shortcut_for_action(ShortcutAction::CloseCourse)),
+        },
+        ShortcutRow {
             action: tl!("Publish course"),
             shortcut: Cow::Borrowed(shortcut_for_action(ShortcutAction::Publish)),
         },
@@ -445,6 +491,18 @@ pub(crate) fn build_shortcut_groups() -> Vec<ShortcutGroup> {
         ShortcutRow {
             action: tl!("Copy style / Paste style (Format Painter)"),
             shortcut: Cow::Borrowed("Ctrl+Alt+C / Ctrl+Alt+V"),
+        },
+        ShortcutRow {
+            action: tl!("Bold / Italic / Underline"),
+            shortcut: join_actions(&[
+                ShortcutAction::Bold,
+                ShortcutAction::Italic,
+                ShortcutAction::Underline,
+            ]),
+        },
+        ShortcutRow {
+            action: tl!("Edit the text of the selected object"),
+            shortcut: Cow::Borrowed("Enter"),
         },
         ShortcutRow {
             action: tl!("Check spelling"),
@@ -470,9 +528,17 @@ pub(crate) fn build_shortcut_groups() -> Vec<ShortcutGroup> {
         if let Some(sub) = cmd.menu.strip_prefix("Edit/") {
             edit_items.push(ShortcutRow {
                 action: tl!(sub),
-                shortcut: Cow::Borrowed(sc),
+                shortcut: if cmd.id == "edit.redo" {
+                    Cow::Owned(format!("{sc} / Ctrl+Shift+Z"))
+                } else {
+                    Cow::Borrowed(sc)
+                },
             });
-        } else if let Some(sub) = cmd.menu.strip_prefix("Slide/") {
+        } else if let Some(sub) = cmd
+            .menu
+            .strip_prefix("Slide/")
+            .or_else(|| cmd.menu.strip_prefix("Insert/"))
+        {
             slide_items.push(ShortcutRow {
                 action: tl!(sub),
                 shortcut: Cow::Borrowed(sc),
@@ -496,6 +562,10 @@ pub(crate) fn build_shortcut_groups() -> Vec<ShortcutGroup> {
             shortcut: join_actions(&[ShortcutAction::ZoomIn, ShortcutAction::ZoomOut]),
         },
         ShortcutRow {
+            action: tl!("Zoom canvas or timeline"),
+            shortcut: Cow::Borrowed("Ctrl + Wheel"),
+        },
+        ShortcutRow {
             action: tl!("Collapse or expand ribbon"),
             shortcut: Cow::Borrowed("Ctrl+F1"),
         },
@@ -510,6 +580,21 @@ pub(crate) fn build_shortcut_groups() -> Vec<ShortcutGroup> {
                 ShortcutAction::PreviewFromHere,
                 ShortcutAction::PreviewWholeCourse,
             ]),
+        },
+    ];
+
+    let timeline_items = vec![
+        ShortcutRow {
+            action: tl!("Play or pause the timeline"),
+            shortcut: Cow::Borrowed("Space"),
+        },
+        ShortcutRow {
+            action: tl!("Whole slide / Fixed scale at its normal distance"),
+            shortcut: Cow::Borrowed("Alt+0 / Alt+1"),
+        },
+        ShortcutRow {
+            action: tl!("Add cue point on focused timeline"),
+            shortcut: Cow::Borrowed("C"),
         },
     ];
 
@@ -530,10 +615,13 @@ pub(crate) fn build_shortcut_groups() -> Vec<ShortcutGroup> {
         ShortcutRow {
             // Canvas nudging (Shift: 10 px instead of 1 px) and the
             // timeline clip parts, joins and grips (Tab to reach one,
-            // arrows move it, Shift for a larger step) share this row:
-            // the dialog is built to fit every row without scrolling.
+            // arrows move it, Shift for a larger step) share this row.
             action: tl!("Nudge / move clip parts (Shift: larger)"),
             shortcut: Cow::Borrowed("Tab, arrow keys"),
+        },
+        ShortcutRow {
+            action: tl!("Resize selected objects (Shift: larger)"),
+            shortcut: Cow::Borrowed("Ctrl+arrow keys"),
         },
         ShortcutRow {
             action: tl!("Duplicate selection"),
@@ -552,8 +640,8 @@ pub(crate) fn build_shortcut_groups() -> Vec<ShortcutGroup> {
             shortcut: Cow::Borrowed("Shift+click / Ctrl+click / Alt+drag a clip bar"),
         },
         ShortcutRow {
-            action: tl!("Add cue point on focused timeline"),
-            shortcut: Cow::Borrowed("C"),
+            action: tl!("Select more cells of a table"),
+            shortcut: Cow::Borrowed("Shift+arrow keys"),
         },
         ShortcutRow {
             action: tl!("Cancel tool / close dialog / clear selection"),
@@ -591,6 +679,10 @@ pub(crate) fn build_shortcut_groups() -> Vec<ShortcutGroup> {
             items: view_items,
         },
         ShortcutGroup {
+            category: tl!("Timeline"),
+            items: timeline_items,
+        },
+        ShortcutGroup {
             category: tl!("Preview"),
             items: preview_items,
         },
@@ -602,6 +694,44 @@ pub(crate) fn build_shortcut_groups() -> Vec<ShortcutGroup> {
     .into_iter()
     .filter(|group| !group.items.is_empty())
     .collect()
+}
+
+/// The least width and height the keys leave an object, as its handles do.
+const MIN_RESIZE: f32 = 4.0;
+
+/// `frame` made `dw` wider and `dh` taller from its top left corner, never under
+/// [`MIN_RESIZE`]. With `keep_proportions` the side that was not asked for follows.
+fn resized_frame(
+    frame: coursecraft_course::Rect,
+    dw: f32,
+    dh: f32,
+    keep_proportions: bool,
+) -> coursecraft_course::Rect {
+    const MAX: f32 = coursecraft_course::MAX_OBJECT_FRAME_SIZE;
+    let side = |now: f32, by: f32| {
+        if by < 0.0 {
+            // One already under the least size stays as it is.
+            (now + by).max(MIN_RESIZE.min(now))
+        } else {
+            (now + by).min(MAX.max(now))
+        }
+    };
+    let mut out = frame;
+    out.w = side(frame.w, dw);
+    out.h = side(frame.h, dh);
+    if keep_proportions && frame.w > 0.0 && frame.h > 0.0 {
+        let scale = if dw == 0.0 {
+            out.h / frame.h
+        } else {
+            out.w / frame.w
+        };
+        let least = (MIN_RESIZE / frame.w).max(MIN_RESIZE / frame.h).min(1.0);
+        let most = (MAX / frame.w).min(MAX / frame.h).max(1.0);
+        let scale = scale.max(least).min(most);
+        out.w = frame.w * scale;
+        out.h = frame.h * scale;
+    }
+    out
 }
 
 /// An engine command and its parsed keyboard shortcut.
@@ -770,7 +900,8 @@ impl Editor {
     }
 
     /// True when a window that follows the course live is open: Publish, Layer Settings, the
-    /// trigger editor, Fonts, the Media Library or a cue rename. Undo and Redo work behind
+    /// trigger editor, Fonts, the Media Library, a cue rename or the box that translates a
+    /// text on the canvas. Undo and Redo work behind
     /// them, but the keys that edit the canvas behind them (Delete, Enter, arrows, Select All,
     /// Cut, Copy, Paste) do not (`N89`).
     #[must_use]
@@ -785,6 +916,7 @@ impl Editor {
             || ui.contrast_fix.open
             || ui.timeline.cue_rename.is_some()
             || ui.timeline.slide_cue_rename.is_some()
+            || (ui.languages.canvas_box_open() && !ui.story_view)
     }
 
     /// Tool windows that block only the insert shortcuts (Ctrl+T, Ctrl+J). They stay
@@ -809,120 +941,121 @@ impl Editor {
 
     /// Nudge every selected object by `(dx, dy)` as one undo step.
     pub fn nudge_selection(&mut self, dx: f32, dy: f32) {
-        if let Some(session) = self.editing_custom_state().cloned() {
-            if let Some(extra_id) = session.selected_extra {
-                if let Some(frame) = self
-                    .session
-                    .course
-                    .slide(&session.slide_id)
-                    .and_then(|s| s.object(&session.object_id))
-                    .and_then(|(o, _)| o.states.iter().find(|st| st.name == session.state_name))
-                    .and_then(|st| st.extras.iter().find(|ex| ex.id == extra_id))
-                    .map(|ex| ex.frame)
-                {
-                    let nx = frame.x + dx;
-                    let ny = frame.y + dy;
-                    if nx.is_finite() && ny.is_finite() {
-                        self.run(
-                            "object.state_update_extra",
-                            serde_json::json!({
-                                "slide": session.slide_id,
-                                "object": session.object_id,
-                                "state": session.state_name,
-                                "extra": extra_id,
-                                "patch": {
-                                    "frame": {
-                                        "x": nx,
-                                        "y": ny,
-                                        "w": frame.w,
-                                        "h": frame.h,
-                                    }
-                                }
-                            }),
-                        );
-                    }
-                }
-            } else if let Some((obj, _)) = self
-                .session
-                .course
-                .slide(&session.slide_id)
-                .and_then(|s| s.object(&session.object_id))
-                && !obj.locked
-            {
-                let base = obj.resolved_frame(&session.state_name);
-                let nx = base.x + dx;
-                let ny = base.y + dy;
-                if nx.is_finite() && ny.is_finite() && base.w.is_finite() && base.h.is_finite() {
-                    self.run(
-                        "object.patch_state",
-                        serde_json::json!({
-                            "slide": session.slide_id,
-                            "object": session.object_id,
-                            "name": session.state_name,
-                            "patch": {
-                                "frame": {
-                                    "x": nx,
-                                    "y": ny,
-                                    "w": base.w,
-                                    "h": base.h,
-                                }
-                            }
-                        }),
-                    );
-                }
-            }
-            return;
-        }
-        if self.selection.object.is_none() && self.ui.question.selected_item.is_some() {
+        if self.editing_custom_state().is_none()
+            && self.selection.object.is_none()
+            && self.ui.question.selected_item.is_some()
+        {
             let by = egui::vec2(dx, dy);
             let nudge = &mut self.ui.question.pending_nudge;
             *nudge = Some(nudge.map_or(by, |earlier| earlier + by));
             return;
         }
-        let Some(slide) = self.session.course.slide(&self.selection.slide) else {
-            return;
-        };
+        self.change_selected_frames(false, |frame| coursecraft_course::Rect {
+            x: frame.x + dx,
+            y: frame.y + dy,
+            ..frame
+        });
+    }
+
+    /// Resize every selected object by `(dw, dh)`, each from its own top left corner, as one
+    /// undo step. With `keep_proportions` the other side follows.
+    pub(crate) fn resize_selection(&mut self, dw: f32, dh: f32, keep_proportions: bool) {
+        self.change_selected_frames(true, |frame| resized_frame(frame, dw, dh, keep_proportions));
+    }
+
+    /// Give every selected object that is not locked the frame `change` makes of its own, as
+    /// one undo step. A held key's repeats join the step before.
+    fn change_selected_frames(
+        &mut self,
+        resize: bool,
+        change: impl Fn(coursecraft_course::Rect) -> coursecraft_course::Rect,
+    ) {
+        let finite =
+            |f: &coursecraft_course::Rect| [f.x, f.y, f.w, f.h].iter().all(|side| side.is_finite());
         let mut steps: Vec<(String, Json)> = Vec::new();
         let mut moved: Vec<String> = Vec::new();
-        for id in self.selection.ids() {
-            let Some((object, _)) = slide.object(&id) else {
-                continue;
+        let slide_id;
+        if let Some(session) = self.editing_custom_state().cloned() {
+            slide_id = session.slide_id.clone();
+            let Some((object, _)) = self
+                .session
+                .course
+                .slide(&session.slide_id)
+                .and_then(|s| s.object(&session.object_id))
+            else {
+                return;
             };
-            // A locked object stays where it is, whatever put it in the selection.
-            if object.locked {
-                continue;
+            if let Some(extra_id) = session.selected_extra {
+                let Some(before) = object
+                    .states
+                    .iter()
+                    .find(|st| st.name == session.state_name)
+                    .and_then(|st| st.extras.iter().find(|ex| ex.id == extra_id))
+                    .map(|ex| ex.frame)
+                else {
+                    return;
+                };
+                let frame = change(before);
+                if finite(&frame) && frame != before {
+                    steps.push((
+                        "object.state_update_extra".to_owned(),
+                        serde_json::json!({
+                            "slide": session.slide_id,
+                            "object": session.object_id,
+                            "state": session.state_name,
+                            "extra": extra_id,
+                            "patch": { "frame": frame },
+                        }),
+                    ));
+                    moved.push(extra_id);
+                }
+            } else if !object.locked {
+                let before = object.resolved_frame(&session.state_name);
+                let frame = change(before);
+                if finite(&frame) && frame != before {
+                    steps.push((
+                        "object.patch_state".to_owned(),
+                        serde_json::json!({
+                            "slide": session.slide_id,
+                            "object": session.object_id,
+                            "name": session.state_name,
+                            "patch": { "frame": frame },
+                        }),
+                    ));
+                    moved.push(session.object_id);
+                }
             }
-            let frame = coursecraft_course::Rect {
-                x: object.frame.x + dx,
-                y: object.frame.y + dy,
-                w: object.frame.w,
-                h: object.frame.h,
+        } else {
+            slide_id = self.selection.slide.clone();
+            let Some(slide) = self.session.course.slide(&slide_id) else {
+                return;
             };
-            if !frame.x.is_finite() || !frame.y.is_finite() {
-                continue;
+            for id in self.selection.ids() {
+                let Some((object, _)) = slide.object(&id) else {
+                    continue;
+                };
+                // A locked object stays as it is, whatever put it in the selection.
+                if object.locked {
+                    continue;
+                }
+                let frame = change(object.frame);
+                if !finite(&frame) || frame == object.frame {
+                    continue;
+                }
+                steps.push((
+                    "object.set_frame".to_owned(),
+                    serde_json::json!({ "slide": slide.id, "object": id, "frame": frame }),
+                ));
+                moved.push(id);
             }
-            moved.push(id.clone());
-            steps.push((
-                "object.set_frame".to_owned(),
-                serde_json::json!({
-                    "slide": slide.id,
-                    "object": id,
-                    "frame": {
-                        "x": frame.x,
-                        "y": frame.y,
-                        "w": frame.w,
-                        "h": frame.h,
-                    },
-                }),
-            ));
         }
         if steps.is_empty() {
             return;
         }
-        let slide_id = self.selection.slide.clone();
         let revision_before = self.session.revision;
         let continues_burst = self.ui.nudge_burst.as_ref().is_some_and(|burst| {
             burst.revision == revision_before
+                && burst.resize == resize
                 && burst.slide == slide_id
                 && burst.ids == moved
                 && self.ui.current_time - burst.time <= NUDGE_BURST_SECS
@@ -940,6 +1073,7 @@ impl Editor {
             slide: slide_id,
             ids: moved,
             time: self.ui.current_time,
+            resize,
         });
     }
 
@@ -1228,18 +1362,26 @@ impl Editor {
         {
             self.ui.command_search.close();
         }
-        // Ctrl+K / Cmd+K opens Command Search when no text field or modal owns the keys.
+        // Ctrl+K / Cmd+K opens Command Search when no modal owns the keys. While text is typed it
+        // keeps the text and leaves the field first: a text field would delete to the line's end.
         if !preview_has_focus
-            && !text_focus
-            && self.ui.inline_edit.is_none()
             && !self.is_cropping()
-            && !self.global_keys_blocked()
-            && !ui.ctx().egui_wants_keyboard_input()
             && ui
                 .ctx()
                 .input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::K))
+            && !self.ui.command_search.open
+            && !self.global_keys_blocked()
         {
-            self.ui.command_search.open_fresh();
+            if self.ui.inline_edit.is_some() {
+                self.flush_pending_edits();
+            }
+            // A refused text stays open, with the reason in the status bar.
+            if self.ui.inline_edit.is_none() {
+                if let Some(focused) = ui.memory(|m| m.focused()) {
+                    ui.memory_mut(|m| m.surrender_focus(focused));
+                }
+                self.ui.command_search.open_fresh();
+            }
         }
         // Escape disarms the format painter before the canvas can act on it.
         if !preview_has_focus && !text_focus {
@@ -1412,6 +1554,55 @@ impl Editor {
         }
     }
 
+    /// Ctrl+Arrow: right and left make the selected objects wider and narrower, down and up
+    /// taller and shorter.
+    fn resize_by_arrows(&mut self, ui: &Ui, step: f32) {
+        for (key, dw, dh) in [
+            (Key::ArrowRight, step, 0.0),
+            (Key::ArrowLeft, -step, 0.0),
+            (Key::ArrowDown, 0.0, step),
+            (Key::ArrowUp, 0.0, -step),
+        ] {
+            if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, key)) {
+                let keep = crate::properties::size::aspect_locked(ui.ctx());
+                self.resize_selection(dw, dh, keep);
+                ui.ctx().request_repaint();
+            }
+        }
+    }
+
+    /// Ctrl+B, Ctrl+I and Ctrl+U on a selected text box or shape act on all its text, as the
+    /// ribbon's buttons do.
+    fn format_selected_text(&mut self, ui: &Ui) {
+        let has_text = crate::text_format::targets(self).is_ok_and(|targets| {
+            targets.iter().any(|target| {
+                self.session
+                    .course
+                    .slide(&target.slide)
+                    .and_then(|slide| slide.object(&target.object))
+                    .is_some_and(|(object, _)| {
+                        matches!(
+                            object.kind,
+                            coursecraft_course::ObjectKind::Text { .. }
+                                | coursecraft_course::ObjectKind::Shape { .. }
+                        )
+                    })
+            })
+        });
+        if !has_text {
+            return;
+        }
+        for (key, change) in [
+            (Key::B, crate::text_format::Change::Bold),
+            (Key::I, crate::text_format::Change::Italic),
+            (Key::U, crate::text_format::Change::Underline),
+        ] {
+            if ui.input_mut(|i| Self::consume_command_only_key(i, key)) {
+                crate::text_format::apply(self, &change);
+            }
+        }
+    }
+
     /// Nudge what is selected for the arrow keys pressed: left, right, up, down.
     fn nudge_by_arrows(&mut self, ui: &Ui, step: f32, [left, right, up, down]: [bool; 4]) {
         let (dx, dy) = if left {
@@ -1580,6 +1771,11 @@ impl Editor {
             if shift && !keys_blocked && !self.ui.story_view && !slide_list_keys {
                 self.table_cell_arrows(ui);
             }
+            // Ctrl+Arrow resizes the selected objects instead of moving them.
+            if !keys_blocked && !self.ui.story_view && !slide_list_keys {
+                self.resize_by_arrows(ui, step);
+                self.format_selected_text(ui);
+            }
             // In the Course map the arrows move the map selection instead.
             let left = !keys_blocked
                 && !self.ui.story_view
@@ -1596,6 +1792,16 @@ impl Editor {
                 && !slide_list_keys
                 && ui.input_mut(|i| i.consume_key(nudge_mods, Key::ArrowDown));
             self.nudge_by_arrows(ui, step, [left, right, up, down]);
+
+            // Alt+0 shows the whole slide on the timeline, Alt+1 the fixed scale at its normal
+            // distance.
+            if self.timeline_visible() && !keys_blocked {
+                if ui.input_mut(|i| i.consume_key(Modifiers::ALT, Key::Num0)) {
+                    crate::timeline_scale::whole_slide(self);
+                } else if ui.input_mut(|i| i.consume_key(Modifiers::ALT, Key::Num1)) {
+                    crate::timeline_scale::normal_distance(self);
+                }
+            }
 
             let fit_pressed = ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Num0));
             let in_pressed = ui.input_mut(|i| {

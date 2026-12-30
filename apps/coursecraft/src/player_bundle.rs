@@ -24,3 +24,14 @@ pub fn player_files() -> Vec<PackageFile> {
         })
         .collect()
 }
+
+/// Bytes the player takes in a published package, packed as Publish packs it. Worked out
+/// once, the first time it is asked for.
+#[must_use]
+pub fn packed_size() -> u64 {
+    static SIZE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *SIZE.get_or_init(|| {
+        coursecraft_publish::zip_package(&player_files())
+            .map_or(0, |zip| u64::try_from(zip.len()).unwrap_or(u64::MAX))
+    })
+}

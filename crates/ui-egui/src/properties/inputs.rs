@@ -42,7 +42,7 @@ pub(super) fn show_drag_controls(
     });
 
     if props.drag_enabled {
-        inspector_row(ui, "Snap to center", |ui| {
+        inspector_row(ui, "Snap to centre", |ui| {
             if crate::widgets::checkbox(ui, &mut props.drag.snap, "").changed() {
                 drag_changed = true;
             }
@@ -529,6 +529,7 @@ pub(super) fn show_input_controls(
             show_radio_options(
                 ui,
                 props,
+                course,
                 kind,
                 slide_id,
                 object_id,
@@ -1200,7 +1201,7 @@ pub(super) fn show_timer_controls(
         ui.horizontal(|ui| {
             for (align, name) in [
                 (Align::Left, tl!("Left")),
-                (Align::Center, tl!("Center")),
+                (Align::Center, tl!("Centre")),
                 (Align::Right, tl!("Right")),
             ] {
                 if ui
@@ -1629,10 +1630,40 @@ fn show_number_range(
     });
 }
 
+/// The variable of a radio group and its new start value, when the option it starts on got
+/// another value: without it no option would be chosen at the start.
+pub(crate) fn renamed_start_value(
+    course: &Course,
+    kind: &ObjectKind,
+    options: &[coursecraft_course::RadioOption],
+) -> Option<(String, String)> {
+    let ObjectKind::RadioGroup {
+        variable,
+        options: before,
+        ..
+    } = kind
+    else {
+        return None;
+    };
+    let start = course
+        .variables
+        .iter()
+        .find(|v| v.name == *variable)
+        .and_then(|v| match &v.value {
+            coursecraft_course::Value::Text(text) => Some(text.as_str()),
+            _ => None,
+        })?;
+    let at = before.iter().position(|option| option.value == start)?;
+    let now = options.get(at)?;
+    let still_there = options.iter().any(|option| option.value == start);
+    (!still_there).then(|| (variable.clone(), now.value.clone()))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn show_radio_options(
     ui: &mut Ui,
     props: &mut PropertiesState,
+    course: &Course,
     kind: &ObjectKind,
     slide_id: &str,
     object_id: &str,
@@ -1760,6 +1791,10 @@ fn show_radio_options(
             },
         );
     }
+    // Before any move below, while the rows still line up with the course's options.
+    let start_value = edited
+        .then(|| renamed_start_value(course, kind, &props.input_options))
+        .flatten();
     // The closure above may have changed the number of options; edit after it.
     if let Some(index) = move_up {
         props.input_options.swap(index, index.saturating_sub(1));
@@ -1780,6 +1815,14 @@ fn show_radio_options(
     let moved = move_up.is_some() || move_down.is_some() || remove.is_some();
     if edited || moved {
         commit_input_patch(props, kind, slide_id, object_id, action_to_run);
+        if let Some((name, value)) = start_value {
+            // After the options, in the same undo step.
+            actions.extend(action_to_run.take());
+            actions.push((
+                "variable.set_value",
+                serde_json::json!({ "name": name, "value": value }),
+            ));
+        }
     }
     // A refused patch leaves the course as it was, and a translated label is
     // stored by its row's place: read the rows again rather than keep them moved.

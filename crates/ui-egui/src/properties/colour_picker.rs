@@ -219,13 +219,15 @@ fn opacity_row(ui: &mut Ui, alpha: &mut u8) {
         let shown = (f32::from(*alpha) / 2.55).round();
         let mut percent = shown;
         ui.spacing_mut().slider_width = 110.0;
-        ui.add(
-            egui::Slider::new(&mut percent, 0.0..=100.0)
-                .step_by(1.0)
-                .fixed_decimals(0)
-                .suffix("%")
-                .update_while_editing(false),
-        )
+        crate::widgets::with_slider_rail(ui, |ui| {
+            ui.add(
+                egui::Slider::new(&mut percent, 0.0..=100.0)
+                    .step_by(1.0)
+                    .fixed_decimals(0)
+                    .suffix("%")
+                    .update_while_editing(false),
+            )
+        })
         .labelled_by(label.id);
         if (percent - shown).abs() > 0.01 {
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]

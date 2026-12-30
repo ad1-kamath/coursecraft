@@ -2279,7 +2279,7 @@ fn m111_s3_trigger_templates_roundtrip_english() {
             },
             &slide
         ),
-        "timeline reaches 1500ms"
+        "timeline reaches 1.5 s"
     );
     assert_eq!(
         describe_condition(

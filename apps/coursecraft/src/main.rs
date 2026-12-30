@@ -891,6 +891,9 @@ impl eframe::App for EditorApp {
     /// the process has exited.
     #[cfg(not(target_arch = "wasm32"))]
     fn on_exit(&mut self) {
+        // The files below are small: past this time something is stuck, and a process left
+        // without a window cannot be closed by the person nor replaced by an installer.
+        desktop_app::end_process_after(std::time::Duration::from_secs(30));
         self.theme_packs.wait_for_writes();
         self.save_prefs();
         // A normal close leaves no untitled autosave of this window behind.
@@ -898,6 +901,9 @@ impl eframe::App for EditorApp {
             autosave::delete_untitled_autosave(&autosave::autosave_path_for_project(None, dir));
         }
         self.updates.start_pending_update();
+        // All is stored. A sound, camera or graphics driver that does not let go must not
+        // keep the process.
+        desktop_app::end_process_after(std::time::Duration::from_secs(5));
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
@@ -1726,6 +1732,9 @@ impl EditorApp {
                     }
                     EditorRequest::SetShowOffSlideObjects(show) => {
                         wasm_app::persist_show_off_slide_objects(show);
+                    }
+                    EditorRequest::SetTimelineScale(scale) => {
+                        wasm_app::persist_web_timeline_scale(scale);
                     }
                     EditorRequest::SetRecentCommands(_)
                     | EditorRequest::SetPreviewOnHover(_)

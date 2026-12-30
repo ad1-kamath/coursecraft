@@ -211,6 +211,7 @@ mod m96_regroup_ui_tests;
 mod m96_states_ui_tests;
 pub mod media_library;
 mod media_store;
+mod media_thumbs;
 pub use media_store::MediaStore;
 pub use theme_packs::{
     LoadedPack, PackTarget, ThemePackEntry, load_pack, pack_error_words, pack_file_name,
@@ -276,6 +277,7 @@ pub mod timeline;
 pub mod timeline_bars;
 pub mod timeline_menu;
 pub mod timeline_playback;
+pub mod timeline_scale;
 pub mod timeline_timing;
 pub mod timeline_transcript;
 pub mod toolbar;
@@ -920,6 +922,7 @@ pub use timeline_playback::{
     TimelineMedia, TimelinePlayback, TimelineTrack, TrackSpec, timeline_track_specs,
     timing_includes,
 };
+pub use timeline_scale::TimelineScale;
 pub use toolbar::{TOOLBAR_HEIGHT, show_toolbar};
 pub use translate_ai::{TranslateRow, TranslateState, show_translate_window};
 pub use translation::show_translation_windows;
@@ -977,6 +980,8 @@ pub struct Editor {
     pub library_templates_available: bool,
     pub file_ops_available: bool,
     pub publish_available: bool,
+    /// Bytes the web player adds to a published package, for the size on the Quality page.
+    pub player_size: Option<fn() -> u64>,
     pub title_info: Option<(String, bool)>,
     pub media: MediaStore,
     pub media_cache: coursecraft_render::MediaCache,
@@ -1039,6 +1044,8 @@ pub struct Editor {
     pub timeline_playback: timeline_playback::TimelinePlayback,
     /// Video Tools / Audio Tools › Play.
     pub clip_play: clip_play::ClipPlay,
+    /// Small pictures and the player of the Media Library.
+    pub media_library: media_library::MediaLibraryRuntime,
     /// Playback revision the timeline last saw. A change stops Play.
     pub timeline_last_revision: u64,
     /// Monotonic timeline clock in milliseconds, from frame deltas.
@@ -1170,6 +1177,9 @@ pub fn destructive_action_button(ui: &mut Ui, text: &str) -> egui::Response {
 /// Shared tooltip for object-level controls locked during Edit-State Mode.
 pub const STATE_LOCK_TOOLTIP: &str = "Shared across all states — exit state editing to change";
 
+/// Source pixels of pictures decoded in one frame before the others wait for the next.
+const PICTURE_PIXELS_PER_FRAME: u64 = 12_000_000;
+
 impl Editor {
     /// Create a new editor for the given course.
     #[must_use]
@@ -1201,6 +1211,7 @@ impl Editor {
             library_templates_available: false,
             file_ops_available: true,
             publish_available: true,
+            player_size: None,
             title_info: None,
             media: MediaStore::new(),
             media_cache: coursecraft_render::MediaCache::new(),
@@ -1237,6 +1248,7 @@ impl Editor {
             panel_draft_seen: std::cell::Cell::new(false),
             timeline_playback: timeline_playback::TimelinePlayback::create_default(),
             clip_play: clip_play::ClipPlay::default(),
+            media_library: media_library::MediaLibraryRuntime::default(),
             timeline_last_revision: initial_playback_revision,
             timeline_mono_ms: 0,
             spell: None,
@@ -1653,6 +1665,7 @@ impl Editor {
         let text_focus = ui.ctx().egui_wants_keyboard_input()
             || ui.memory(|memory| memory.focused().is_some())
             || self.ui.inline_edit.is_some()
+            || self.ui.languages.canvas_box_open()
             || self.is_cropping();
         if !text_focus
             && self.preview.is_none()
@@ -1752,6 +1765,7 @@ impl Editor {
         self.preview = None;
 
         self.stop_clip_play();
+        self.media_library = media_library::MediaLibraryRuntime::default();
         self.timeline_playback.reset();
         self.timeline_last_revision = self.session.playback_revision;
         self.timeline_mono_ms = 0;
@@ -1855,6 +1869,24 @@ impl Editor {
         self.media_cache = coursecraft_render::MediaCache::new();
         self.ui.applied_cache_profile = None;
         self.sync_perf_profile(None);
+        // The course was checked before its files arrived: check again, so that a file that
+        // is here is not reported as missing.
+        self.refresh_validate_only();
+    }
+
+    /// [`Self::set_media`] for a saved project. A file in it that nothing uses was brought
+    /// into the Media Library by the author: it stays when the project is saved again.
+    pub fn set_project_media(&mut self, media: Vec<(String, std::sync::Arc<[u8]>)>) {
+        self.set_media(media);
+        self.media_library.kept = media_library::unused_srcs(self).into_iter().collect();
+    }
+
+    /// [`Self::add_media_bytes`] for Import in the Media Library: the file is saved with the
+    /// course even while nothing uses it, until the author deletes it there.
+    pub fn import_to_library(&mut self, file_name: &str, bytes: &[u8]) -> Option<String> {
+        let src = self.add_media_bytes(file_name, bytes)?;
+        self.media_library.kept.insert(src.clone());
+        Some(src)
     }
 
     /// Append a raw media entry directly into the editor's media store.
@@ -2124,9 +2156,11 @@ impl Editor {
     }
 
     /// Return the media assets referenced by any object in the course, suitable for saving,
-    /// with the `OFL.txt` beside a course font in its own folder.
-    /// Unused media is excluded from the result but kept in memory so undo can restore it;
-    /// in-memory media is only released when the project is replaced.
+    /// with the `OFL.txt` beside a course font in its own folder and the files the author
+    /// imported into the Media Library, used or not (publishing takes only the used ones).
+    /// Other unused media, such as the picture of a deleted object, is excluded from the
+    /// result but kept in memory so undo can restore it; in-memory media is only released
+    /// when the project is replaced.
     #[must_use]
     pub fn used_media(&self) -> Vec<(String, std::sync::Arc<[u8]>)> {
         let referenced = referenced_media_srcs(&self.session.course);
@@ -2137,6 +2171,7 @@ impl Editor {
             .iter()
             .filter(|(src, _)| {
                 referenced.contains(src)
+                    || self.media_library.kept.contains(src)
                     || licences.contains(src)
                     || sidecars.contains(src)
                     || folders.iter().any(|prefix| src.starts_with(prefix))
@@ -4849,7 +4884,7 @@ impl Editor {
 
     /// Select the authored owner of a preview "Why?" trigger link: a slide, or the master
     /// whose trigger `for_play` copied into the slide (Master view), with the Triggers panel
-    /// in front.
+    /// in front and scrolled to the trigger, which is selected.
     pub(crate) fn open_trigger_link(&mut self, link: &preview_why::TriggerLink) {
         let played_slide = link.slide_id.clone();
         let link = preview_why::authored_trigger_link(&self.session.course, link);
@@ -4879,6 +4914,12 @@ impl Editor {
             self.ui.master_view_return_slide = None;
         }
         crate::dock::request_bottom_tab(self, crate::BottomTab::Triggers);
+        all_triggers::reveal_row(
+            self,
+            &link.slide_id,
+            link.layer_id.as_deref(),
+            link.trigger_index,
+        );
     }
 
     /// Set the preview device viewport used when opening Preview.
@@ -5625,6 +5666,9 @@ impl Editor {
                     doc_tabs::pin(self, &slide_before);
                 }
                 self.note_removed_triggers(&v);
+                if id == "template.save" {
+                    self.set_status(crate::tl!("Slide saved as a template"));
+                }
                 Some(v)
             }
             Err(e) => {
@@ -6200,6 +6244,11 @@ impl Editor {
         let _ = coursecraft_render::install_ui_locale_font(ui.ctx(), active_code);
         Self::sync_ui_vertical_metrics(ui.ctx(), active_code);
         self.media_cache.begin_frame();
+        // A slide full of large photos appears a picture at a time, and the window answers
+        // meanwhile. A still picture of the editor shows them all.
+        self.media_cache.set_decode_budget(
+            (!self.media_library.thumbs.is_blocking()).then_some(PICTURE_PIXELS_PER_FRAME),
+        );
         self.poll_audio_analysis(ui.ctx());
         self.sync_perf_profile(Some(ui.ctx()));
         self.check_memory_pressure();
@@ -6223,6 +6272,8 @@ impl Editor {
             &MemoryMediaSource::from_store(&self.media),
         );
         coursecraft_render::set_text_language(ui.ctx(), self.session.course.slides_language());
+        // Before Space plays the timeline and any other key acts.
+        canvas::type_into_selection(self, ui);
         self.update_timeline_playback(ui);
 
         let mut requests = Vec::new();
@@ -6411,6 +6462,8 @@ impl Editor {
             }
             if let Some(link) = trigger_link {
                 self.open_trigger_link(&link);
+                // The preview covers the editor: close it, so the trigger is seen.
+                open = false;
             }
             if !open {
                 self.preview = None;
@@ -7020,6 +7073,10 @@ impl coursecraft_render::MediaSource for TimelineMediaSource<'_> {
     fn video_error(&self, object: &str) -> Option<&str> {
         self.playback.video_error_for(object)
     }
+
+    fn clip_length_ms(&self, object: &str) -> Option<u64> {
+        self.playback.clip_length_for(object)
+    }
 }
 
 /// Collect all media `src` paths referenced by objects and states across the
@@ -7566,6 +7623,16 @@ fn log_failed_for_test(id: &str, params: &Json, msg: &str) {
 
 #[cfg(test)]
 mod m112_s4_tests;
+#[cfg(test)]
+mod m115_canvas_tests;
+#[cfg(test)]
+mod m115_content_tests;
+#[cfg(test)]
+mod m115_dialogs_tests;
+#[cfg(test)]
+mod m115_media_tests;
+#[cfg(test)]
+mod m115_properties_tests;
 #[cfg(test)]
 mod ui_polish_map_tests;
 #[cfg(test)]

@@ -441,7 +441,8 @@ impl crate::EditorApp {
         match coursecraft_format::open_project(&bytes) {
             Ok(project) => {
                 self.editor.replace_course(project.course);
-                self.editor.set_media(crate::into_arc_media(project.media));
+                self.editor
+                    .set_project_media(crate::into_arc_media(project.media));
                 self.web_unsaved.mark_dirty_after_import();
                 self.web_unsaved.file_name = meta.file_name;
                 if let Some(lock) = lock {

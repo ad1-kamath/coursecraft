@@ -23,6 +23,13 @@ const MAX_NAME_CHARS: usize = 200;
 /// Past this, the parts of a condition are not spelled out further.
 const MAX_CONDITION_BYTES: usize = 20_000;
 
+/// A time in seconds, as the editor shows every time: "1.5 s".
+fn seconds(ms: impl Into<u64>) -> String {
+    #[allow(clippy::cast_precision_loss)]
+    let seconds = ms.into() as f64 / 1000.0;
+    format!("{seconds} s")
+}
+
 fn short(name: &str) -> &str {
     name.char_indices()
         .nth(MAX_NAME_CHARS)
@@ -294,7 +301,7 @@ fn action_words(course: &Course, slide: &Slide, action: &Action) -> String {
             let to = match cue {
                 Some(cue) => cue_words(slide.seek_cue_named(timeline.as_ref(), cue, *ms), cue),
                 None if *end => "its end".to_owned(),
-                None => format!("{ms}ms"),
+                None => seconds(*ms),
             };
             match timeline {
                 Some(TimelineTarget::Layer(id)) => {
@@ -378,7 +385,7 @@ fn event_words(slide: &Slide, event: &Event) -> String {
         ),
         Event::TimelineReaches { ms, layer, cue } => {
             let at = cue.as_deref().map_or_else(
-                || format!("{ms}ms"),
+                || seconds(*ms),
                 |id| {
                     let cues = slide.timeline_cues(layer.as_deref());
                     cue_words(cues.iter().find(|c| c.id == id), id)
@@ -397,7 +404,9 @@ fn event_words(slide: &Slide, event: &Event) -> String {
         Event::SliderReleased { object: id } => format!("the user lets go of {}", object(id)),
         Event::MediaStarts { object: id } => format!("media starts on {}", media_words(slide, id)),
         Event::MediaPauses { object: id } => format!("media pauses on {}", media_words(slide, id)),
-        Event::MediaReaches { object: id, ms } => format!("{} reaches {ms}ms", object(id)),
+        Event::MediaReaches { object: id, ms } => {
+            format!("{} reaches {}", object(id), seconds(*ms))
+        }
         Event::LayerShown { layer } => format!("layer {} is shown", layer_words(slide, layer)),
         Event::LayerHidden { layer } => format!("layer {} is hidden", layer_words(slide, layer)),
         Event::SlideLeft => "the learner leaves the slide".to_owned(),

@@ -414,14 +414,14 @@ fn importing_through_json_round_trips() {
 }
 
 #[test]
-fn a_question_slide_ignores_its_body() {
+fn a_question_slide_keeps_its_body() {
     let outline = CourseOutline {
         title: None,
         scenes: vec![coursecraft_course::OutlineScene {
             title: "S".into(),
             slides: vec![coursecraft_course::OutlineSlide {
                 title: "Q".into(),
-                body: vec!["not shown".into(), "also not shown".into()],
+                body: vec!["kept".into(), "kept too".into()],
                 question: Some(OutlineQuestion {
                     prompt: "Pick".into(),
                     choices: vec![
@@ -450,11 +450,10 @@ fn a_question_slide_ignores_its_body() {
         .slides()
         .find(|sl| sl.question.is_some())
         .expect("imported question slide");
-    assert!(
-        slide.objects.iter().all(
-            |o| !matches!(&o.kind, ObjectKind::Text { text, .. } if text.contains("not shown"))
-        ),
-        "body text on a question slide is ignored"
+    assert_eq!(
+        text_of(slide, "Text").as_deref(),
+        Some("kept\nkept too"),
+        "the body stays above the answers"
     );
 }
 

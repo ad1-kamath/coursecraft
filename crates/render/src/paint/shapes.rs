@@ -2414,7 +2414,8 @@ pub(super) fn paint_hotspot_label(
     dimmed: bool,
     opacity: f32,
 ) {
-    if !is_valid_hotspot_rect(screen_rect, scale) {
+    // In a thumbnail the letters could not be read, and would hide the slide.
+    if !is_valid_hotspot_rect(screen_rect, scale) || scale < 0.3 {
         return;
     }
     if screen_rect.width() >= 20.0 * scale && screen_rect.height() >= 14.0 * scale {
@@ -2427,6 +2428,22 @@ pub(super) fn paint_hotspot_label(
         let font_id = crate::font::slide_font(painter.ctx(), true, false, font_size);
         let text_color = apply_dim(Color32::WHITE, dimmed, opacity);
         let max_text_w = (screen_rect.width() - 12.0 * scale).max(8.0);
+        // A word is never broken: a hotspot too narrow for it goes without its label.
+        let broken = text.split_whitespace().any(|word| {
+            let width = crate::text_layout::layout_with_text_language(
+                painter,
+                word.to_owned(),
+                font_id.clone(),
+                text_color,
+                f32::INFINITY,
+            )
+            .size()
+            .x;
+            width > max_text_w
+        });
+        if broken {
+            return;
+        }
         let galley = crate::text_layout::layout_with_text_language(
             painter,
             text.to_owned(),

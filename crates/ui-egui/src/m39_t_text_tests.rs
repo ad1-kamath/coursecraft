@@ -383,7 +383,7 @@ fn the_case_menu_lists_the_five_choices() {
         "Sentence case",
         "lowercase",
         "UPPERCASE",
-        "Capitalize Each Word",
+        "Capitalise Each Word",
         "tOGGLE cASE",
     ] {
         assert!(h.find_text(label).is_some(), "{label}");

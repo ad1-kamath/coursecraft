@@ -16,7 +16,7 @@ fn harness(kind: &str) -> TestHarness {
         &json!({ "slide": "slide1", "kind": kind }),
     )
     .expect("question.insert");
-    let mut h = TestHarness::new_with_size(s.course.clone(), (1600.0, 1000.0));
+    let mut h = TestHarness::new_with_size(s.course.clone(), (1600.0, 1400.0));
     h.editor.ui.ribbon.visible = true;
     h.editor.selection.slide = "slide1".into();
     h.idle_frame();

@@ -520,12 +520,19 @@ pub(super) fn draw_marquee(editor: &Editor, painter: &Painter, ui: &Ui) {
     let p = coursecraft_render::palette(ui.ctx());
     let fill = Color32::from_rgba_unmultiplied(p.accent.r(), p.accent.g(), p.accent.b(), 28);
     painter.rect_filled(rect, CornerRadius::ZERO, fill);
-    painter.rect_stroke(
-        rect,
-        CornerRadius::ZERO,
-        Stroke::new(1.0, p.accent),
-        StrokeKind::Inside,
-    );
+    let stroke = Stroke::new(1.0, p.accent);
+    if super::drag_handles::marquee_inside_only(drag.start_screen, pointer) {
+        let corners = [
+            rect.left_top(),
+            rect.right_top(),
+            rect.right_bottom(),
+            rect.left_bottom(),
+            rect.left_top(),
+        ];
+        painter.extend(egui::Shape::dashed_line(&corners, stroke, 5.0, 4.0));
+    } else {
+        painter.rect_stroke(rect, CornerRadius::ZERO, stroke, StrokeKind::Inside);
+    }
 }
 
 pub(super) fn draw_placement_preview(
@@ -1919,6 +1926,33 @@ pub(super) fn draw_placeholder_hints(
             coursecraft_course::PlaceholderKind::Media => tl!("Click to add media"),
             coursecraft_course::PlaceholderKind::Content => tl!("Click to add content"),
             coursecraft_course::PlaceholderKind::Title => tl!("Click to add title"),
+        };
+        draw_one(object, object.frame, label);
+    }
+    // The empty text boxes a basic layout starts with say what they are for, as places do.
+    for object in &slide.objects {
+        let blank = matches!(&object.kind, ObjectKind::Text { text, runs, .. }
+            if text.is_empty() && runs.iter().all(|run| run.text.is_empty()));
+        if !blank
+            || object.editor_hidden
+            || object.place.is_some()
+            || !matches!(object.name.as_str(), "Title" | "Text" | "Text 2")
+            || course
+                .all_slide_placeholders(slide)
+                .iter()
+                .any(|place| place.id == object.id)
+            || editor
+                .ui
+                .inline_edit
+                .as_ref()
+                .is_some_and(|edit| edit.object == object.id)
+        {
+            continue;
+        }
+        let label = if object.name == "Title" {
+            tl!("Click to add title")
+        } else {
+            tl!("Click to add text")
         };
         draw_one(object, object.frame, label);
     }

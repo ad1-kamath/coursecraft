@@ -82,7 +82,7 @@ fn state_card_has_no_src_text_input_and_shows_same_as_normal() {
 
     let bottom = egui::Rect::from_min_max(pos2(0.0, h.bottom_panel_top()), pos2(1280.0, 720.0));
     assert!(
-        h.find_text_in("Src", bottom).is_none(),
+        h.find_text_in("File", bottom).is_none(),
         "raw Src text box label must be removed from States tab"
     );
     assert!(

@@ -101,6 +101,26 @@ fn commit_path_points(
     );
 }
 
+/// Where a point clicked on segment `segment` of the drawn line `flat` goes among the path's
+/// own `points`: after every point the line has passed by then. A curve is drawn with many
+/// short segments between two of its points.
+fn insert_index(
+    points: &[coursecraft_render::ShapePoint],
+    flat: &[coursecraft_render::ShapePoint],
+    segment: usize,
+) -> usize {
+    let mut passed = 0usize;
+    for at in flat.iter().take(segment.saturating_add(1)) {
+        while points
+            .get(passed)
+            .is_some_and(|p| (p.0 - at.0).abs() < 0.01 && (p.1 - at.1).abs() < 0.01)
+        {
+            passed += 1;
+        }
+    }
+    passed.max(1)
+}
+
 /// Add or remove a point on the selected path from a double-click.
 pub(super) fn path_edit_double_click(
     editor: &mut Editor,
@@ -175,9 +195,10 @@ pub(super) fn path_edit_double_click(
         x: ((slide_pos.x - frame.min.x) / frame.width()).clamp(0.0, 1.0),
         y: ((slide_pos.y - frame.min.y) / frame.height()).clamp(0.0, 1.0),
     };
-    points.insert(segment.saturating_add(1).min(points.len()), inserted);
+    let index = insert_index(&slide_points, &flat, segment).min(points.len());
+    points.insert(index, inserted);
     if let Some(edit) = editor.ui.path_edit.as_mut() {
-        edit.selected_point = Some(segment.saturating_add(1));
+        edit.selected_point = Some(index);
     }
     commit_path_points(editor, object_id, frame, &points);
     true

@@ -1565,7 +1565,15 @@
        "states": [
         {
          "name": "hover",
-         "fill": "#ECE7FD"
+         "fill": "#ECE7FD",
+         "text_style": {
+          "font": "Inter",
+          "size": 20,
+          "color": "#1F1747",
+          "bold": true,
+          "align": "center",
+          "valign": "middle"
+         }
         },
         {
          "name": "visited",
@@ -1644,7 +1652,15 @@
        "states": [
         {
          "name": "hover",
-         "fill": "#ECE7FD"
+         "fill": "#ECE7FD",
+         "text_style": {
+          "font": "Inter",
+          "size": 20,
+          "color": "#1F1747",
+          "bold": true,
+          "align": "center",
+          "valign": "middle"
+         }
         },
         {
          "name": "visited",
@@ -1723,7 +1739,15 @@
        "states": [
         {
          "name": "hover",
-         "fill": "#ECE7FD"
+         "fill": "#ECE7FD",
+         "text_style": {
+          "font": "Inter",
+          "size": 20,
+          "color": "#1F1747",
+          "bold": true,
+          "align": "center",
+          "valign": "middle"
+         }
         },
         {
          "name": "visited",

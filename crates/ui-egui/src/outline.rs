@@ -114,10 +114,24 @@ pub fn add(editor: &mut Editor) -> bool {
     editor.ui.has_loaded_course = true;
     let slides_text = crate::i18n::trn_count(slides as usize, "{n} slide", "{n} slides");
     let scenes_text = crate::i18n::trn_count(scenes as usize, "{n} scene", "{n} scenes");
-    editor.set_status(crate::i18n::translate_with(
+    let added = crate::i18n::translate_with(
         "Added {slides} in {scenes}",
         &[("slides", &slides_text), ("scenes", &scenes_text)],
-    ));
+    );
+    let in_notes = result
+        .get("body_in_notes")
+        .and_then(Json::as_u64)
+        .unwrap_or_default();
+    if in_notes == 0 {
+        editor.set_status(added);
+    } else {
+        let moved = crate::i18n::trn_count(
+            in_notes as usize,
+            "The text of {n} question slide did not fit, so it is in the slide's notes.",
+            "The text of {n} question slides did not fit, so it is in the slides' notes.",
+        );
+        editor.set_status(format!("{added}. {moved}"));
+    }
     true
 }
 
@@ -144,7 +158,7 @@ pub fn show_outline_dialog(editor: &mut Editor, ctx: &egui::Context) {
             dialog.body_unscrolled(|ui| {
                 ui.label(
                     RichText::new(crate::tl!(
-                        "Paste an outline: `#` starts a scene, `##` a slide, `-` a body line, `>` speaker notes, `?` a question and `[x]` / `[ ]` its choices."
+                        "Paste an outline. Start a line with # for a scene, ## for a slide, - for text on the slide, > for speaker notes, ? for a question, [x] for a right answer and [ ] for a wrong one."
                     ))
                     .size(SIZE_SMALL)
                     .color(p.text_secondary),
@@ -207,6 +221,8 @@ pub fn show_outline_dialog(editor: &mut Editor, ctx: &egui::Context) {
                                 .color(p.text_secondary),
                         );
                     }
+                    // Nothing written yet is not a mistake.
+                    Err(_) if editor.ui.outline_text.trim().is_empty() => {}
                     Err(problems) => {
                         for problem in problems {
                             ui.label(

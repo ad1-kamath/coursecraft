@@ -57,6 +57,8 @@ The code is `crates/ui-egui/src/i18n.rs`:
 - `tid(id, label)`: `I18N.tid(current(), id, label)`, for engine command labels (`@id` row, then English label).
 - `t_msg(message)`: translates dynamic engine error and status messages using exact lookup first,
   then `@msg` template matching (e.g. `slide "{id}" does not exist`).
+  Placeholders named `{reason}`, `{note}` and `{subject}` hold a message of their own, which is
+  translated too. Accessibility notes, Check course, the **Test course** report and **Why?** use it.
 - `trn_count` / `trn_decimal`: pluralised counts with Latin digits (`0`–`9`).
 - `translate_with(template, args)`: looks up `template` and fills `{name}` placeholders.
 - `picker_languages()`: English first, then `OFFERED` grouped by script.

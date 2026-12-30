@@ -566,12 +566,7 @@ fn show_theme_slots(
                     egui::UiBuilder::new()
                         .max_rect(place)
                         .layout(crate::i18n::row_layout()),
-                    |ui| {
-                        ui.small(crate::i18n::translate_with(
-                            "{count} uses",
-                            &[("count", &crate::i18n::format_integer(uses))],
-                        ))
-                    },
+                    |ui| ui.small(crate::i18n::trn_count(uses, "{n} use", "{n} uses")),
                 );
                 if recolor && slot_color_is_shared(&course.theme, slot, &old.0) {
                     ui.small(tl!(

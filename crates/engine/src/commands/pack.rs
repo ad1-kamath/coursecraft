@@ -1070,6 +1070,13 @@ fn move_slides(
         }
     }
     if let Some(scene) = s.course.scenes.pop() {
+        // Saved templates move too, but the author counts the slides of the course.
+        report.moved.retain(|moved| {
+            !scene
+                .slides
+                .iter()
+                .any(|template| moved["slide"].as_str() == Some(template.id.as_str()))
+        });
         s.course.templates = scene.slides;
     }
     Ok(())

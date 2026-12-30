@@ -152,6 +152,12 @@ impl AutopilotReport {
     /// Plain-language summary suitable for CLI, MCP, and Publish UI.
     #[must_use]
     pub fn plain_summary(&self) -> String {
+        self.summary_parts().join(", ")
+    }
+
+    /// The parts of [`Self::plain_summary`], each a sentence of its own to translate.
+    #[must_use]
+    pub fn summary_parts(&self) -> Vec<String> {
         let mut parts = Vec::new();
         parts.push(format_learner_summary("Pass", &self.pass_outcome, false));
         parts.push(format_learner_summary(
@@ -176,7 +182,7 @@ impl AutopilotReport {
             ""
         };
         parts.push(format!(
-            "Peak suspend: {}/{} chars{}",
+            "Peak resume data: {}/{} characters{}",
             self.peak_suspend_bytes, self.suspend_limit, overflow_tag
         ));
         if !self.lms_violations.is_empty() {
@@ -188,7 +194,7 @@ impl AutopilotReport {
                 self.manual_tests.len()
             ));
         }
-        parts.join(", ")
+        parts
     }
 }
 

@@ -35,7 +35,7 @@ fn format_panel_sets_justify_wrap_direction_and_border_on_text_box() {
     harness.idle_frame();
 
     let vert270 = harness
-        .scroll_right_panel_to("Vert 270")
+        .scroll_right_panel_to("Rotate all text 270°")
         .expect("Vert 270 button");
     harness.click_at(vert270);
     harness.idle_frame();

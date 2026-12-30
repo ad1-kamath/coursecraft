@@ -1559,7 +1559,15 @@ fn audit_05_bank_draw_all_14_types_and_scoring_modes_and_practice() {
             ]
         }]
     });
-    let course: Course = serde_json::from_value(course_json).unwrap();
+    let mut course: Course = serde_json::from_value(course_json).unwrap();
+    // The player bar shows its Submit only where the slide has none of its own.
+    let bank = course.banks.iter_mut().flat_map(|b| &mut b.slides);
+    let slides = course.scenes.iter_mut().flat_map(|s| &mut s.slides);
+    for slide in bank.chain(slides) {
+        slide
+            .triggers
+            .retain(|t| t.action != coursecraft_course::Action::SubmitQuestion);
+    }
     let errs: Vec<_> = course
         .validate()
         .into_iter()

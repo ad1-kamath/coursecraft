@@ -129,6 +129,41 @@ fn is_block(text: &str) -> bool {
     text.trim_end_matches(['\r', '\n']).contains(['\t', '\n'])
 }
 
+/// Whether copied cells are a table with its headings: numbers with plain text over them
+/// or on their left.
+fn has_headings(text: &str) -> bool {
+    let rows: Vec<Vec<&str>> = text
+        .trim_end_matches(['\r', '\n'])
+        .lines()
+        .map(|line| line.split('\t').map(str::trim).collect())
+        .collect();
+    let number = |cell: &str| {
+        !cell.is_empty() && (read_cell(cell, false).is_ok() || read_cell(cell, true).is_ok())
+    };
+    // Every filled cell is text, and there is one.
+    let words = |cells: &mut dyn Iterator<Item = &str>| {
+        let mut any = false;
+        cells.filter(|cell| !cell.is_empty()).all(|cell| {
+            any = true;
+            !number(cell)
+        }) && any
+    };
+    let wide = rows.iter().any(|row| row.len() > 1);
+    let below = |from: usize| {
+        rows.iter()
+            .skip(1)
+            .flat_map(|row| row.iter().skip(from))
+            .any(|cell| number(cell))
+    };
+    if !wide {
+        return false;
+    }
+    let first_row = rows.first().map(Vec::as_slice).unwrap_or_default();
+    let header = words(&mut first_row.iter().skip(1).copied()) && below(1);
+    let names = words(&mut rows.iter().skip(1).filter_map(|row| row.first().copied())) && below(1);
+    header || names
+}
+
 /// [`parse_spreadsheet_paste_in`] for slides that write a decimal point.
 #[must_use]
 pub fn parse_spreadsheet_paste(text: &str) -> ParsedGrid {
@@ -491,6 +526,25 @@ impl ChartDataEditor {
         self.write_numbers(decimal_comma);
         self.status_note = trimmed_note(parsed.truncated_rows, parsed.truncated_cols);
         true
+    }
+
+    /// Paste copied cells into the field at (`row`, `column`). A table with its headings
+    /// pasted among the values is read as **Paste from spreadsheet** reads it, so the
+    /// headings become names; other cells spread from that field on.
+    pub fn paste_cells(
+        &mut self,
+        row: usize,
+        column: usize,
+        text: &str,
+        decimal_comma: bool,
+        theme: &Theme,
+    ) {
+        if row > 0 && column > 0 && has_headings(text) {
+            let parsed = parse_spreadsheet_paste_in(text, decimal_comma);
+            self.apply_paste(parsed, theme);
+        } else {
+            self.paste_block(row, column, text, decimal_comma, theme);
+        }
     }
 
     /// Write copied cells into the grid from (`row`, `column`) on, where row 0 holds the
@@ -985,7 +1039,7 @@ pub fn show_window(editor: &mut Editor, ctx: &egui::Context) {
             }
         })
     {
-        state.paste_block(row, column, &text, decimal_comma, &theme);
+        state.paste_cells(row, column, &text, decimal_comma, &theme);
     }
 
     // Paste shortcut when no TextEdit inside the grid is holding focus.
