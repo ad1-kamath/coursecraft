@@ -432,10 +432,17 @@ fn dialog_matches_key(id: Id, key: &str) -> bool {
     id == Id::unique(key) || id == Id::unique(("coursecraft_dialog", key))
 }
 
-/// Current slide being edited, if any.
+/// Current play-order slide being edited, if any (excludes masters, feedback layouts and banks).
 #[must_use]
 pub fn current_slide(editor: &Editor) -> Option<&Slide> {
-    editor.session.course.slide(&editor.selection.slide)
+    if editor.ui.master_view || editor.ui.feedback_layouts_view {
+        return None;
+    }
+    editor
+        .session
+        .course
+        .slides()
+        .find(|s| s.id == editor.selection.slide)
 }
 
 /// Compute a fresh practice course for a tutorial lesson.
@@ -494,14 +501,8 @@ fn observe_state(editor: &Editor, active: &mut ActiveLesson) {
         }
     }
 
-    // Track initial correct choice ids for every question slide currently in the course.
-    active.initial_correct_choices.retain(|slide_id, _| {
-        editor
-            .session
-            .course
-            .slide(slide_id)
-            .is_some_and(|s| s.question.is_some())
-    });
+    // Track initial correct choice ids for every question slide seen during this run.
+    // Entries are kept across slide deletion so Undo restores the user's progress.
     for slide in editor.session.course.slides() {
         if let Some(q) = slide.question.as_ref() {
             active

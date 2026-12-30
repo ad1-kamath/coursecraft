@@ -995,7 +995,14 @@ fn every_lesson_metadata_and_targets_resolve_in_ribbon_spec() {
                 step.id
             );
             let lower = text.to_ascii_lowercase();
-            for bad in ["top right", "top left", "bottom right", "bottom left"] {
+            for bad in [
+                "top right",
+                "top left",
+                "bottom right",
+                "bottom left",
+                "on the left",
+                "on the right",
+            ] {
                 assert!(
                     !lower.contains(bad),
                     "{}.{} should be RTL-safe (avoid '{bad}'): {text}",
@@ -1266,6 +1273,11 @@ fn first_quiz_wrong_order_and_deletion() {
         .expect("delete question slide");
     h.idle_frame();
     assert_eq!(active_step_id(&h), Some("add-question"));
+
+    // Undo restores the question slide with its marked answer -> back to preview-quiz!
+    let _ = h.editor.session.undo();
+    h.idle_frame();
+    assert_eq!(active_step_id(&h), Some("preview-quiz"));
 }
 
 fn add_button(h: &mut TestHarness, label: &str) -> String {
@@ -1644,4 +1656,159 @@ fn start_page_and_help_picker_show_all_four_lessons() {
                 .collect::<Vec<_>>()
         );
     }
+}
+
+#[test]
+fn first_quiz_preview_step_directs_user_to_whole_course_preview() {
+    let lesson = find_lesson("first-quiz").expect("first-quiz");
+    let step6 = &lesson.steps[5];
+    assert_eq!(step6.id, "preview-quiz");
+    let text = (step6.text)();
+    assert!(
+        text.contains("Preview whole course"),
+        "Step 5 selects the Results Slide, so step 6 must tell the user to choose 'Preview whole course' (not single-slide Preview): {text}"
+    );
+}
+
+#[test]
+fn button_opens_layer_step_4_returns_to_base_layer_when_layer_button_selected() {
+    let mut h = ribbon_harness((1400.0, 900.0));
+    assert!(h.editor.start_tutorial("button-opens-layer"));
+    h.idle_frame();
+
+    let _base_btn = add_button(&mut h, "Open note");
+    let layer_id = add_layer(&mut h, "Note");
+    let slide = current_slide_id(&h);
+    let layer_btn = h
+        .editor
+        .run(
+            "object.add",
+            json!({
+                "slide": slide,
+                "layer": layer_id,
+                "kind": { "type": "button", "label": "Close" },
+                "frame": { "x": 180.0, "y": 220.0, "w": 160.0, "h": 48.0 }
+            }),
+        )
+        .expect("add button on layer")["id"]
+        .as_str()
+        .expect("layer button id")
+        .to_owned();
+
+    // Still editing the layer with the layer's button selected -> step 4 is active and
+    // must point at Slide Layers (to return to Base layer), NOT Button Tools > On Click.
+    h.editor.selection.layer = Some(layer_id);
+    h.editor.selection.object = Some(layer_btn);
+    h.idle_frame();
+    assert_eq!(active_step_id(&h), Some("add-trigger"));
+
+    let lesson = find_lesson("button-opens-layer").expect("button-opens-layer");
+    assert_eq!(
+        (lesson.steps[3].target)(&h.editor),
+        super::Target::Panel(crate::dock::Panel::Layers),
+        "when a button on a layer is selected, step 4 must guide the user back to Slide Layers first"
+    );
+}
+
+#[test]
+fn undocked_question_and_collapsed_layers_targets_resolve_accurately() {
+    // 1. Undocked Question panel must resolve to the bottom Question area, not View > More panels.
+    let mut h = ribbon_harness((1400.0, 900.0));
+    h.editor.ui.dock.enabled = false;
+    assert!(h.editor.start_tutorial("first-quiz"));
+    h.idle_frame();
+
+    crate::toolbar::insert_question(
+        &mut h.editor,
+        coursecraft_course::QuestionKind::MultipleChoice,
+    );
+    h.idle_frame();
+    assert_eq!(active_step_id(&h), Some("write-question"));
+    assert_eq!(h.editor.ui.bottom_tab, crate::BottomTab::Question);
+    let target = h
+        .editor
+        .ui
+        .tutorials
+        .active
+        .as_ref()
+        .and_then(|a| a.last_target_rect)
+        .expect("write-question target rect in undocked mode");
+    assert!(
+        target.min.y > 400.0,
+        "open undocked Question panel must point at the bottom panel, not the top ribbon: {target:?}"
+    );
+
+    // 2. Undocked collapsed bottom panel must NOT resolve Panel::Layers to a stale bottom rect.
+    h.editor.ui.dock.collapsed.bottom = true;
+    h.editor.ui.ribbon.tab = "view";
+    h.idle_frame();
+    let rects = super::read_rects(&h.ctx);
+    let layers_target = super::resolve_target(
+        &h.editor,
+        &h.ctx,
+        super::Target::Panel(crate::dock::Panel::Layers),
+        &rects,
+    )
+    .expect("collapsed Layers panel should fall back to View ribbon");
+    assert!(
+        layers_target.max.y < 160.0,
+        "collapsed undocked Layers panel must fall back to View ribbon, not stale rect {layers_target:?}"
+    );
+}
+
+#[test]
+fn master_view_does_not_falsely_fulfill_slide_lesson_steps() {
+    let mut h = ribbon_harness((1280.0, 800.0));
+    assert!(h.editor.start_tutorial("first-slide"));
+    h.idle_frame();
+    assert_eq!(active_step_id(&h), Some("add-title"));
+
+    // Add a slide master carrying a text placeholder, then enter Master View.
+    let master_id = h
+        .editor
+        .run("master.add", json!({ "title": "Base Master" }))
+        .expect("master.add")["id"]
+        .as_str()
+        .expect("master id")
+        .to_owned();
+    h.editor
+        .run(
+            "object.add",
+            json!({
+                "slide": master_id,
+                "kind": { "type": "text", "text": "Header" },
+                "frame": { "x": 80.0, "y": 40.0, "w": 400.0, "h": 60.0 }
+            }),
+        )
+        .expect("object.add on master");
+    h.editor.ui.master_view = true;
+    h.editor.selection.slide = master_id;
+    h.idle_frame();
+    assert_eq!(
+        active_step_id(&h),
+        Some("add-title"),
+        "entering Master View must not falsely fulfill slide steps from master objects"
+    );
+}
+
+#[test]
+fn publish_course_reads_cached_validation_issues_not_per_frame_validate() {
+    let mut h = ribbon_harness((1400.0, 900.0));
+    assert!(h.editor.start_tutorial("publish-course"));
+    h.idle_frame();
+    assert_eq!(active_step_id(&h), Some("open-check-course"));
+
+    h.editor.ui.show_validation_window = true;
+    h.idle_frame();
+    assert_eq!(active_step_id(&h), Some("fix-issue"));
+
+    // Clearing the cached validation_issues without mutating the course proves
+    // fix-issue reads the cached list rather than re-running course.validate() every frame.
+    h.editor.ui.validation_issues.clear();
+    let lesson = find_lesson("publish-course").expect("publish-course");
+    let active = h.editor.ui.tutorials.active.as_ref().expect("active");
+    assert!(
+        (lesson.steps[1].done)(&h.editor, active),
+        "fix-issue must read cached editor.ui.validation_issues instead of calling course.validate() every frame"
+    );
 }

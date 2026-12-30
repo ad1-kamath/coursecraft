@@ -562,6 +562,9 @@ pub fn show_layers_panel(
     let p = coursecraft_render::palette(ui.ctx());
     let panel_rect = ui.available_rect_before_wrap();
     editor.ui.layers.panel_rect = Some(panel_rect);
+    if crate::tutorials::is_recording(ui.ctx()) {
+        crate::tutorials::record_panel(ui.ctx(), crate::dock::Panel::Layers, panel_rect);
+    }
     if ui.input(|i| i.pointer.primary_pressed())
         && let Some(pos) = ui.input(|i| i.pointer.interact_pos())
     {

@@ -477,8 +477,11 @@ const FIRST_QUIZ_STEPS: &[Step] = &[
         id: "preview-quiz",
         text: || {
             translate_with(
-                "Click {preview} at the top of the window to try your question and see your score.",
-                &[("preview", tl!("Preview"))],
+                "Click the arrow beside {preview} at the top of the window and choose {whole_course} to try your question and see your score.",
+                &[
+                    ("preview", tl!("Preview")),
+                    ("whole_course", tl!("Preview whole course")),
+                ],
             )
         },
         target: |_| Target::TopBarButton("strip.preview"),
@@ -574,10 +577,10 @@ const BUTTON_OPENS_LAYER_STEPS: &[Step] = &[
         target: |editor| {
             if editor.ui.trigger_form.is_some() {
                 Target::Dialog("trigger_editor")
-            } else if button_is_selected(editor) {
-                Target::RibbonButton("button_fmt.action")
             } else if editor.selection.layer.is_some() {
                 Target::Panel(dock::Panel::Layers)
+            } else if button_is_selected(editor) {
+                Target::RibbonButton("button_fmt.action")
             } else {
                 Target::CanvasObject(ObjectMatcher::FirstButton)
             }
@@ -687,7 +690,7 @@ const PUBLISH_COURSE_STEPS: &[Step] = &[
         id: "choose-destination",
         text: || {
             translate_with(
-                "On the left, choose {web} or {lms} (SCORM). When you click {publish}, CourseCraft asks where to save the zip file or downloads it in your browser.",
+                "Choose {web} or {lms} (SCORM) in the side list. When you click {publish}, CourseCraft asks where to save the zip file or downloads it in your browser.",
                 &[
                     ("web", tl!("Web")),
                     ("lms", tl!("LMS")),
@@ -828,13 +831,17 @@ fn has_text_on_layer(editor: &Editor) -> bool {
 }
 
 fn button_is_selected(editor: &Editor) -> bool {
+    if editor.selection.layer.is_some() {
+        return false;
+    }
     let Some(slide) = current_slide(editor) else {
         return false;
     };
     let is_button = |id: &str| {
         slide
-            .object(id)
-            .is_some_and(|(o, _)| matches!(o.kind, ObjectKind::Button { .. }))
+            .objects
+            .iter()
+            .any(|o| o.id == id && matches!(o.kind, ObjectKind::Button { .. }))
     };
     editor.selection.object.as_deref().is_some_and(is_button)
         || editor.selection.also.iter().any(|id| is_button(id))
@@ -861,7 +868,7 @@ fn has_button_show_layer_trigger(editor: &Editor) -> bool {
 }
 
 fn course_has_modal_layer_warning(editor: &Editor) -> bool {
-    editor.session.course.validate().iter().any(|issue| {
+    editor.ui.validation_issues.iter().any(|issue| {
         matches!(
             coursecraft_course::logic_guard::suggest_logic_fix(
                 &editor.session.course,

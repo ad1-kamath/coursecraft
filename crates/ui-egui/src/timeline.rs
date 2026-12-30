@@ -5347,6 +5347,13 @@ pub(crate) fn show_timeline_content(
     if editor.ui.master_view && editor.ui.bottom_tab == BottomTab::Question {
         editor.ui.bottom_tab = BottomTab::Timeline;
     }
+    if !editor.ui.dock.enabled && crate::tutorials::is_recording(ui.ctx()) {
+        crate::tutorials::record_panel(
+            ui.ctx(),
+            crate::dock::Panel::for_bottom_tab(editor.ui.bottom_tab),
+            ui.max_rect(),
+        );
+    }
     editor.ui.timeline.sync(
         &editor.session.course,
         &editor.selection,

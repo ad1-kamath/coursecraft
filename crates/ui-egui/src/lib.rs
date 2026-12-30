@@ -6765,12 +6765,6 @@ impl Editor {
                 properties_rect,
             );
             if tutorials::is_recording(ui.ctx()) {
-                if let Some(r) = self.ui.timeline.panel_rect {
-                    tutorials::record_panel(ui.ctx(), dock::Panel::Timeline, r);
-                }
-                if let Some(r) = self.ui.layers.panel_rect {
-                    tutorials::record_panel(ui.ctx(), dock::Panel::Layers, r);
-                }
                 if !self.ui.story_view && !self.ui.dock.collapsed.left {
                     tutorials::record_panel(ui.ctx(), dock::Panel::Slides, slides_rect);
                 }
