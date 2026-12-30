@@ -1216,8 +1216,8 @@ fn first_quiz_full_playthrough() {
     assert_eq!(active_step_id(&h), Some("preview-quiz"));
     assert!(h.find_text("Step 6 of 6").is_some());
 
-    // Step 6: open Preview -> marks lesson complete!
-    h.editor.open_preview();
+    // Step 6: open Preview whole course -> marks lesson complete!
+    h.editor.open_preview_at(None);
     h.idle_frame();
     assert!(h.editor.tutorials_done().contains(&"first-quiz".to_owned()));
     assert_eq!(active_step_id(&h), Some("complete"));
@@ -1396,8 +1396,19 @@ fn button_opens_layer_full_playthrough() {
     assert_eq!(active_step_id(&h), Some("preview-button"));
     assert!(h.find_text("Step 5 of 5").is_some());
 
-    // Step 5: open Preview -> complete!
+    // Step 5: open Preview, then click the button to open the layer -> complete!
     h.editor.open_preview();
+    h.idle_frame();
+    assert!(
+        !h.editor
+            .tutorials_done()
+            .contains(&"button-opens-layer".to_owned()),
+        "lesson must wait until the button opens the layer in Preview"
+    );
+    let btn_pos = h
+        .find_text("Open note")
+        .expect("Open note button in Preview");
+    h.click_at(btn_pos);
     h.idle_frame();
     assert!(
         h.editor
@@ -1706,6 +1717,17 @@ fn button_opens_layer_step_4_returns_to_base_layer_when_layer_button_selected() 
         .as_str()
         .expect("layer button id")
         .to_owned();
+    h.editor
+        .run(
+            "object.add",
+            json!({
+                "slide": slide,
+                "layer": layer_id,
+                "kind": { "type": "text", "text": "Hello from layer" },
+                "frame": { "x": 180.0, "y": 120.0, "w": 360.0, "h": 64.0 }
+            }),
+        )
+        .expect("add message on layer");
 
     // Still editing the layer with the layer's button selected -> step 4 is active and
     // must point at Slide Layers (to return to Base layer), NOT Button Tools > On Click.

@@ -1661,6 +1661,8 @@ fn is_exempt_unmarked_token(tok: &str) -> bool {
             | "Brasil"
             | "Aa"
             | "Ab"
+            | "AV"
+            | "abc"
             | "Lorem"
             | "ipsum"
             | "dolor"
@@ -1988,9 +1990,11 @@ fn m111_s2_pseudo_locale_covers_surfaces() {
         dh.idle_frame();
         let mut texts = collect_all_drawn_texts(&mut dh);
         if spec.name.starts_with("tutorial-") {
-            // A new course brings these names itself, in English, as every new course does.
+            // A new course brings these names itself, in English, as every new course does
+            // (including the document tab strip shown while the ribbon is visible).
             texts.retain(|t| {
-                !["Scene 1", "Slide 1"].contains(&t.as_str()) && !t.starts_with("Master 1")
+                !["Scene 1", "Slide 1", "1.1 Slide 1"].contains(&t.as_str())
+                    && !t.starts_with("Master 1")
             });
         }
         check_pseudo_surface(&format!("window:{}", spec.name), &texts, &mut failures);

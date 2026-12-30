@@ -1065,8 +1065,7 @@ pub(crate) fn show(editor: &mut Editor, ctx: &egui::Context) {
     if !editor.ui.design_gallery.open {
         return;
     }
-    if available(editor).is_err() || (editor.ui.ribbon.visible && editor.ui.ribbon.tab != "design")
-    {
+    if available(editor).is_err() || (editor.ribbon_shown() && editor.ui.ribbon.tab != "design") {
         close(editor, None);
         return;
     }
@@ -1127,7 +1126,7 @@ pub(crate) fn show(editor: &mut Editor, ctx: &egui::Context) {
         }
     }
     let ribbon = editor.ui.ribbon.rect;
-    let top = if editor.ui.ribbon.visible && ribbon.is_finite() && ribbon.bottom() > 0.0 {
+    let top = if editor.ribbon_shown() && ribbon.is_finite() && ribbon.bottom() > 0.0 {
         ribbon.bottom() + 2.0
     } else {
         screen.top() + 40.0

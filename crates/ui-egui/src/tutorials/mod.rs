@@ -19,7 +19,7 @@ mod tests;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use coursecraft_course::{Course, ObjectKind, Question, Slide};
+use coursecraft_course::{Course, ObjectKind, Question, QuestionKind, Slide};
 use coursecraft_render::SlideTransform;
 use egui::{Context, Id, Rect};
 
@@ -118,6 +118,14 @@ pub struct ActiveLesson {
     pub viewed_layers: BTreeSet<(String, String)>,
     /// True once the Check course window has been observed open during this run.
     pub visited_validation: bool,
+    /// Slide ids previewed while carrying an animated shape or image (or group).
+    pub previewed_animated_slides: BTreeSet<String>,
+    /// True once a whole-course (non-partial) preview was observed on the quiz preview step.
+    pub previewed_whole_course: bool,
+    /// Slide ids where a slide layer was observed visible in Preview.
+    pub previewed_layer_slides: BTreeSet<String>,
+    /// True once Publish was observed open with Web or LMS chosen.
+    pub chose_publish_destination: bool,
     /// True once all steps are done or skipped and the completion card is shown.
     pub finished: bool,
     /// Last rendered card rect (for tests and overlap checks).
@@ -139,6 +147,10 @@ impl ActiveLesson {
             initial_correct_choices: HashMap::new(),
             viewed_layers: BTreeSet::new(),
             visited_validation: false,
+            previewed_animated_slides: BTreeSet::new(),
+            previewed_whole_course: false,
+            previewed_layer_slides: BTreeSet::new(),
+            chose_publish_destination: false,
             finished: false,
             last_card_rect: None,
             last_target_rect: None,
@@ -193,6 +205,8 @@ pub struct TutorialState {
     pub active: Option<ActiveLesson>,
     /// Whether the Tutorials picker dialog is open.
     pub show_picker: bool,
+    /// True when the previous frame recorded tutorial target rects in `egui::Context`.
+    pub(crate) was_recording: bool,
 }
 
 impl TutorialState {
@@ -245,6 +259,10 @@ fn target_rects_id() -> Id {
     Id::unique("coursecraft_tutorials_target_rects")
 }
 
+fn preview_reserve_id() -> Id {
+    Id::unique("coursecraft_tutorials_preview_reserve")
+}
+
 fn valid_rect(rect: Rect) -> Option<Rect> {
     if rect.is_positive()
         && rect.min.x.is_finite()
@@ -258,15 +276,56 @@ fn valid_rect(rect: Rect) -> Option<Rect> {
     }
 }
 
-/// Start a frame of target rect recording. Only records when `active` is true.
-pub(crate) fn begin_frame(ctx: &Context, active: bool) {
-    ctx.data_mut(|d| {
-        d.insert_temp(recording_flag_id(), active);
-        if active {
-            d.insert_temp(target_rects_id(), TargetRects::default());
-        } else {
-            d.remove::<TargetRects>(target_rects_id());
+/// Start a frame of target rect recording. Only records when a lesson is active, and
+/// clears temporary `egui::Context` data once when a lesson closes so closed lessons cost
+/// nothing per frame.
+pub(crate) fn begin_frame(ctx: &Context, state: &mut TutorialState) {
+    if state.active.is_none() {
+        if state.was_recording {
+            state.was_recording = false;
+            ctx.data_mut(|d| {
+                d.insert_temp(recording_flag_id(), false);
+                d.remove::<TargetRects>(target_rects_id());
+                d.remove::<f32>(preview_reserve_id());
+            });
+            card::clear_temp_state(ctx);
         }
+        return;
+    }
+    state.was_recording = true;
+    ctx.data_mut(|d| {
+        d.insert_temp(recording_flag_id(), true);
+        d.insert_temp(target_rects_id(), TargetRects::default());
+    });
+}
+
+/// Top room (points) Preview should reserve so a tutorial card never covers it.
+#[must_use]
+pub(crate) fn preview_top_reserve(ctx: &Context) -> f32 {
+    if !is_recording(ctx) {
+        return 0.0;
+    }
+    ctx.data(|d| d.get_temp::<f32>(preview_reserve_id()))
+        .unwrap_or(0.0)
+}
+
+/// Store the Preview top reserve before `Preview::show` runs. Only call when a lesson is active.
+pub(crate) fn set_preview_reserve(editor: &Editor, ctx: &Context) {
+    let reserve = editor
+        .ui
+        .tutorials
+        .active
+        .as_ref()
+        .and_then(|active| {
+            let lesson = find_lesson(active.lesson_id)?;
+            let first = first_unfulfilled_step(editor, lesson, active);
+            let shown = active.viewing_override.or(first)?;
+            let step = lesson.steps.get(shown)?;
+            (step.expected_dialog == Some("preview")).then_some(card::PREVIEW_TUTORIAL_RESERVE)
+        })
+        .unwrap_or(0.0);
+    ctx.data_mut(|d| {
+        d.insert_temp(preview_reserve_id(), reserve);
     });
 }
 
@@ -478,23 +537,24 @@ pub fn leave_lesson(editor: &mut Editor) {
 }
 
 /// Snapshot baseline state for predicates that compare live state against where the
-/// object or question started, or remember that a layer/dialog was visited during
-/// this run (no click counts).
-fn observe_state(editor: &Editor, active: &mut ActiveLesson) {
+/// object or question started, or remember that a layer/dialog/preview milestone was
+/// observed during this run (no click counts).
+fn observe_state(editor: &Editor, lesson: &Lesson, active: &mut ActiveLesson) {
     if let Some(slide) = current_slide(editor) {
         for obj in &slide.objects {
             if matches!(
                 obj.kind,
                 ObjectKind::Shape { .. } | ObjectKind::Image { .. }
-            ) {
+            ) && !active.initial_frames.contains_key(&obj.id)
+            {
                 active
                     .initial_frames
-                    .entry(obj.id.clone())
-                    .or_insert((obj.frame.x, obj.frame.y));
+                    .insert(obj.id.clone(), (obj.frame.x, obj.frame.y));
             }
         }
         if let Some(layer_id) = editor.selection.layer.as_deref()
             && slide.layer(layer_id).is_some()
+            && !active.has_viewed_layer(&slide.id, layer_id)
         {
             active
                 .viewed_layers
@@ -502,25 +562,97 @@ fn observe_state(editor: &Editor, active: &mut ActiveLesson) {
         }
     }
 
-    // Track initial correct choice ids for every question slide seen during this run.
-    // Entries are kept across slide deletion so Undo restores the user's progress.
+    // Track initial correct choice ids only when a slide becomes a MultipleChoice question.
+    // Converting an existing slide away from MultipleChoice clears its baseline so converting
+    // it back later records a fresh baseline. Entries for deleted slides are kept so Undo
+    // restores the user's progress.
     for slide in editor.session.course.slides() {
-        if let Some(q) = slide.question.as_ref() {
-            active
-                .initial_correct_choices
-                .entry(slide.id.clone())
-                .or_insert_with(|| {
-                    q.choices
+        match slide.question.as_ref() {
+            Some(q) if q.kind == QuestionKind::MultipleChoice => {
+                if !active.initial_correct_choices.contains_key(&slide.id) {
+                    let initial = q
+                        .choices
                         .iter()
                         .filter(|c| c.correct)
                         .map(|c| c.id.clone())
-                        .collect()
-                });
+                        .collect();
+                    active
+                        .initial_correct_choices
+                        .insert(slide.id.clone(), initial);
+                }
+            }
+            _ => {
+                active.initial_correct_choices.remove(&slide.id);
+            }
         }
     }
 
     if editor.ui.show_validation_window {
         active.visited_validation = true;
+    }
+
+    if editor.ui.publish.open
+        && matches!(
+            editor.ui.publish.destination,
+            crate::publish::PublishDestination::Web | crate::publish::PublishDestination::Lms
+        )
+    {
+        active.chose_publish_destination = true;
+    }
+
+    // Prune slide-specific preview observations when undo/delete removes the required content.
+    if !active.previewed_animated_slides.is_empty() {
+        active.previewed_animated_slides.retain(|sid| {
+            editor
+                .session
+                .course
+                .slide(sid)
+                .is_some_and(lessons::slide_has_animated_visual)
+        });
+    }
+    if !active.previewed_layer_slides.is_empty() {
+        active.previewed_layer_slides.retain(|sid| {
+            editor
+                .session
+                .course
+                .slide(sid)
+                .is_some_and(|s| !s.layers.is_empty())
+        });
+    }
+
+    if let Some(preview) = editor.preview.as_ref()
+        && preview.is_valid()
+    {
+        if let Some(sid) = preview.current_slide_id()
+            && let Some(slide) = editor.session.course.slide(sid)
+        {
+            if lessons::slide_has_animated_visual(slide)
+                && !active.previewed_animated_slides.contains(sid)
+            {
+                active.previewed_animated_slides.insert(sid.to_owned());
+            }
+            if preview.state.as_ref().is_some_and(|st| {
+                st.visible_layers
+                    .iter()
+                    .any(|lid| slide.layer(lid).is_some())
+            }) && !active.previewed_layer_slides.contains(sid)
+            {
+                active.previewed_layer_slides.insert(sid.to_owned());
+            }
+        }
+        if active.lesson_id == "first-quiz" && !preview.is_partial_preview() {
+            let prior_ready = (0..lesson.steps.len().saturating_sub(1))
+                .all(|i| active.skipped.contains(&i) || (lesson.steps[i].done)(editor, active));
+            if prior_ready {
+                active.previewed_whole_course = true;
+            }
+        }
+    } else if active.previewed_whole_course && active.lesson_id == "first-quiz" {
+        let prior_ready = (0..lesson.steps.len().saturating_sub(1))
+            .all(|i| active.skipped.contains(&i) || (lesson.steps[i].done)(editor, active));
+        if !prior_ready {
+            active.previewed_whole_course = false;
+        }
     }
 }
 
@@ -685,11 +817,11 @@ pub fn update_and_show(editor: &mut Editor, ctx: &Context, _requests: &mut Vec<E
     };
 
     // Update initial frames and compute the current step from live state.
-    let (step_idx, finished, announcement) = {
+    let (step_idx, finished, all_steps_done, step_text, announcement) = {
         let Some(mut active) = editor.ui.tutorials.active.take() else {
             return;
         };
-        observe_state(editor, &mut active);
+        observe_state(editor, lesson, &mut active);
         let first = first_unfulfilled_step(editor, lesson, &active);
 
         // If undo/delete/edits changed which step is unfulfilled, drop any Back override
@@ -699,65 +831,53 @@ pub fn update_and_show(editor: &mut Editor, ctx: &Context, _requests: &mut Vec<E
             active.last_first_unfulfilled = first;
         }
 
-        // Once all steps have been completed (for instance after opening Preview
-        // on the final step), stay on the completion card when Preview closes
-        // unless the user presses Back to review an earlier step.
-        let result = if active.finished && active.viewing_override.is_none() {
-            let msg = crate::i18n::translate_with(
-                "Tutorial complete: {title}",
-                &[("title", tl!(lesson.title))],
-            );
-            let announce = (active.last_announced.as_deref() != Some(msg.as_str())).then(|| {
-                active.last_announced = Some(msg.clone());
-                msg
-            });
-            (None, true, announce)
-        } else {
-            match first {
-                None => {
-                    active.finished = true;
-                    active.viewing_override = None;
-                    let msg = crate::i18n::translate_with(
-                        "Tutorial complete: {title}",
-                        &[("title", tl!(lesson.title))],
-                    );
-                    let announce =
-                        (active.last_announced.as_deref() != Some(msg.as_str())).then(|| {
-                            active.last_announced = Some(msg.clone());
-                            msg
-                        });
-                    (None, true, announce)
-                }
-                Some(req) => {
-                    active.finished = false;
-                    let shown = active
-                        .viewing_override
-                        .unwrap_or(req)
-                        .min(lesson.steps.len().saturating_sub(1));
-                    let step = &lesson.steps[shown];
-                    let text = (step.text)();
-                    let msg = crate::i18n::translate_with(
-                        "Step {step} of {total}: {text}",
-                        &[
-                            ("step", &(shown + 1).to_string()),
-                            ("total", &lesson.steps.len().to_string()),
-                            ("text", &text),
-                        ],
-                    );
-                    let announce =
-                        (active.last_announced.as_deref() != Some(msg.as_str())).then(|| {
-                            active.last_announced = Some(msg.clone());
-                            msg
-                        });
-                    (Some(shown), false, announce)
-                }
+        // Show the completion card only when every step is currently done or skipped and
+        // the user is not reviewing an earlier step via Back. If undo/delete makes any
+        // step unfulfilled again, `first` is `Some(...)` and we immediately reopen that step.
+        let result = match (first, active.viewing_override) {
+            (None, None) => {
+                active.finished = true;
+                let all_done = lesson.steps.iter().all(|step| (step.done)(editor, &active));
+                let msg = crate::i18n::translate_with(
+                    "Tutorial complete: {title}",
+                    &[("title", tl!(lesson.title))],
+                );
+                let announce =
+                    (active.last_announced.as_deref() != Some(msg.as_str())).then(|| {
+                        active.last_announced = Some(msg.clone());
+                        msg
+                    });
+                (None, true, all_done, None, announce)
+            }
+            (req, ov) => {
+                active.finished = false;
+                let shown = ov
+                    .or(req)
+                    .unwrap_or(0)
+                    .min(lesson.steps.len().saturating_sub(1));
+                let step = &lesson.steps[shown];
+                let text = (step.text)();
+                let msg = crate::i18n::translate_with(
+                    "Step {step} of {total}: {text}",
+                    &[
+                        ("step", &(shown + 1).to_string()),
+                        ("total", &lesson.steps.len().to_string()),
+                        ("text", &text),
+                    ],
+                );
+                let announce =
+                    (active.last_announced.as_deref() != Some(msg.as_str())).then(|| {
+                        active.last_announced = Some(msg.clone());
+                        msg
+                    });
+                (Some(shown), false, false, Some(text), announce)
             }
         };
         editor.ui.tutorials.active = Some(active);
         result
     };
 
-    if finished {
+    if finished && all_steps_done {
         editor.ui.tutorials.mark_completed(lesson.id);
     }
     if let Some(msg) = announcement {
@@ -805,7 +925,7 @@ pub fn update_and_show(editor: &mut Editor, ctx: &Context, _requests: &mut Vec<E
     }
 
     if finished {
-        let action = card::show_complete_card(ctx, lesson, &avoid);
+        let action = card::show_complete_card(ctx, lesson, &avoid, all_steps_done);
         if let Some(active) = editor.ui.tutorials.active.as_mut() {
             active.last_card_rect = action.card_rect;
             active.last_target_rect = None;
@@ -830,7 +950,7 @@ pub fn update_and_show(editor: &mut Editor, ctx: &Context, _requests: &mut Vec<E
     let step = &lesson.steps[shown_idx];
     let target = (step.target)(editor);
     let target_rect = resolve_target(editor, ctx, target, &rects);
-    let text = (step.text)();
+    let text = step_text.unwrap_or_else(|| (step.text)());
     let is_reviewing_done = editor
         .ui
         .tutorials

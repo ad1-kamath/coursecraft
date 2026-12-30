@@ -4765,7 +4765,7 @@ pub fn show_properties_panel(editor: &mut Editor, ui: &mut Ui, docked: bool) {
             8,
         ))
         .show(ui, |ui| {
-            if docked || editor.ui.ribbon.visible {
+            if docked || editor.ribbon_shown() {
                 properties_tabs(editor, ui);
                 return;
             }

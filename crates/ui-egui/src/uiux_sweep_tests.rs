@@ -331,9 +331,13 @@ fn all_surfaces() -> Vec<SurfaceCase> {
         shows: Some("History"),
         extra_setup: Some(|e| e.ui.show_history = true),
     });
-    // The opened Themes list is drawn with the whole ribbon under it, whose small buttons
-    // and side panels this sweep's other surfaces leave out. The layout sweep covers it.
-    for spec in WINDOWS.iter().filter(|s| s.name != "themes-list") {
+    // The opened Themes list and active guided lessons are drawn with the whole ribbon
+    // under them, whose small buttons and side panels this sweep's other surfaces leave
+    // out. The layout sweep and tutorial tests cover them.
+    for spec in WINDOWS
+        .iter()
+        .filter(|s| s.name != "themes-list" && !s.name.starts_with("tutorial-"))
+    {
         cases.push(SurfaceCase {
             label: format!("window-{}", spec.name),
             select: SnapshotSelect {

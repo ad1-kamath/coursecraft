@@ -1488,6 +1488,16 @@ impl Editor {
         }
     }
 
+    /// Whether the ribbon is shown on screen right now.
+    ///
+    /// While a guided tutorial runs, the ribbon is shown because the lessons speak
+    /// of its tabs; the saved `ribbon` preference (`ui.ribbon.visible`) is untouched
+    /// so the flat toolbar returns when the lesson ends or is closed.
+    #[must_use]
+    pub fn ribbon_shown(&self) -> bool {
+        self.ui.ribbon.visible || self.ui.tutorials.active.is_some()
+    }
+
     /// The settings to save when they differ from the last saved ones.
     fn layout_changed(&mut self) -> Option<dock::LayoutPrefs> {
         let now = (
@@ -5692,7 +5702,7 @@ impl Editor {
                     && !self.ui.master_view
                     && self.selection.slide == slide_before
                     && !matches!(id, "edit.undo" | "edit.redo")
-                    && self.ui.ribbon.visible
+                    && self.ribbon_shown()
                     && !self.ui.doc_tabs.open.contains(&slide_before)
                 {
                     doc_tabs::pin(self, &slide_before);
@@ -5752,7 +5762,7 @@ impl Editor {
                     && !self.ui.master_view
                     && self.selection.slide == slide_before
                     && !is_undo_redo
-                    && self.ui.ribbon.visible
+                    && self.ribbon_shown()
                     && !self.ui.doc_tabs.open.contains(&slide_before)
                 {
                     doc_tabs::pin(self, &slide_before);
@@ -6415,7 +6425,7 @@ impl Editor {
         // content never touches the window edge (matches the side panels).
         let edge_margin = egui::Margin::symmetric(coursecraft_render::PANEL_MARGIN as i8, 0);
 
-        if self.ui.show_welcome && self.ui.ribbon.visible {
+        if self.ui.show_welcome && self.ribbon_shown() {
             // The File page is the start page (docs/ui/ribbon.md › File).
             dialog::set_top_inset(ui.ctx(), ui.max_rect().min.y);
             egui::CentralPanel::default()
@@ -6478,7 +6488,7 @@ impl Editor {
         }
 
         // The File page covers the window until an action or Esc closes it.
-        if self.ui.ribbon.visible && self.ui.file_page.open {
+        if self.ribbon_shown() && self.ui.file_page.open {
             if self.ui.design_gallery.open {
                 design_gallery::close(self, None);
             }
@@ -6492,15 +6502,18 @@ impl Editor {
             requests.append(&mut self.pending_requests);
             return requests;
         }
-        if !self.ui.ribbon.visible {
+        if !self.ribbon_shown() {
             self.ui.file_page.open = false;
         }
 
         // Record tutorial target rects only while a lesson runs.
-        tutorials::begin_frame(ui.ctx(), self.ui.tutorials.active.is_some());
+        tutorials::begin_frame(ui.ctx(), &mut self.ui.tutorials);
 
         // Skip drawing the editor body while Preview is open (T3.1).
         if self.preview.is_some() {
+            if self.ui.tutorials.active.is_some() {
+                tutorials::set_preview_reserve(self, ui.ctx());
+            }
             egui::CentralPanel::default()
                 .frame(egui::Frame::NONE.fill(p.app))
                 .show(ui, |_| {});
@@ -6567,12 +6580,9 @@ impl Editor {
             return requests;
         }
 
+        let ribbon_shown = self.ribbon_shown();
         // 1. Top menu bar (panel fill, hairline below); the ribbon replaces it.
-        let menu_h = if self.ui.ribbon.visible {
-            0.0
-        } else {
-            TOP_BAR_HEIGHT
-        };
+        let menu_h = if ribbon_shown { 0.0 } else { TOP_BAR_HEIGHT };
         let menu_bar = Panel::top("editor_menu_bar")
             .exact_size(menu_h)
             .resizable(false)
@@ -6585,9 +6595,9 @@ impl Editor {
             });
 
         // 1b. The ribbon (M37, the default), or the older flat toolbar when the
-        // ribbon is turned off in Preferences.
+        // ribbon is turned off in Preferences (unless a guided tutorial is running).
         self.ui.ribbon.rect = egui::Rect::NOTHING;
-        let top_panel = if self.ui.ribbon.visible {
+        let top_panel = if ribbon_shown {
             Panel::top("editor_ribbon")
                 .exact_size(ribbon::height_for(ui.ctx(), self))
                 .resizable(false)
@@ -6607,7 +6617,7 @@ impl Editor {
                 })
         };
         // 1c. Document tabs (Course Map, opened slides) under the ribbon.
-        let doc_tabs_h = if self.ui.ribbon.visible {
+        let doc_tabs_h = if ribbon_shown {
             Panel::top("editor_doc_tabs")
                 .exact_size(doc_tabs::row_height(ui.ctx()))
                 .resizable(false)
@@ -7713,6 +7723,8 @@ fn log_failed_for_test(id: &str, params: &Json, msg: &str) {
     }
 }
 
+#[cfg(test)]
+mod hunt_m116_c_tests;
 #[cfg(test)]
 mod m112_s4_tests;
 #[cfg(test)]
