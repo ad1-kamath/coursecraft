@@ -834,6 +834,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         UiAction::AnimationPainter => {
             painter_available(editor, crate::format_painter::PainterKind::Animation)
         }
+        UiAction::Stagger => crate::timeline_stagger::available(editor),
         UiAction::FormatPainter => {
             painter_available(editor, crate::format_painter::PainterKind::Format)
         }
@@ -1149,6 +1150,7 @@ fn run_ui(
                 editor.arm_format_painter(false);
             }
         }
+        UiAction::Stagger => crate::timeline_stagger::open_stagger_dialog(editor),
         UiAction::AnimationPainter => {
             if let Some(resp) = resp {
                 crate::toolbar::painter_clicked(

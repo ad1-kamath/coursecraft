@@ -24,6 +24,7 @@ pub mod pretend_lms;
 pub mod slide_size;
 #[cfg(debug_assertions)]
 pub mod test_counts;
+pub mod timing;
 
 pub use connectors::reroute_connectors;
 #[cfg(not(target_arch = "wasm32"))]
@@ -1494,6 +1495,8 @@ mod styles_tests;
 mod tests;
 #[cfg(test)]
 mod text_levels_tests;
+#[cfg(test)]
+mod timing_stagger_tests;
 #[cfg(test)]
 mod translation_format_tests;
 #[cfg(test)]

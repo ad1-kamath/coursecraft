@@ -103,7 +103,7 @@ pub use connector_route::{
 };
 pub use design::{
     Assignment, BUILTIN_DESIGN_KEYS, ContentKind, Fit, Shortfall, builtin_design_key, design_fit,
-    is_builtin_design_id_for,
+    frames_in_reading_order, is_builtin_design_id_for,
 };
 pub use effects::{
     DISTANCE_RANGE, EFFECTS, EMPHASIS, EffectCategory, EffectDef, EffectOptionDef, EmphasisDef,

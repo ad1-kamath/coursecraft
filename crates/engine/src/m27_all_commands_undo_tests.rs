@@ -2196,6 +2196,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
             json!({ "slide": "slide1", "from": "obj_shape", "objects": ["obj_shape2", "obj_shape3"] }),
         ),
         (
+            "timing.stagger",
+            json!({ "slide": "slide1", "objects": ["obj_shape", "obj_shape2"], "gap_ms": 500 }),
+        ),
+        (
             "object.add_motion_path",
             json!({ "slide": "slide1", "object": "obj_shape2", "duration_ms": 1200 }),
         ),

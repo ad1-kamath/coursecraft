@@ -278,6 +278,7 @@ pub mod timeline_bars;
 pub mod timeline_menu;
 pub mod timeline_playback;
 pub mod timeline_scale;
+pub mod timeline_stagger;
 pub mod timeline_timing;
 pub mod timeline_transcript;
 pub mod toolbar;
@@ -774,6 +775,8 @@ mod timeline_cue_tests;
 mod timeline_f23_tests;
 #[cfg(test)]
 mod timeline_scrub_tests;
+#[cfg(test)]
+mod timeline_stagger_tests;
 #[cfg(test)]
 mod timeline_timing_tests;
 #[cfg(test)]
@@ -1671,6 +1674,7 @@ impl Editor {
             && self.preview.is_none()
             && self.timeline_visible()
             && self.ui.timeline.timing_dialog.is_none()
+            && self.ui.timeline.stagger_dialog.is_none()
             && self.ui.timeline.pending_clear_cues.is_none()
             && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Space))
         {
@@ -1732,6 +1736,7 @@ impl Editor {
         self.player_window = None;
         self.ui.trigger_form = None;
         self.ui.timeline.timing_dialog = None;
+        self.ui.timeline.stagger_dialog = None;
         self.ui.crop_edit = None;
         self.ui.rulers.drag = None;
         if had_chart_data {
@@ -4786,6 +4791,11 @@ impl Editor {
                 .timing_dialog
                 .as_ref()
                 .is_some_and(timeline_timing::TimingDialog::has_unsaved_changes)
+            || ui
+                .timeline
+                .stagger_dialog
+                .as_ref()
+                .is_some_and(timeline_stagger::StaggerDialog::has_unsaved_changes)
             || ui.crop_edit.as_ref().is_some_and(|c| c.edit != c.entry)
             || ui.theme_dialog.has_unsaved_fonts(course)
             || ui.components.has_unsaved_draft(course)
@@ -6744,6 +6754,7 @@ impl Editor {
         // Delete-cue confirmation (kept top-level so switching tabs never orphans modal_dialog_open)
         timeline::show_cue_delete_confirm_window(self, ui.ctx());
         timeline_timing::show_timing_dialog(self, ui.ctx());
+        timeline_stagger::show_stagger_dialog(self, ui.ctx());
         timeline_menu::show_clear_cues_confirm(self, ui.ctx());
         states::show_pending_rename_modal(self, ui.ctx());
         chart_data::show_window(self, ui.ctx());

@@ -313,7 +313,11 @@ These controls exist today; they keep working in their new home.
   time and press Enter or leave the field for one undoable edit; the first edit preserves the other
   paragraphs' times. **Reset to even spacing** restores automatic timing.
 - **Timeline** (a Workspace panel, unchanged): cue edits keep it playing, including audio; undo,
-  redo and other document edits pause it. Details are in
+  redo and other document edits pause it. The row menu's **One after another…** dialog
+  (`timeline_stagger.rs`, also on the Animations tab) starts two or more selected items in turn
+  with a gap, an order (selected, reading, stacking) and an optional Fade entrance for items
+  without one, previewing the resulting order and times; a group counts as one item and locked
+  objects are left out. Details are in
   [shell-panels-dialogs.md](shell-panels-dialogs.md) › Timeline / States / Notes.
 - **Question panel with several slides selected.** With two or more slides selected and at least
   two questions among them, the panel shows "{n} questions selected" and only the settings the

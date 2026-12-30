@@ -142,7 +142,7 @@ timeline rows (`menu/object_menu.rs`).
 | Edit states… (in States ▸ when there is more than this) | `ui:states` | one object, not in slide masters | ✅ |
 | States ▸ Add states from pictures… | `object.add_state` | one picture | ✅ |
 | Selection group ▸ Create, Add to ▸, Remove from group (in States ▸ for one object) | `object.set_button_set` | a button, or an object with a Selected state; one undo step | ✅ |
-| Timing and animation ▸ Timing…, Align to Playhead, Align to Cue Point ▸, Reset Timing, Show Until End, Show Always, Animations… | the timeline's own entries (`timeline_menu::show_timing_items`), with those that cut and transcribe a clip | objects on the timeline | ✅ |
+| Timing and animation ▸ Timing…, One after another…, Align to Playhead, Align to Cue Point ▸, Reset Timing, Show Until End, Show Always, Animations… | the timeline's own entries (`timeline_menu::show_timing_items`), with those that cut and transcribe a clip | objects on the timeline; One after another… needs two or more items (a group counts as one) | ✅ |
 | Accessibility… | `panels::open_at(Properties, ObjectA11y)` | one object | ✅ |
 | Shape ▸ (Shapes ▸ for several) Change Shape ▸ | `shape.change_kind` | shapes | ✅ |
 | Shape ▸ Set as Default Shape / Reset Default Shape | `course.set_default_shape` | one shape | ✅ |
@@ -173,6 +173,10 @@ animation submenu.
 Rename ✅ · Create Cue Point at Playhead ✅ (empty track menu) · Fit Timeline to Longest
 Object ✅ (empty track menu) · Reset Timeline to Default ✅ (Reset Timing) · Alignment ▸ (to playhead,
 to cue point) ✅ · Show Until End / Show Always ✅ · Timing… ✅ (dialog, `timeline_timing.rs`) ·
+One after another… ✅ (dialog, `timeline_stagger.rs`; two or more selected items, a group counting
+as one, disabled with its reason otherwise: gap in seconds, order, optional Fade entrance for
+items without one, preview of the result in order with start times, one undo step through
+`timing.stagger`) ·
 Split at playhead / Mark start / Mark end / Remove / Restore ✅ (audio/video rows, `timeline_cuts.rs`;
 Split at playhead and Remove are also in the timeline header, each disabled with its reason) ·
 Transcribe… / Re-transcribe… ✅ on audio and video rows (desktop only; disabled with a reason on

@@ -19,13 +19,13 @@
 | Shapes, pictures and buttons | 38 | 0 | 0 | 0 |
 | Media | 23 | 0 | 1 | 1 |
 | Interactivity | 33 | 0 | 0 | 0 |
-| Animation, transitions, timeline | 36 | 0 | 1 | 0 |
+| Animation, transitions, timeline | 37 | 0 | 1 | 0 |
 | Questions and quizzes | 18 | 0 | 0 | 0 |
 | Player, preview, publish | 43 | 0 | 0 | 1 |
 | Editor shell and panels | 34 | 1 | 0 | 0 |
 | AI | 11 | 0 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **301** | **4** | **3** | **11** |
+| **Total** | **302** | **4** | **3** | **11** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -262,9 +262,10 @@ Counted from the tables below; recount when a row changes.
 | Transition: apply to all | `slide.set_transition_all`, Transitions › Apply To All | ✅ | — |
 | Timeline: fit to longest, reset, align to playhead/cue | `timeline_timing.rs`, `timeline_menu.rs`: the row menu has Align to Playhead, Align to Cue Point ▸ and Reset Timing; the empty track menu has Fit to Longest (slide or layer duration = end of the longest object or trimmed media, never before the last cue point); each one undo step through `object.update`, `slide.update` or `layer.update` | ✅ | — |
 | Timing dialog | `timeline_timing.rs`: Timing… in the row menu or a double-click on a bar; start, duration and Until end / Always / Custom for the selected objects (mixed values show empty), clamped to the slide, with an option to make the slide longer; one undo step | ✅ | — |
+| One after another | `timing.stagger`, `timeline_stagger.rs`: One after another… in the timeline row menu, timeline menu and Animations tab opens a dialog with the gap in seconds (0.5 by default), order (selected, reading with right-to-left support, or back to front), an optional Fade entrance for items without one, and a live list in order with start times; groups count as one item and keep their differences, locked objects are left out and reported, bars keep their lengths and effects and cues move with them, and the slide or layer grows when needed (24 hour cap); one undo step | ✅ | M116 |
 | Camera zoom | — (left out 2026-12-09: Zoom Picture, video in a new window, Grow with motion paths and layers cover it) | ⛔ | later |
 | C key adds a cue point while playing | `shortcuts.rs`: `C` runs `slide.add_cue` at the playhead during playback even when the Timeline is not focused (provided no text field or modal has focus), and while paused when the Timeline is focused | ✅ | M102 |
-| Timeline row context menu complete | `timeline_menu.rs`: Timing…, Align to Playhead, Align to Cue Point ▸, Reset Timing, Show Until End, Show Always, then the shared stacking, Cut, Copy, Paste, Duplicate, Delete entries; the empty track area has Fit to Longest, Add Cue Point at Playhead and Remove All Cue Points (asks first) | ✅ | — |
+| Timeline row context menu complete | `timeline_menu.rs`: Timing…, One after another…, Align to Playhead, Align to Cue Point ▸, Reset Timing, Show Until End, Show Always, then the shared stacking, Cut, Copy, Paste, Duplicate, Delete entries; the empty track area has Fit to Longest, Add Cue Point at Playhead and Remove All Cue Points (asks first) | ✅ | — |
 
 ## Questions and quizzes
 

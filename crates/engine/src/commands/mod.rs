@@ -72,6 +72,7 @@ mod table;
 mod text;
 mod text_levels;
 mod text_levels_follow;
+mod timing;
 mod transcript;
 mod trigger;
 mod video_cues;
@@ -2351,6 +2352,17 @@ static REGISTRY: &[Command] = &[
         scope: UndoScope::SingleSlide,
         slide_validation: true,
         run: object_states::object_copy_animation,
+    },
+    Command {
+        id: "timing.stagger",
+        label: "One after another",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slide": id, "layer"?: id, "objects": id[], "gap_ms": u32, "start_ms"?: u32, "order"?: "given"|"layout"|"stacking"}"#,
+        mutates: true,
+        scope: UndoScope::SingleSlide,
+        slide_validation: true,
+        run: timing::timing_stagger,
     },
     Command {
         id: "object.add_motion_path",

@@ -41,6 +41,8 @@ Animations play when the bar of the object starts. So the order is the order of 
 
 Half a second between one object and the next feels lively. One or two seconds leave time to read.
 
+To set many objects at once, select them in the order you want them to appear, then choose **Animations > One after another…** (or right-click a bar and choose **One after another…**). Type the time between them, pick the order, and tick **Give those without one an entrance: Fade** to give a Fade in to anything that has no entrance yet. Check the list and click **Apply**.
+
 ## Change direction and speed
 
 Beside the effects, **Effect Options** shows what you can change for that effect. **Duration** is the length of the movement. Around half a second is right for most.
