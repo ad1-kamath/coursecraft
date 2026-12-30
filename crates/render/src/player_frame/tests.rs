@@ -1359,6 +1359,34 @@ fn drawer_tabs_follow_content_and_settings() {
 }
 
 #[test]
+fn drawer_tab_names_are_centred_in_both_directions() {
+    for language in ["en", "ar"] {
+        let mut course = course_with_drawer_content(false).clone();
+        course.language = Some(language.into());
+        course.strings.insert("tabResources".into(), "Files".into());
+        let mut player = Player::new(&course).expect("valid player");
+        player.handle(&Input::Start);
+        let mut harness = Harness::new(1280.0, 720.0);
+        open_drawer(&mut harness, &player);
+        let tab = harness
+            .frame
+            .chrome_rect(&ChromeButton::DrawerTab(
+                crate::drawer::DrawerTab::Resources,
+            ))
+            .expect("resources tab");
+        let name = collect_text_shapes_in_rect(&harness.last_shapes, tab.expand(2000.0))
+            .into_iter()
+            .find(|(text, ..)| text == "Files")
+            .expect("the name of the tab")
+            .1;
+        assert!(
+            (name.center().x - tab.center().x).abs() < 1.5,
+            "{language}: {name:?} in {tab:?}"
+        );
+    }
+}
+
+#[test]
 fn a_resource_click_asks_the_runtime_to_open_it() {
     let course = course_with_drawer_content(false);
     let mut player = Player::new(course).expect("valid player");

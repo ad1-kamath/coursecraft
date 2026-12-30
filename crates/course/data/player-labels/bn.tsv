@@ -1,0 +1,218 @@
+# Bengali (bn) player labels. Columns, separated by a TAB: key, text.
+# Keys and {name} placeholders are those of CHROME_STRINGS. The translations are AI-made:
+# to correct one, edit its text here (docs/ui/localization.md, Player labels).
+play	প্লে
+pause	পজ
+replaySlide	স্লাইড আবার চালান
+mute	মিউট
+unmute	আনমিউট
+slidePosition	স্লাইডের পজিশন
+volume	ভলিউম
+playTooltip	প্লে (Space)
+pauseTooltip	পজ (Space)
+captionsTooltip	ক্যাপশন চালু/বন্ধ (C)
+outlineTooltip	আউটলাইন (M)
+previousTooltip	আগেরটি (←)
+nextTooltip	পরেরটি (→)
+nextLockedTooltip	এগিয়ে যেতে এই স্লাইডটি শেষ করুন
+nextLockedVideosTooltip	এগিয়ে যেতে এই স্লাইডের সব ভিডিও দেখুন
+submit	জমা দিন
+submitTooltip	আপনার উত্তর জমা দিন
+locked	লক করা
+playbackSpeed	প্লেব্যাকের গতি
+speedValue	{n} গুণ
+fullScreen	ফুল স্ক্রিন
+exitFullScreen	ফুল স্ক্রিন থেকে বের হন
+tabMenu	মেনু
+tabResources	রিসোর্স
+tabGlossary	গ্লসারি
+tabTranscript	ট্রান্সক্রিপ্ট
+glossarySearch	গ্লসারিতে খুঁজুন
+menuSearch	মেনুতে খুঁজুন
+nothingFound	কিছু পাওয়া যায়নি
+moreButtons	আরও
+learnerSettings	অ্যাক্সেসিবিলিটি সেটিংস
+textSize	টেক্সট সাইজ
+highContrast	বেশি কনট্রাস্ট
+lessMotion	কম নড়াচড়া
+keyboardShortcuts	কীবোর্ড শর্টকাট
+shortcutMove	পরের কন্ট্রোল (Tab)
+shortcutUse	কন্ট্রোল ব্যবহার করুন (Enter)
+shortcutClose	বন্ধ করুন (Esc)
+transcriptEmpty	এই স্লাইডে কোনো ট্রান্সক্রিপ্ট নেই।
+closeOutlineTooltip	আউটলাইন বন্ধ করুন (Esc)
+courseComplete	কোর্স শেষ হয়েছে
+closeWindow	আপনি এই উইন্ডোটি বন্ধ করতে পারেন।
+loading	লোড হচ্ছে
+startCourse	শুরু করুন
+fillInPlaceholder	আপনার উত্তর লিখুন
+countHint	পূর্ণ সংখ্যা। উপর ও নিচের তীর কী দিয়ে এটি বদলান।
+choosePlaceholder	বেছে নিন…
+captions	ক্যাপশন চালু/বন্ধ
+captionStyle	ক্যাপশনের টেক্সট সাইজ
+captionSize	ক্যাপশনের সাইজ
+captionSizeSmall	ছোট
+captionSizeMedium	মাঝারি
+captionSizeLarge	বড়
+captionSizeExtraLarge	খুব বড়
+captionBackground	ক্যাপশনের ব্যাকগ্রাউন্ড
+captionBackgroundAuthor	কোর্সের ডিফল্ট
+captionBackgroundSolid	সলিড
+captionBackgroundNone	কিছু নেই
+captionLanguage	ক্যাপশনের ভাষা
+courseLanguage	ভাষা
+courseOutline	কোর্সের আউটলাইন
+previousSlide	আগের স্লাইড
+nextSlide	পরের স্লাইড
+closeOutline	আউটলাইন বন্ধ করুন
+closeLightbox	লাইটবক্স বন্ধ করুন
+lightbox	লাইটবক্স
+closeZoom	ছবি বন্ধ করুন
+zoomedPicture	বড় করা ছবি
+closeVideoWindow	ভিডিও বন্ধ করুন
+videoWindow	ভিডিও উইন্ডো
+videoControls	ভিডিও কন্ট্রোল
+videoPlay	ভিডিও চালান
+videoPause	ভিডিও পজ করুন
+videoPosition	ভিডিওর পজিশন
+videoMute	ভিডিও মিউট করুন
+videoUnmute	ভিডিও আনমিউট করুন
+placeMarker	ছবিতে মার্কার বসান
+placeMarkerHint	তীর কী ব্যবহার করুন, তারপর Enter চাপুন।
+markersPlaced	বসানো মার্কার: {n}
+markerLimit	আপনি {n}টি জায়গায় মার্কার বসাতে পারবেন। আগে একটি থেকে টিক সরান।
+dragHint	তুলতে Space চাপুন, জায়গা বাছতে তীর কী চাপুন, রাখতে Space চাপুন।
+sequenceMove	"{text}" {direction} সরান, পজিশন {m}-এর মধ্যে {n}
+directionUp	উপরে
+directionDown	নিচে
+dragOnTarget	{label}, {target}-এর উপর
+pickedUp	{item} তোলা হয়েছে
+wordBankBlankEmpty	ফাঁকা ঘর {n}, খালি
+wordBankBlankContains	ফাঁকা ঘর {n}, ভেতরে আছে {word}
+itemOver	{item} এখন {target}-এর উপর
+itemDropped	{item} {target}-এ রাখা হয়েছে
+itemReturned	{item} আগের জায়গায় ফিরে গেছে
+slideAnnouncement	স্লাইড {n} ({m}-এর মধ্যে): {title}
+answerRequired	দয়া করে প্রশ্নের উত্তর দিন
+answerCorrect	সঠিক
+answerIncorrect	ভুল
+answerTryAgain	ভুল। আবার চেষ্টা করুন।
+reportingLost	আপনার প্রোগ্রেস সেভ হচ্ছে না। ফলাফল ধরে রাখতে এই উইন্ডো বন্ধ করুন এবং আপনার LMS থেকে কোর্সটি আবার খুলুন।
+trackingOff	প্রোগ্রেস রেকর্ড হচ্ছে না। আপনি চালিয়ে যেতে পারেন, কিন্তু আপনার ফলাফল সেভ হবে না।
+reloadToRecord	সেশন শেষ হওয়ার পর এই পেজটি ফিরে এসেছে, তাই প্রোগ্রেস রেকর্ড হচ্ছে না। চালিয়ে যেতে পেজটি রিলোড করুন।
+progressNotSaved	আপনার প্রোগ্রেস এখনো সেভ হয়নি। এই পেজটি খোলা রাখুন: এটি আবার পাঠানো হবে।
+progressOffline	ইন্টারনেট কানেকশন চলে যাওয়ায় আপনার প্রোগ্রেস এখনো সেভ হয়নি। এই পেজটি খোলা রাখুন: কানেকশন ফিরলেই এটি আবার পাঠানো হবে।
+progressTooLong	এই কোর্সটি এত বড় যে আপনার শেখার প্ল্যাটফর্ম সব প্রোগ্রেস সেভ করতে পারবে না। বন্ধ করার আগেই এটি শেষ করুন, নাহলে কিছু অংশ আবার করতে হতে পারে।
+progressSaved	আপনার প্রোগ্রেস সেভ হয়েছে।
+playerError	এই কোর্সে কোনো সমস্যা হয়েছে। আবার চেষ্টা করতে পেজটি রিলোড করুন।
+reloadPage	রিলোড করুন
+mediaBlocked	আপনার ব্রাউজার অটোমেটিক প্লে হওয়া আটকে দিয়েছে।
+mediaTapToPlay	প্লে করতে ট্যাপ করুন
+mediaLoadFailed	এই অডিও বা ভিডিওটি লোড করা যায়নি।
+mediaRetry	আবার চেষ্টা করুন
+dismissNotice	সরিয়ে দিন
+reviewing	উত্তর রিভিউ হচ্ছে
+reviewQuestion	প্রশ্ন {n} ({total}-এর মধ্যে)
+reviewCorrect	সঠিক
+reviewIncorrect	ভুল
+reviewPoints	পয়েন্ট: {max}-এর মধ্যে {points}
+correctAnswer	সঠিক উত্তর: {answer}
+exitReview	রিভিউ থেকে বের হন
+markCorrect	সঠিক
+markIncorrect	ভুল
+markMissed	সঠিক উত্তর
+printBlocked	এই পেজটি প্রিন্ট করতে পপ-আপের অনুমতি দিন।
+printTitle	সার্টিফিকেট
+startOver	আবার শুরু থেকে
+restartPrompt	কোর্সটি আবার শুরু করবেন? আপনার প্রোগ্রেস আর উত্তর মুছে যাবে।
+restartKeepGoing	চালিয়ে যান
+resumePrompt	যেখানে থেমেছিলেন, সেখান থেকে চালিয়ে যেতে চান?
+resumeCourse	চালিয়ে যান
+video	ভিডিও
+audio	অডিও
+image	ছবি
+shape	শেপ
+button	বাটন
+table	টেবিল
+chart	চার্ট
+chartCategory	ক্যাটাগরি
+chartShare	অংশ
+chartSharePercent	অংশ (%)
+chartNoData	কোনো ডেটা নেই
+chartNoPositiveData	কোনো পজিটিভ মান নেই
+chartKindColumn	কলাম
+chartKindColumnStacked	একটির উপর একটি কলাম
+chartKindBar	বার
+chartKindBarStacked	একটির উপর একটি বার
+chartKindLine	লাইন
+chartKindPie	পাই
+chartKindDoughnut	ডোনাট
+chartSummary	{kind} চার্ট, সিরিজ: {series}, ক্যাটাগরি: {categories}
+textField	টেক্সট ফিল্ড
+slider	স্লাইডার
+checkbox	চেকবক্স
+radioGroup	রেডিও গ্রুপ
+timer	টাইমার
+quizTime	বাকি সময়
+quizTimeUp	সময় শেষ। আপনার উত্তর জমা দেওয়া হয়েছে।
+questionTime	এই প্রশ্নের সময়
+questionTimeUp	এই প্রশ্নের সময় শেষ।
+quizPaused	কুইজটি পজ করা আছে। এগিয়ে যেতে "প্লে" চাপুন।
+questionPaused	পজ করা আছে। এগিয়ে যেতে "প্লে" চাপুন।
+countMore	এক বাড়ান
+countFewer	এক কমান
+retryRefused	আপনি এই কুইজটি আবার দিতে পারবেন না: প্রশ্নগুলোর সময় শেষ হয়ে গেছে। আপনার উত্তর সেভ রাখা আছে।
+noQuizAttempts	এই কুইজটি যতবার দেওয়া যায়, আপনি ততবার দিয়েছেন। আপনার উত্তর সেভ রাখা আছে।
+resultsScore	স্কোর: {percent}% ({max}-এর মধ্যে {points} পয়েন্ট)
+resultsPassed	পাস
+resultsFailed	পাস হয়নি
+notAnswered	উত্তর দেওয়া হয়নি
+yourAnswer	আপনার উত্তর: {answer}
+progressMeter	প্রোগ্রেস মিটার
+input	ইনপুট
+marker	মার্কার
+link	লিঙ্ক
+slide	স্লাইড
+commentSaveFailed	এই মন্তব্যটি সেভ করা যায়নি। আপনার ড্রাফট এখনো এখানেই আছে।
+commentTooLong	মন্তব্যটি 32 KiB বা তার কম করুন।
+reviewOffline	অফলাইনে এই কনটেন্টটি দেখা যাবে না।
+item	আইটেম
+webObject	ওয়েব অবজেক্ট
+animation	অ্যানিমেশন
+scrollPanel	স্ক্রল প্যানেল
+videoFileNotice	কোর্সটি যখন কোনো LMS, ওয়েব সার্ভার বা ব্রাউজার প্রিভিউ থেকে চালানো হয়, তখন এই ভিডিওটি চলে।
+watchOnYouTube	YouTube-এ দেখুন
+watchOnVimeo	Vimeo-তে দেখুন
+dialogUnnamed	ডায়ালগ
+reviewNameLabel	আপনার নাম
+reviewNamePrompt	আপনার নাম লিখুন, যাতে লেখক বুঝতে পারেন কোন মন্তব্যটি কে লিখেছেন।
+commentsTitle	মন্তব্য
+addComment	মন্তব্য যোগ করুন
+addCommentOnSlide	পুরো স্লাইডে মন্তব্য যোগ করুন
+exportComments	মন্তব্য এক্সপোর্ট করুন (CSV)
+chooseCourseFolder	কোর্সের ফোল্ডার বেছে নিন
+commentTextLabel	মন্তব্য
+wholeSlide	পুরো স্লাইড
+thisSlide	এই স্লাইড
+allSlides	সব স্লাইড
+replyComment	উত্তর
+editComment	এডিট
+deleteComment	মুছুন
+saveComment	সেভ করুন
+cancelText	বাতিল
+commentStatusOpen	খোলা
+commentStatusFixed	ফিক্সড
+commentStatusWontFix	ঠিক করা হবে না
+slideDeleted	স্লাইড মুছে ফেলা হয়েছে
+reviewStorageUnavailable	ব্রাউজারের স্টোরেজ পাওয়া যাচ্ছে না। এই পেজটি খোলা থাকা পর্যন্তই মন্তব্যগুলো থাকবে। বন্ধ করার আগে সেগুলো এক্সপোর্ট করে নিন।
+reviewPickHint	মন্তব্যটি যেখানে পিন করতে চান, স্লাইডের সেই জায়গায় ক্লিক করুন।
+commentExportFailed	মন্তব্যগুলো CSV ফাইল হিসেবে সেভ করা যায়নি।
+commentPinLabel	{reviewer}-এর মন্তব্য {n}: {text}
+commentGroupLabel	মন্তব্য: {n}
+commentSaved	মন্তব্য সেভ হয়েছে
+commentDeleted	মন্তব্য মুছে ফেলা হয়েছে
+commentExported	মন্তব্য এক্সপোর্ট হয়েছে
+reviewPinKeysHint	পিনটি সরাতে তীর কী ব্যবহার করুন। বসাতে Enter চাপুন, বাতিল করতে Escape চাপুন।
+reviewDraftPrompt	আপনার একটি সেভ না করা মন্তব্য আছে। এটি বাদ দিয়ে আবার শুরু করবেন?
+keepDraft	এডিট চালিয়ে যান
+discardDraft	বাদ দিন

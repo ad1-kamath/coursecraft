@@ -1,0 +1,218 @@
+# Arabic (ar) player labels. Columns, separated by a TAB: key, text.
+# Keys and {name} placeholders are those of CHROME_STRINGS. The translations are AI-made:
+# to correct one, edit its text here (docs/ui/localization.md, Player labels).
+play	تشغيل
+pause	إيقاف مؤقت
+replaySlide	إعادة تشغيل الشريحة
+mute	كتم الصوت
+unmute	إلغاء كتم الصوت
+slidePosition	موضع الشريحة
+volume	مستوى الصوت
+playTooltip	تشغيل (Space)
+pauseTooltip	إيقاف مؤقت (Space)
+captionsTooltip	تشغيل/إيقاف الشرح النصي (C)
+outlineTooltip	مخطط الدورة (M)
+previousTooltip	السابق (←)
+nextTooltip	التالي (→)
+nextLockedTooltip	أكمل هذه الشريحة للمتابعة
+nextLockedVideosTooltip	شاهد كل مقاطع الفيديو في هذه الشريحة للمتابعة
+submit	إرسال
+submitTooltip	إرسال إجابتك
+locked	مقفل
+playbackSpeed	سرعة التشغيل
+speedValue	×{n}
+fullScreen	ملء الشاشة
+exitFullScreen	الخروج من ملء الشاشة
+tabMenu	القائمة
+tabResources	الموارد
+tabGlossary	المسرد
+tabTranscript	النص المنطوق
+glossarySearch	البحث في المسرد
+menuSearch	البحث في القائمة
+nothingFound	لا توجد نتائج
+moreButtons	المزيد
+learnerSettings	إعدادات إمكانية الوصول
+textSize	حجم النص
+highContrast	تباين عالٍ
+lessMotion	حركة أقل
+keyboardShortcuts	اختصارات لوحة المفاتيح
+shortcutMove	العنصر التالي (Tab)
+shortcutUse	استخدام العنصر (Enter)
+shortcutClose	إغلاق (Esc)
+transcriptEmpty	لا يوجد نص منطوق لهذه الشريحة.
+closeOutlineTooltip	إغلاق المخطط (Esc)
+courseComplete	اكتملت الدورة
+closeWindow	يمكنك إغلاق هذه النافذة.
+loading	جارٍ التحميل
+startCourse	البدء
+fillInPlaceholder	اكتب إجابتك
+countHint	رقم صحيح. يمكنك تغييره بمفاتيح الأسهم لأعلى ولأسفل.
+choosePlaceholder	اختيار…
+captions	تشغيل/إيقاف الشرح النصي
+captionStyle	حجم نص الشرح
+captionSize	حجم الشرح النصي
+captionSizeSmall	صغير
+captionSizeMedium	متوسط
+captionSizeLarge	كبير
+captionSizeExtraLarge	كبير جداً
+captionBackground	خلفية الشرح النصي
+captionBackgroundAuthor	الافتراضي للدورة
+captionBackgroundSolid	مصمت
+captionBackgroundNone	بلا
+captionLanguage	لغة الشرح النصي
+courseLanguage	اللغة
+courseOutline	مخطط الدورة
+previousSlide	الشريحة السابقة
+nextSlide	الشريحة التالية
+closeOutline	إغلاق المخطط
+closeLightbox	إغلاق النافذة المنبثقة
+lightbox	نافذة منبثقة
+closeZoom	إغلاق الصورة
+zoomedPicture	صورة مكبّرة
+closeVideoWindow	إغلاق الفيديو
+videoWindow	نافذة الفيديو
+videoControls	عناصر تحكم الفيديو
+videoPlay	تشغيل الفيديو
+videoPause	إيقاف الفيديو مؤقتاً
+videoPosition	موضع الفيديو
+videoMute	كتم صوت الفيديو
+videoUnmute	إلغاء كتم صوت الفيديو
+placeMarker	ضع علامة على الصورة
+placeMarkerHint	استخدم مفاتيح الأسهم، ثم اضغط على Enter.
+markersPlaced	العلامات الموضوعة: {n}
+markerLimit	الحد الأقصى للعلامات: {n}. يرجى إلغاء تحديد واحدة أولاً.
+dragHint	اضغط على Space للالتقاط، والأسهم لاختيار الهدف، وSpace للإفلات.
+sequenceMove	نقل «{text}» {direction}، الموضع {n} من {m}
+directionUp	للأعلى
+directionDown	للأسفل
+dragOnTarget	{label}، على {target}
+pickedUp	تم التقاط {item}
+wordBankBlankEmpty	الفراغ {n}، فارغ
+wordBankBlankContains	الفراغ {n}، يحتوي على {word}
+itemOver	{item} فوق {target}
+itemDropped	تم إفلات {item} على {target}
+itemReturned	عاد {item} إلى مكانه
+slideAnnouncement	الشريحة {n} من {m}: {title}
+answerRequired	يرجى الإجابة عن السؤال
+answerCorrect	صحيح
+answerIncorrect	خطأ
+answerTryAgain	خطأ. حاول مرة أخرى.
+reportingLost	لا يتم حفظ تقدّمك حالياً. للحفاظ على نتائجك، أغلق هذه النافذة وأعد فتح الدورة من LMS.
+trackingOff	لا يتم تسجيل التقدّم. يمكنك المتابعة، لكن لن تُحفظ نتائجك.
+reloadToRecord	تمت استعادة هذه الصفحة بعد انتهاء جلستها، لذا لا يتم تسجيل التقدّم. أعد تحميل الصفحة للمتابعة.
+progressNotSaved	لم يُحفظ تقدّمك بعد. أبقِ هذه الصفحة مفتوحة: سيتم إرساله مرة أخرى.
+progressOffline	انقطع الاتصال، لذا لم يُحفظ تقدّمك بعد. أبقِ هذه الصفحة مفتوحة: سيتم إرساله عند عودة الاتصال.
+progressTooLong	هذه الدورة طويلة جداً بحيث لا تستطيع منصة التعلم حفظ كل تقدّمك. أكملها قبل إغلاقها، وإلا فقد تضطر إلى إعادة جزء منها.
+progressSaved	تم حفظ تقدّمك.
+playerError	حدثت مشكلة في هذه الدورة. أعد تحميل الصفحة للمحاولة مرة أخرى.
+reloadPage	إعادة تحميل
+mediaBlocked	حظر المتصفح التشغيل التلقائي.
+mediaTapToPlay	انقر للتشغيل
+mediaLoadFailed	تعذّر تحميل هذا الصوت أو الفيديو.
+mediaRetry	إعادة المحاولة
+dismissNotice	إغلاق
+reviewing	مراجعة الإجابات
+reviewQuestion	السؤال {n} من {total}
+reviewCorrect	صحيح
+reviewIncorrect	خطأ
+reviewPoints	النقاط: {points} من {max}
+correctAnswer	الإجابة الصحيحة: {answer}
+exitReview	إنهاء المراجعة
+markCorrect	صحيح
+markIncorrect	خطأ
+markMissed	الإجابة الصحيحة
+printBlocked	يرجى السماح بالنوافذ المنبثقة لطباعة هذه الصفحة.
+printTitle	شهادة
+startOver	البدء من جديد
+restartPrompt	هل تريد بدء الدورة من جديد؟ سيتم مسح تقدّمك وإجاباتك.
+restartKeepGoing	المتابعة
+resumePrompt	هل تريد المتابعة من حيث توقفت؟
+resumeCourse	استئناف
+video	فيديو
+audio	صوت
+image	صورة
+shape	شكل
+button	زر
+table	جدول
+chart	مخطط
+chartCategory	الفئة
+chartShare	الحصة
+chartSharePercent	الحصة (%)
+chartNoData	لا توجد بيانات
+chartNoPositiveData	لا توجد قيم موجبة
+chartKindColumn	عمودي
+chartKindColumnStacked	عمودي مكدّس
+chartKindBar	شريطي
+chartKindBarStacked	شريطي مكدّس
+chartKindLine	خطي
+chartKindPie	دائري
+chartKindDoughnut	حلقي
+chartSummary	مخطط {kind}، السلاسل: {series}، الفئات: {categories}
+textField	حقل نصي
+slider	شريط تمرير
+checkbox	خانة اختيار
+radioGroup	مجموعة خيارات
+timer	مؤقّت
+quizTime	الوقت المتبقي
+quizTimeUp	انتهى الوقت. تم إرسال إجاباتك.
+questionTime	الوقت المخصص لهذا السؤال
+questionTimeUp	انتهى وقت هذا السؤال.
+quizPaused	الاختبار متوقف مؤقتاً. اضغط على «تشغيل» للمتابعة.
+questionPaused	متوقف مؤقتاً. اضغط على «تشغيل» للمتابعة.
+countMore	زيادة بمقدار واحد
+countFewer	إنقاص بمقدار واحد
+retryRefused	لا يمكنك إعادة هذا الاختبار لأن وقت أسئلته قد انتهى. تم الاحتفاظ بإجاباتك.
+noQuizAttempts	لقد استخدمت جميع المحاولات المسموح بها لهذا الاختبار. تم الاحتفاظ بإجاباتك.
+resultsScore	الدرجة: {percent}% ({points} من {max})
+resultsPassed	تم الاجتياز
+resultsFailed	لم يتم الاجتياز
+notAnswered	دون إجابة
+yourAnswer	إجابتك: {answer}
+progressMeter	مقياس التقدم
+input	حقل إدخال
+marker	علامة
+link	رابط
+slide	شريحة
+commentSaveFailed	تعذّر حفظ هذا التعليق. لا تزال المسودة موجودة هنا.
+commentTooLong	يرجى اختصار التعليق إلى 32 KiB أو أقل.
+reviewOffline	هذا المحتوى غير متاح دون اتصال بالإنترنت.
+item	عنصر
+webObject	عنصر ويب
+animation	تحريك
+scrollPanel	لوحة تمرير
+videoFileNotice	يعمل هذا الفيديو عند فتح الدورة من LMS أو خادم ويب أو المعاينة في المتصفح.
+watchOnYouTube	المشاهدة على YouTube
+watchOnVimeo	المشاهدة على Vimeo
+dialogUnnamed	مربع حوار
+reviewNameLabel	اسمك
+reviewNamePrompt	أضف اسمك ليعرف المؤلف من كتب كل تعليق.
+commentsTitle	التعليقات
+addComment	إضافة تعليق
+addCommentOnSlide	إضافة تعليق على الشريحة كلها
+exportComments	تصدير التعليقات (CSV)
+chooseCourseFolder	اختر مجلد الدورة
+commentTextLabel	التعليق
+wholeSlide	الشريحة كلها
+thisSlide	هذه الشريحة
+allSlides	كل الشرائح
+replyComment	رد
+editComment	تحرير
+deleteComment	حذف
+saveComment	حفظ
+cancelText	إلغاء
+commentStatusOpen	مفتوح
+commentStatusFixed	تم إصلاحه
+commentStatusWontFix	لن يُصلح
+slideDeleted	شريحة محذوفة
+reviewStorageUnavailable	مساحة تخزين المتصفح غير متاحة. ستبقى التعليقات حتى إغلاق هذه الصفحة فقط. يرجى تصديرها قبل إغلاقها.
+reviewPickHint	انقر على موضع في الشريحة لتثبيت تعليقك هناك.
+commentExportFailed	تعذّر حفظ التعليقات كملف CSV.
+commentPinLabel	التعليق {n} من {reviewer}: {text}
+commentGroupLabel	التعليقات: {n}
+commentSaved	تم حفظ التعليق
+commentDeleted	تم حذف التعليق
+commentExported	تم تصدير التعليقات
+reviewPinKeysHint	استخدم مفاتيح الأسهم لتحريك الدبوس. اضغط على Enter لتثبيته، وEscape للإلغاء.
+reviewDraftPrompt	لديك تعليق غير محفوظ. هل تريد تجاهله والبدء من جديد؟
+keepDraft	متابعة التحرير
+discardDraft	تجاهل

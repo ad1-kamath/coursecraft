@@ -1,0 +1,218 @@
+# Odia (or) player labels. Columns, separated by a TAB: key, text.
+# Keys and {name} placeholders are those of CHROME_STRINGS. The translations are AI-made:
+# to correct one, edit its text here (docs/ui/localization.md, Player labels).
+play	ଚଲାନ୍ତୁ
+pause	ପଜ କରନ୍ତୁ
+replaySlide	ସ୍ଲାଇଡ ରିପ୍ଲେ କରନ୍ତୁ
+mute	ମ୍ୟୁଟ
+unmute	ଅନମ୍ୟୁଟ
+slidePosition	ସ୍ଲାଇଡ ପଜିସନ
+volume	ଭଲ୍ୟୁମ
+playTooltip	ଚଲାନ୍ତୁ (Space)
+pauseTooltip	ପଜ କରନ୍ତୁ (Space)
+captionsTooltip	କ୍ୟାପସନ ଚାଲୁ/ବନ୍ଦ (C)
+outlineTooltip	ଆଉଟଲାଇନ (M)
+previousTooltip	ପୂର୍ବବର୍ତ୍ତୀ (←)
+nextTooltip	ପରବର୍ତ୍ତୀ (→)
+nextLockedTooltip	ଆଗକୁ ବଢ଼ିବାକୁ ଏହି ସ୍ଲାଇଡ ସମ୍ପୂର୍ଣ୍ଣ କରନ୍ତୁ
+nextLockedVideosTooltip	ଆଗକୁ ବଢ଼ିବାକୁ ଏହି ସ୍ଲାଇଡର ସବୁ ଭିଡିଓ ଦେଖନ୍ତୁ
+submit	ଦାଖଲ କରନ୍ତୁ
+submitTooltip	ଆପଣଙ୍କ ଉତ୍ତର ଦାଖଲ କରନ୍ତୁ
+locked	ଲକ ହୋଇଛି
+playbackSpeed	ପ୍ଲେବ୍ୟାକ ବେଗ
+speedValue	{n} ଗୁଣ
+fullScreen	ଫୁଲ ସ୍କ୍ରିନ
+exitFullScreen	ଫୁଲ ସ୍କ୍ରିନରୁ ବାହାରନ୍ତୁ
+tabMenu	ମେନୁ
+tabResources	ରିସୋର୍ସ
+tabGlossary	ଶବ୍ଦକୋଷ
+tabTranscript	ଟ୍ରାନ୍ସକ୍ରିପ୍ଟ
+glossarySearch	ଶବ୍ଦକୋଷରେ ଖୋଜନ୍ତୁ
+menuSearch	ମେନୁରେ ଖୋଜନ୍ତୁ
+nothingFound	କିଛି ମିଳିଲା ନାହିଁ
+moreButtons	ଅଧିକ
+learnerSettings	ଆକ୍ସେସିବିଲିଟି ସେଟିଂସ
+textSize	ଟେକ୍ସଟ ଆକାର
+highContrast	ଅଧିକ କଣ୍ଟ୍ରାଷ୍ଟ
+lessMotion	କମ ହଲଚଲ
+keyboardShortcuts	କୀବୋର୍ଡ ସର୍ଟକଟ
+shortcutMove	ପରବର୍ତ୍ତୀ କଣ୍ଟ୍ରୋଲ (Tab)
+shortcutUse	କଣ୍ଟ୍ରୋଲ ବ୍ୟବହାର କରନ୍ତୁ (Enter)
+shortcutClose	ବନ୍ଦ କରନ୍ତୁ (Esc)
+transcriptEmpty	ଏହି ସ୍ଲାଇଡର କୌଣସି ଟ୍ରାନ୍ସକ୍ରିପ୍ଟ ନାହିଁ।
+closeOutlineTooltip	ଆଉଟଲାଇନ ବନ୍ଦ କରନ୍ତୁ (Esc)
+courseComplete	କୋର୍ସ ସମ୍ପୂର୍ଣ୍ଣ ହୋଇଛି
+closeWindow	ଆପଣ ଏହି ୱିଣ୍ଡୋ ବନ୍ଦ କରିପାରିବେ।
+loading	ଲୋଡ ହେଉଛି
+startCourse	ଆରମ୍ଭ କରନ୍ତୁ
+fillInPlaceholder	ଆପଣଙ୍କ ଉତ୍ତର ଲେଖନ୍ତୁ
+countHint	ପୂର୍ଣ୍ଣ ସଂଖ୍ୟା। ଉପର ଓ ତଳ ତୀର କୀ ଦ୍ୱାରା ଏହାକୁ ବଦଳାନ୍ତୁ।
+choosePlaceholder	ବାଛନ୍ତୁ…
+captions	କ୍ୟାପସନ ଚାଲୁ/ବନ୍ଦ
+captionStyle	କ୍ୟାପସନ ଟେକ୍ସଟ ଆକାର
+captionSize	କ୍ୟାପସନ ଆକାର
+captionSizeSmall	ଛୋଟ
+captionSizeMedium	ମଧ୍ୟମ
+captionSizeLarge	ବଡ଼
+captionSizeExtraLarge	ବହୁତ ବଡ଼
+captionBackground	କ୍ୟାପସନ ବ୍ୟାକଗ୍ରାଉଣ୍ଡ
+captionBackgroundAuthor	କୋର୍ସ ଡିଫଲ୍ଟ
+captionBackgroundSolid	ସଲିଡ
+captionBackgroundNone	କିଛି ନାହିଁ
+captionLanguage	କ୍ୟାପସନ ଭାଷା
+courseLanguage	ଭାଷା
+courseOutline	କୋର୍ସ ଆଉଟଲାଇନ
+previousSlide	ପୂର୍ବବର୍ତ୍ତୀ ସ୍ଲାଇଡ
+nextSlide	ପରବର୍ତ୍ତୀ ସ୍ଲାଇଡ
+closeOutline	ଆଉଟଲାଇନ ବନ୍ଦ କରନ୍ତୁ
+closeLightbox	ଲାଇଟବକ୍ସ ବନ୍ଦ କରନ୍ତୁ
+lightbox	ଲାଇଟବକ୍ସ
+closeZoom	ଛବି ବନ୍ଦ କରନ୍ତୁ
+zoomedPicture	ବଡ଼ କରାଯାଇଥିବା ଛବି
+closeVideoWindow	ଭିଡିଓ ବନ୍ଦ କରନ୍ତୁ
+videoWindow	ଭିଡିଓ ୱିଣ୍ଡୋ
+videoControls	ଭିଡିଓ କଣ୍ଟ୍ରୋଲ
+videoPlay	ଭିଡିଓ ଚଲାନ୍ତୁ
+videoPause	ଭିଡିଓ ପଜ କରନ୍ତୁ
+videoPosition	ଭିଡିଓ ପଜିସନ
+videoMute	ଭିଡିଓ ମ୍ୟୁଟ କରନ୍ତୁ
+videoUnmute	ଭିଡିଓ ଅନମ୍ୟୁଟ କରନ୍ତୁ
+placeMarker	ଛବି ଉପରେ ମାର୍କର ରଖନ୍ତୁ
+placeMarkerHint	ତୀର କୀ ବ୍ୟବହାର କରନ୍ତୁ, ତାପରେ Enter ଦବାନ୍ତୁ।
+markersPlaced	ରଖାଯାଇଥିବା ମାର୍କର: {n}
+markerLimit	ଆପଣ {n}ଟି ସ୍ଥାନ ଚିହ୍ନଟ କରିପାରିବେ। ପ୍ରଥମେ ଗୋଟିଏରୁ ଚିହ୍ନ ହଟାନ୍ତୁ।
+dragHint	ଉଠାଇବାକୁ Space ଦବାନ୍ତୁ, ସ୍ଥାନ ବାଛିବାକୁ ତୀର କୀ ଦବାନ୍ତୁ, ରଖିବାକୁ Space ଦବାନ୍ତୁ।
+sequenceMove	"{text}"କୁ {direction} ଘୁଞ୍ଚାନ୍ତୁ, ସ୍ଥାନ {m} ମଧ୍ୟରୁ {n}
+directionUp	ଉପରକୁ
+directionDown	ତଳକୁ
+dragOnTarget	{label}, {target} ଉପରେ
+pickedUp	{item} ଉଠାଗଲା
+wordBankBlankEmpty	ଖାଲି ସ୍ଥାନ {n}, ଖାଲି
+wordBankBlankContains	ଖାଲି ସ୍ଥାନ {n}, ଏଥିରେ {word} ଅଛି
+itemOver	{item} ଏବେ {target} ଉପରେ
+itemDropped	{item}କୁ {target} ଉପରେ ରଖାଗଲା
+itemReturned	{item} ଫେରିଗଲା
+slideAnnouncement	ସ୍ଲାଇଡ {n} ({m} ମଧ୍ୟରୁ): {title}
+answerRequired	ଦୟାକରି ପ୍ରଶ୍ନର ଉତ୍ତର ଦିଅନ୍ତୁ
+answerCorrect	ସଠିକ
+answerIncorrect	ଭୁଲ
+answerTryAgain	ଭୁଲ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।
+reportingLost	ଆପଣଙ୍କ ପ୍ରୋଗ୍ରେସ ସେଭ ହେଉନାହିଁ। ଫଳାଫଳ ରଖିବାକୁ ଏହାକୁ ବନ୍ଦ କରନ୍ତୁ ଏବଂ ଆପଣଙ୍କ LMS ରୁ କୋର୍ସ ପୁଣି ଖୋଲନ୍ତୁ।
+trackingOff	ପ୍ରୋଗ୍ରେସ ରେକର୍ଡ ହେଉନାହିଁ। ଆପଣ ଆଗକୁ ବଢ଼ିପାରିବେ, କିନ୍ତୁ ଆପଣଙ୍କ ଫଳାଫଳ ସେଭ ହେବ ନାହିଁ।
+reloadToRecord	ସେସନ ଶେଷ ହେବା ପରେ ଏହି ପେଜ ଫେରିଆସିଛି, ତେଣୁ ପ୍ରୋଗ୍ରେସ ରେକର୍ଡ ହେଉନାହିଁ। ଆଗକୁ ବଢ଼ିବାକୁ ପେଜ ରିଲୋଡ କରନ୍ତୁ।
+progressNotSaved	ଆପଣଙ୍କ ପ୍ରୋଗ୍ରେସ ଏପର୍ଯ୍ୟନ୍ତ ସେଭ ହୋଇନାହିଁ। ଏହି ପେଜ ଖୋଲା ରଖନ୍ତୁ: ଏହା ପୁଣି ପଠାଯିବ।
+progressOffline	ଇଣ୍ଟରନେଟ କନେକ୍ସନ ଚାଲିଯାଇଥିବାରୁ ଆପଣଙ୍କ ପ୍ରୋଗ୍ରେସ ଏପର୍ଯ୍ୟନ୍ତ ସେଭ ହୋଇନାହିଁ। ଏହି ପେଜ ଖୋଲା ରଖନ୍ତୁ: କନେକ୍ସନ ଫେରିଲେ ଏହା ପୁଣି ପଠାଯିବ।
+progressTooLong	ଏହି କୋର୍ସ ଏତେ ବଡ଼ ଯେ ଆପଣଙ୍କ ଶିକ୍ଷା ପ୍ଲାଟଫର୍ମ ସବୁ ପ୍ରୋଗ୍ରେସ ସେଭ କରିପାରିବ ନାହିଁ। ବନ୍ଦ କରିବା ଆଗରୁ ଏହାକୁ ଶେଷ କରନ୍ତୁ, ନହେଲେ କିଛି ଅଂଶ ପୁଣି କରିବାକୁ ପଡ଼ିପାରେ।
+progressSaved	ଆପଣଙ୍କ ପ୍ରୋଗ୍ରେସ ସେଭ ହୋଇଛି।
+playerError	ଏହି କୋର୍ସରେ କିଛି ଅସୁବିଧା ହୋଇଛି। ପୁଣି ଚେଷ୍ଟା କରିବାକୁ ପେଜ ରିଲୋଡ କରନ୍ତୁ।
+reloadPage	ରିଲୋଡ କରନ୍ତୁ
+mediaBlocked	ଆପଣଙ୍କ ବ୍ରାଉଜର ଅଟୋମେଟିକ ପ୍ଲେ ହେବାକୁ ଅଟକାଇ ଦେଇଛି।
+mediaTapToPlay	ଚଲାଇବାକୁ ଟ୍ୟାପ କରନ୍ତୁ
+mediaLoadFailed	ଏହି ଅଡିଓ କିମ୍ବା ଭିଡିଓ ଲୋଡ ହୋଇପାରିଲା ନାହିଁ।
+mediaRetry	ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ
+dismissNotice	ବନ୍ଦ କରନ୍ତୁ
+reviewing	ଉତ୍ତର ସମୀକ୍ଷା ହେଉଛି
+reviewQuestion	ପ୍ରଶ୍ନ {n} ({total} ମଧ୍ୟରୁ)
+reviewCorrect	ସଠିକ
+reviewIncorrect	ଭୁଲ
+reviewPoints	ପଏଣ୍ଟ: {max} ମଧ୍ୟରୁ {points}
+correctAnswer	ସଠିକ ଉତ୍ତର: {answer}
+exitReview	ସମୀକ୍ଷାରୁ ବାହାରନ୍ତୁ
+markCorrect	ସଠିକ
+markIncorrect	ଭୁଲ
+markMissed	ସଠିକ ଉତ୍ତର
+printBlocked	ଏହି ପେଜ ପ୍ରିଣ୍ଟ କରିବାକୁ ପପ-ଅପ ଅନୁମତି ଦିଅନ୍ତୁ।
+printTitle	ସାର୍ଟିଫିକେଟ
+startOver	ପୁଣି ଆରମ୍ଭ କରନ୍ତୁ
+restartPrompt	କୋର୍ସ ପୁଣି ଆରମ୍ଭ କରିବେ? ଆପଣଙ୍କ ପ୍ରୋଗ୍ରେସ ଓ ଉତ୍ତର ସବୁ ହଟିଯିବ।
+restartKeepGoing	ଜାରି ରଖନ୍ତୁ
+resumePrompt	ଯେଉଁଠି ଛାଡ଼ିଥିଲେ, ସେଠାରୁ ଆଗକୁ ବଢ଼ିବାକୁ ଚାହୁଁଛନ୍ତି କି?
+resumeCourse	ଜାରି ରଖନ୍ତୁ
+video	ଭିଡିଓ
+audio	ଅଡିଓ
+image	ଇମେଜ
+shape	ଆକୃତି
+button	ବଟନ
+table	ଟେବୁଲ
+chart	ଚାର୍ଟ
+chartCategory	କ୍ୟାଟେଗୋରୀ
+chartShare	ଭାଗ
+chartSharePercent	ଭାଗ (%)
+chartNoData	କୌଣସି ଡାଟା ନାହିଁ
+chartNoPositiveData	କୌଣସି ପଜିଟିଭ ଭ୍ୟାଲୁ ନାହିଁ
+chartKindColumn	କଲମ
+chartKindColumnStacked	ଥାକ ଥାକ କଲମ
+chartKindBar	ବାର
+chartKindBarStacked	ଥାକ ଥାକ ବାର
+chartKindLine	ଲାଇନ
+chartKindPie	ପାଇ
+chartKindDoughnut	ଡୋନଟ
+chartSummary	{kind} ଚାର୍ଟ, ସିରିଜ: {series}, କ୍ୟାଟେଗୋରୀ: {categories}
+textField	ଟେକ୍ସଟ ଫିଲ୍ଡ
+slider	ସ୍ଲାଇଡର
+checkbox	ଚେକବକ୍ସ
+radioGroup	ରେଡିଓ ଗ୍ରୁପ
+timer	ଟାଇମର
+quizTime	ବାକି ସମୟ
+quizTimeUp	ସମୟ ଶେଷ। ଆପଣଙ୍କ ଉତ୍ତର ଦାଖଲ ହୋଇଛି।
+questionTime	ଏହି ପ୍ରଶ୍ନ ପାଇଁ ସମୟ
+questionTimeUp	ଏହି ପ୍ରଶ୍ନର ସମୟ ଶେଷ।
+quizPaused	କ୍ୱିଜ ପଜ ହୋଇଛି। ଆଗକୁ ବଢ଼ିବାକୁ "ଚଲାନ୍ତୁ" ଦବାନ୍ତୁ।
+questionPaused	ପଜ ହୋଇଛି। ଆଗକୁ ବଢ଼ିବାକୁ "ଚଲାନ୍ତୁ" ଦବାନ୍ତୁ।
+countMore	ଗୋଟିଏ ବଢ଼ାନ୍ତୁ
+countFewer	ଗୋଟିଏ କମାନ୍ତୁ
+retryRefused	ଆପଣ ଏହି କ୍ୱିଜ ପୁଣି ଦେଇପାରିବେ ନାହିଁ: ପ୍ରଶ୍ନଗୁଡ଼ିକର ସମୟ ଶେଷ ହୋଇଯାଇଛି। ଆପଣଙ୍କ ଉତ୍ତର ସୁରକ୍ଷିତ ଅଛି।
+noQuizAttempts	ଏହି କ୍ୱିଜ ଯେତେ ଥର ଦିଆଯାଇପାରିବ, ଆପଣ ସେତେ ଥର ଦେଇସାରିଛନ୍ତି। ଆପଣଙ୍କ ଉତ୍ତର ସୁରକ୍ଷିତ ଅଛି।
+resultsScore	ସ୍କୋର: {percent}% ({max} ମଧ୍ୟରୁ {points} ପଏଣ୍ଟ)
+resultsPassed	ପାସ
+resultsFailed	ପାସ ହୋଇନାହିଁ
+notAnswered	ଉତ୍ତର ଦିଆଯାଇନାହିଁ
+yourAnswer	ଆପଣଙ୍କ ଉତ୍ତର: {answer}
+progressMeter	ପ୍ରୋଗ୍ରେସ ମିଟର
+input	ଇନପୁଟ
+marker	ମାର୍କର
+link	ଲିଙ୍କ
+slide	ସ୍ଲାଇଡ
+commentSaveFailed	ଏହି ମନ୍ତବ୍ୟ ସେଭ ହୋଇପାରିଲା ନାହିଁ। ଆପଣଙ୍କ ଡ୍ରାଫ୍ଟ ଏବେ ବି ଏଠାରେ ଅଛି।
+commentTooLong	ମନ୍ତବ୍ୟକୁ 32 KiB କିମ୍ବା ତାଠାରୁ କମ କରନ୍ତୁ।
+reviewOffline	ଏହି କଣ୍ଟେଣ୍ଟ ଅଫଲାଇନରେ ଉପଲବ୍ଧ ନାହିଁ।
+item	ଆଇଟମ
+webObject	ୱେବ ଅବଜେକ୍ଟ
+animation	ଆନିମେସନ
+scrollPanel	ସ୍କ୍ରଲିଂ ପ୍ୟାନେଲ
+videoFileNotice	କୋର୍ସ କୌଣସି LMS, ୱେବ ସର୍ଭର କିମ୍ବା ବ୍ରାଉଜର ପ୍ରିଭ୍ୟୁରୁ ଚାଲିଲେ ଏହି ଭିଡିଓ ଚାଲିବ।
+watchOnYouTube	YouTube ରେ ଦେଖନ୍ତୁ
+watchOnVimeo	Vimeo ରେ ଦେଖନ୍ତୁ
+dialogUnnamed	ଡାଏଲଗ
+reviewNameLabel	ଆପଣଙ୍କ ନାମ
+reviewNamePrompt	ଆପଣଙ୍କ ନାମ ଲେଖନ୍ତୁ, ଯେପରି ଲେଖକ ଜାଣିପାରିବେ କେଉଁ ମନ୍ତବ୍ୟ କିଏ ଲେଖିଛନ୍ତି।
+commentsTitle	ମନ୍ତବ୍ୟ
+addComment	ମନ୍ତବ୍ୟ ଯୋଡ଼ନ୍ତୁ
+addCommentOnSlide	ସମ୍ପୂର୍ଣ୍ଣ ସ୍ଲାଇଡରେ ମନ୍ତବ୍ୟ ଯୋଡ଼ନ୍ତୁ
+exportComments	ମନ୍ତବ୍ୟ ଏକ୍ସପୋର୍ଟ କରନ୍ତୁ (CSV)
+chooseCourseFolder	କୋର୍ସ ଫୋଲ୍ଡର ବାଛନ୍ତୁ
+commentTextLabel	ମନ୍ତବ୍ୟ
+wholeSlide	ସମ୍ପୂର୍ଣ୍ଣ ସ୍ଲାଇଡ
+thisSlide	ଏହି ସ୍ଲାଇଡ
+allSlides	ସବୁ ସ୍ଲାଇଡ
+replyComment	ଉତ୍ତର ଦିଅନ୍ତୁ
+editComment	ଏଡିଟ
+deleteComment	ଡିଲିଟ କରନ୍ତୁ
+saveComment	ସେଭ କରନ୍ତୁ
+cancelText	ବାତିଲ କରନ୍ତୁ
+commentStatusOpen	ଖୋଲା
+commentStatusFixed	ଠିକ ହୋଇଛି
+commentStatusWontFix	ଠିକ କରାଯିବ ନାହିଁ
+slideDeleted	ସ୍ଲାଇଡ ଡିଲିଟ ହୋଇଛି
+reviewStorageUnavailable	ବ୍ରାଉଜର ଷ୍ଟୋରେଜ ଉପଲବ୍ଧ ନାହିଁ। ଏହି ପେଜ ବନ୍ଦ ହେବା ପର୍ଯ୍ୟନ୍ତ ହିଁ ମନ୍ତବ୍ୟ ରହିବ। ବନ୍ଦ କରିବା ଆଗରୁ ସେଗୁଡ଼ିକୁ ଏକ୍ସପୋର୍ଟ କରନ୍ତୁ।
+reviewPickHint	ମନ୍ତବ୍ୟ ଯେଉଁଠି ପିନ କରିବାକୁ ଚାହୁଁଛନ୍ତି, ସ୍ଲାଇଡର ସେହି ସ୍ଥାନରେ କ୍ଲିକ କରନ୍ତୁ।
+commentExportFailed	ମନ୍ତବ୍ୟଗୁଡ଼ିକୁ CSV ଫାଇଲ ଭାବେ ସେଭ କରାଯାଇପାରିଲା ନାହିଁ।
+commentPinLabel	{reviewer} ଙ୍କ ମନ୍ତବ୍ୟ {n}: {text}
+commentGroupLabel	ମନ୍ତବ୍ୟ: {n}
+commentSaved	ମନ୍ତବ୍ୟ ସେଭ ହେଲା
+commentDeleted	ମନ୍ତବ୍ୟ ଡିଲିଟ ହେଲା
+commentExported	ମନ୍ତବ୍ୟ ଏକ୍ସପୋର୍ଟ ହେଲା
+reviewPinKeysHint	ପିନ ଘୁଞ୍ଚାଇବାକୁ ତୀର କୀ ବ୍ୟବହାର କରନ୍ତୁ। ରଖିବାକୁ Enter ଦବାନ୍ତୁ, ବାତିଲ କରିବାକୁ Escape ଦବାନ୍ତୁ।
+reviewDraftPrompt	ଆପଣଙ୍କର ଗୋଟିଏ ସେଭ ନ ହୋଇଥିବା ମନ୍ତବ୍ୟ ଅଛି। ଏହାକୁ ଛାଡ଼ି ପୁଣି ଆରମ୍ଭ କରିବେ କି?
+keepDraft	ଏଡିଟ ଜାରି ରଖନ୍ତୁ
+discardDraft	ଛାଡ଼ି ଦିଅନ୍ତୁ

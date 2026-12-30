@@ -1,0 +1,218 @@
+# Traditional Chinese (zh-Hant) player labels. Columns, separated by a TAB: key, text.
+# Keys and {name} placeholders are those of CHROME_STRINGS. The translations are AI-made:
+# to correct one, edit its text here (docs/ui/localization.md, Player labels).
+play	播放
+pause	暫停
+replaySlide	重播投影片
+mute	靜音
+unmute	取消靜音
+slidePosition	投影片播放位置
+volume	音量
+playTooltip	播放 (空白鍵)
+pauseTooltip	暫停 (空白鍵)
+captionsTooltip	開關字幕 (C)
+outlineTooltip	課程大綱 (M)
+previousTooltip	上一頁 (←)
+nextTooltip	下一頁 (→)
+nextLockedTooltip	請先完成這張投影片再繼續
+nextLockedVideosTooltip	請先看完這張投影片上的所有影片再繼續
+submit	送出
+submitTooltip	送出答案
+locked	已鎖定
+playbackSpeed	播放速度
+speedValue	{n} 倍
+fullScreen	全螢幕
+exitFullScreen	結束全螢幕
+tabMenu	選單
+tabResources	資源
+tabGlossary	詞彙表
+tabTranscript	逐字稿
+glossarySearch	搜尋詞彙表
+menuSearch	搜尋選單
+nothingFound	找不到結果
+moreButtons	更多
+learnerSettings	無障礙設定
+textSize	文字大小
+highContrast	高對比
+lessMotion	減少動態效果
+keyboardShortcuts	鍵盤快速鍵
+shortcutMove	下一個項目 (Tab)
+shortcutUse	操作項目 (Enter)
+shortcutClose	關閉 (Esc)
+transcriptEmpty	這張投影片沒有逐字稿。
+closeOutlineTooltip	關閉大綱 (Esc)
+courseComplete	課程已完成
+closeWindow	您可以關閉這個視窗了。
+loading	載入中
+startCourse	開始
+fillInPlaceholder	輸入您的答案
+countHint	整數。可用上下方向鍵調整。
+choosePlaceholder	請選擇…
+captions	開關字幕
+captionStyle	字幕文字大小
+captionSize	字幕大小
+captionSizeSmall	小
+captionSizeMedium	中
+captionSizeLarge	大
+captionSizeExtraLarge	特大
+captionBackground	字幕背景
+captionBackgroundAuthor	課程預設
+captionBackgroundSolid	純色
+captionBackgroundNone	無
+captionLanguage	字幕語言
+courseLanguage	語言
+courseOutline	課程大綱
+previousSlide	上一張投影片
+nextSlide	下一張投影片
+closeOutline	關閉大綱
+closeLightbox	關閉燈箱
+lightbox	燈箱
+closeZoom	關閉圖片
+zoomedPicture	放大的圖片
+closeVideoWindow	關閉影片
+videoWindow	影片視窗
+videoControls	影片控制項
+videoPlay	播放影片
+videoPause	暫停影片
+videoPosition	影片播放位置
+videoMute	影片靜音
+videoUnmute	取消影片靜音
+placeMarker	在圖片上放置標記
+placeMarkerHint	使用方向鍵移動，再按 Enter。
+markersPlaced	已放置 {n} 個標記
+markerLimit	最多可標記 {n} 個區域，請先取消其中一個。
+dragHint	按空白鍵拿起，用方向鍵選擇目標位置，再按空白鍵放下。
+sequenceMove	將「{text}」{direction}移動，第 {n} 個，共 {m} 個
+directionUp	往上
+directionDown	往下
+dragOnTarget	{label}，位於 {target} 上
+pickedUp	已拿起 {item}
+wordBankBlankEmpty	空格 {n}，空白
+wordBankBlankContains	空格 {n}，已填入 {word}
+itemOver	{item} 在 {target} 上方
+itemDropped	已將 {item} 放到 {target} 上
+itemReturned	{item} 已回到原位
+slideAnnouncement	第 {n} 張投影片，共 {m} 張：{title}
+answerRequired	請先作答
+answerCorrect	正確
+answerIncorrect	答錯
+answerTryAgain	答錯了，請再試一次。
+reportingLost	您的進度目前沒有儲存。若要保留結果，請關閉這個視窗，再從 LMS 重新開啟課程。
+trackingOff	目前不會記錄進度。您可以繼續進行，但結果不會儲存。
+reloadToRecord	這個頁面是在原本的連線結束後還原的，因此不會記錄進度。請重新載入頁面再繼續。
+progressNotSaved	您的進度尚未儲存。請保持這個頁面開啟，系統會自動重新傳送。
+progressOffline	連線已中斷，您的進度尚未儲存。請保持這個頁面開啟，恢復連線後會自動重新傳送。
+progressTooLong	這門課程太長，您的學習平台無法儲存所有進度。請在關閉前完成課程，否則可能要重做部分內容。
+progressSaved	您的進度已儲存。
+playerError	這個課程發生了一點問題。請重新載入頁面再試一次。
+reloadPage	重新載入
+mediaBlocked	瀏覽器阻擋了自動播放。
+mediaTapToPlay	點擊播放
+mediaLoadFailed	無法載入這段音訊或影片。
+mediaRetry	重試
+dismissNotice	關閉
+reviewing	檢視答案
+reviewQuestion	第 {n} 題，共 {total} 題
+reviewCorrect	正確
+reviewIncorrect	答錯
+reviewPoints	{points}／{max} 分
+correctAnswer	正確答案：{answer}
+exitReview	結束檢視
+markCorrect	正確
+markIncorrect	答錯
+markMissed	正確答案
+printBlocked	請允許彈出式視窗，才能列印這個頁面。
+printTitle	證書
+startOver	重新開始
+restartPrompt	確定要重新開始課程嗎？您的進度與作答記錄都會被清除。
+restartKeepGoing	繼續進行
+resumePrompt	要從上次停下的地方繼續嗎？
+resumeCourse	繼續
+video	影片
+audio	音訊
+image	圖片
+shape	圖案
+button	按鈕
+table	表格
+chart	圖表
+chartCategory	類別
+chartShare	比例
+chartSharePercent	比例 (%)
+chartNoData	無資料
+chartNoPositiveData	沒有正數資料
+chartKindColumn	直條圖
+chartKindColumnStacked	堆疊直條圖
+chartKindBar	橫條圖
+chartKindBarStacked	堆疊橫條圖
+chartKindLine	折線圖
+chartKindPie	圓餅圖
+chartKindDoughnut	環圈圖
+chartSummary	{kind}，{series} 個數列，{categories} 個類別
+textField	文字欄位
+slider	滑桿
+checkbox	核取方塊
+radioGroup	單選按鈕群組
+timer	計時器
+quizTime	剩餘時間
+quizTimeUp	時間到，您的答案已送出。
+questionTime	本題剩餘時間
+questionTimeUp	本題時間已到。
+quizPaused	測驗已暫停。請按「播放」繼續。
+questionPaused	已暫停。請按「播放」繼續。
+countMore	加 1
+countFewer	減 1
+retryRefused	這個測驗的題目時間已到，無法重新作答。您的答案仍會保留。
+noQuizAttempts	您已用完這個測驗的作答次數。您的答案仍會保留。
+resultsScore	分數：{percent}%（{points}／{max} 分）
+resultsPassed	通過
+resultsFailed	未通過
+notAnswered	未作答
+yourAnswer	您的答案：{answer}
+progressMeter	進度表
+input	輸入欄位
+marker	標記
+link	連結
+slide	投影片
+commentSaveFailed	無法儲存這則註解，您的草稿仍在畫面上。
+commentTooLong	請將註解縮短至 32 KiB 以下。
+reviewOffline	離線時無法查看此內容。
+item	項目
+webObject	網頁物件
+animation	動畫
+scrollPanel	捲動面板
+videoFileNotice	這段影片會在課程透過 LMS、網頁伺服器或在瀏覽器中預覽時播放。
+watchOnYouTube	在 YouTube 上觀看
+watchOnVimeo	在 Vimeo 上觀看
+dialogUnnamed	對話方塊
+reviewNameLabel	您的姓名
+reviewNamePrompt	請填寫您的姓名，讓作者知道每則註解是誰寫的。
+commentsTitle	註解
+addComment	新增註解
+addCommentOnSlide	新增整張投影片的註解
+exportComments	匯出註解（CSV）
+chooseCourseFolder	選擇課程資料夾
+commentTextLabel	註解
+wholeSlide	整張投影片
+thisSlide	目前投影片
+allSlides	所有投影片
+replyComment	回覆
+editComment	編輯
+deleteComment	刪除
+saveComment	儲存
+cancelText	取消
+commentStatusOpen	待處理
+commentStatusFixed	已修正
+commentStatusWontFix	不修正
+slideDeleted	投影片已刪除
+reviewStorageUnavailable	無法使用瀏覽器儲存空間。註解只會保留到關閉這個頁面為止，請在關閉前匯出。
+reviewPickHint	點擊投影片上的位置，即可在那裡釘選註解。
+commentExportFailed	無法將註解匯出為 CSV 檔案。
+commentPinLabel	{reviewer} 的第 {n} 則註解：{text}
+commentGroupLabel	{n} 則註解
+commentSaved	已儲存註解
+commentDeleted	已刪除註解
+commentExported	已匯出註解
+reviewPinKeysHint	使用方向鍵移動圖釘。按 Enter 放置，按 Esc 取消。
+reviewDraftPrompt	您有尚未儲存的註解。確定要捨棄並重新開始嗎？
+keepDraft	繼續編輯
+discardDraft	捨棄

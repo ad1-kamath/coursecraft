@@ -1,0 +1,218 @@
+# Russian (ru) player labels. Columns, separated by a TAB: key, text.
+# Keys and {name} placeholders are those of CHROME_STRINGS. The translations are AI-made:
+# to correct one, edit its text here (docs/ui/localization.md, Player labels).
+play	Воспроизвести
+pause	Пауза
+replaySlide	Повторить слайд
+mute	Выключить звук
+unmute	Включить звук
+slidePosition	Позиция на слайде
+volume	Громкость
+playTooltip	Воспроизвести (Пробел)
+pauseTooltip	Пауза (Пробел)
+captionsTooltip	Субтитры вкл./выкл. (C)
+outlineTooltip	Структура (M)
+previousTooltip	Назад (←)
+nextTooltip	Далее (→)
+nextLockedTooltip	Пройдите этот слайд, чтобы продолжить
+nextLockedVideosTooltip	Посмотрите все видео на этом слайде, чтобы продолжить
+submit	Отправить
+submitTooltip	Отправить ответ
+locked	заблокировано
+playbackSpeed	Скорость воспроизведения
+speedValue	{n}×
+fullScreen	Полный экран
+exitFullScreen	Выйти из полного экрана
+tabMenu	Меню
+tabResources	Ресурсы
+tabGlossary	Глоссарий
+tabTranscript	Расшифровка
+glossarySearch	Поиск по глоссарию
+menuSearch	Поиск по меню
+nothingFound	Ничего не найдено
+moreButtons	Ещё
+learnerSettings	Настройки специальных возможностей
+textSize	Размер текста
+highContrast	Высокая контрастность
+lessMotion	Меньше анимации
+keyboardShortcuts	Горячие клавиши
+shortcutMove	Следующий элемент (Tab)
+shortcutUse	Выбрать элемент (Enter)
+shortcutClose	Закрыть (Esc)
+transcriptEmpty	На этом слайде нет расшифровки.
+closeOutlineTooltip	Закрыть структуру (Esc)
+courseComplete	Курс завершён
+closeWindow	Это окно можно закрыть.
+loading	Загрузка
+startCourse	Начать
+fillInPlaceholder	Введите ответ
+countHint	Целое число. Меняется стрелками вверх и вниз.
+choosePlaceholder	Выбрать…
+captions	Субтитры вкл./выкл.
+captionStyle	Размер текста субтитров
+captionSize	Размер субтитров
+captionSizeSmall	Мелкий
+captionSizeMedium	Средний
+captionSizeLarge	Крупный
+captionSizeExtraLarge	Очень крупный
+captionBackground	Фон субтитров
+captionBackgroundAuthor	По умолчанию для курса
+captionBackgroundSolid	Сплошной
+captionBackgroundNone	Без фона
+captionLanguage	Язык субтитров
+courseLanguage	Язык
+courseOutline	Структура курса
+previousSlide	Предыдущий слайд
+nextSlide	Следующий слайд
+closeOutline	Закрыть структуру
+closeLightbox	Закрыть лайтбокс
+lightbox	Лайтбокс
+closeZoom	Закрыть изображение
+zoomedPicture	Увеличенное изображение
+closeVideoWindow	Закрыть видео
+videoWindow	Окно видео
+videoControls	Элементы управления видео
+videoPlay	Воспроизвести видео
+videoPause	Поставить видео на паузу
+videoPosition	Позиция в видео
+videoMute	Выключить звук видео
+videoUnmute	Включить звук видео
+placeMarker	Поставить маркер на изображении
+placeMarkerHint	Используйте клавиши со стрелками, затем нажмите Enter.
+markersPlaced	Поставлено маркеров: {n}
+markerLimit	Можно отметить областей: {n}. Сначала уберите одну.
+dragHint	Нажмите Пробел, чтобы взять элемент, стрелки — чтобы выбрать место, Пробел — чтобы отпустить.
+sequenceMove	Переместить «{text}» {direction}, позиция {n} из {m}
+directionUp	вверх
+directionDown	вниз
+dragOnTarget	{label}, на «{target}»
+pickedUp	Взят элемент: {item}
+wordBankBlankEmpty	Пропуск {n}, пусто
+wordBankBlankContains	Пропуск {n}, заполнено: {word}
+itemOver	{item} над «{target}»
+itemDropped	Элемент «{item}» помещён на «{target}»
+itemReturned	Элемент «{item}» вернулся на место
+slideAnnouncement	Слайд {n} из {m}: {title}
+answerRequired	Пожалуйста, ответьте на вопрос
+answerCorrect	Верно
+answerIncorrect	Неверно
+answerTryAgain	Неверно. Попробуйте ещё раз.
+reportingLost	Ваш прогресс не сохраняется. Чтобы не потерять результаты, закройте это окно и откройте курс заново из вашей LMS.
+trackingOff	Прогресс не записывается. Вы можете продолжить, но результаты не сохранятся.
+reloadToRecord	Эта страница открылась повторно после окончания сеанса, поэтому прогресс не записывается. Перезагрузите страницу, чтобы продолжить.
+progressNotSaved	Прогресс ещё не сохранён. Не закрывайте эту страницу: данные отправятся повторно.
+progressOffline	Связь прервалась, поэтому прогресс ещё не сохранён. Не закрывайте эту страницу: данные отправятся, когда связь вернётся.
+progressTooLong	Этот курс слишком длинный, чтобы ваша учебная платформа сохранила весь прогресс. Пройдите его до конца, не закрывая, иначе часть придётся проходить заново.
+progressSaved	Ваш прогресс сохранён.
+playerError	В курсе произошла ошибка. Перезагрузите страницу и попробуйте снова.
+reloadPage	Перезагрузить
+mediaBlocked	Браузер заблокировал автоматическое воспроизведение.
+mediaTapToPlay	Нажмите, чтобы воспроизвести
+mediaLoadFailed	Не удалось загрузить это аудио или видео.
+mediaRetry	Повторить
+dismissNotice	Закрыть
+reviewing	Просмотр ответов
+reviewQuestion	Вопрос {n} из {total}
+reviewCorrect	Верно
+reviewIncorrect	Неверно
+reviewPoints	Баллы: {points} из {max}
+correctAnswer	Правильный ответ: {answer}
+exitReview	Выйти из просмотра
+markCorrect	Верно
+markIncorrect	Неверно
+markMissed	Правильный ответ
+printBlocked	Разрешите всплывающие окна, чтобы распечатать эту страницу.
+printTitle	Сертификат
+startOver	Начать заново
+restartPrompt	Начать курс заново? Ваш прогресс и ответы будут удалены.
+restartKeepGoing	Продолжить
+resumePrompt	Продолжить с того места, где вы остановились?
+resumeCourse	Продолжить
+video	Видео
+audio	Аудио
+image	Изображение
+shape	Фигура
+button	Кнопка
+table	Таблица
+chart	Диаграмма
+chartCategory	Категория
+chartShare	Доля
+chartSharePercent	Доля (%)
+chartNoData	Нет данных
+chartNoPositiveData	Нет положительных значений
+chartKindColumn	Столбчатая
+chartKindColumnStacked	Столбчатая с накоплением
+chartKindBar	Линейчатая
+chartKindBarStacked	Линейчатая с накоплением
+chartKindLine	Линейная
+chartKindPie	Круговая
+chartKindDoughnut	Кольцевая
+chartSummary	Диаграмма ({kind}), рядов: {series}, категорий: {categories}
+textField	Текстовое поле
+slider	Ползунок
+checkbox	Флажок
+radioGroup	Группа переключателей
+timer	Таймер
+quizTime	Осталось времени
+quizTimeUp	Время вышло. Ваши ответы отправлены.
+questionTime	Время на этот вопрос
+questionTimeUp	Время на этот вопрос вышло.
+quizPaused	Тест на паузе. Нажмите «Воспроизвести», чтобы продолжить.
+questionPaused	Пауза. Нажмите «Воспроизвести», чтобы продолжить.
+countMore	Увеличить на 1
+countFewer	Уменьшить на 1
+retryRefused	Пройти этот тест ещё раз нельзя: время на его вопросы вышло. Ваши ответы сохранены.
+noQuizAttempts	Вы уже прошли этот тест максимальное число раз. Ваши ответы сохранены.
+resultsScore	Баллы: {points} из {max} ({percent}%)
+resultsPassed	Пройдено
+resultsFailed	Не пройдено
+notAnswered	Без ответа
+yourAnswer	Ваш ответ: {answer}
+progressMeter	Индикатор прогресса
+input	Поле ввода
+marker	Маркер
+link	Ссылка
+slide	Слайд
+commentSaveFailed	Не удалось сохранить комментарий. Черновик остался на месте.
+commentTooLong	Сократите комментарий до 32 KiB или меньше.
+reviewOffline	Этот материал недоступен офлайн.
+item	Элемент
+webObject	Веб-объект
+animation	Анимация
+scrollPanel	Панель прокрутки
+videoFileNotice	Это видео воспроизводится, когда курс открыт из LMS, на веб-сервере или через предпросмотр в браузере.
+watchOnYouTube	Смотреть на YouTube
+watchOnVimeo	Смотреть на Vimeo
+dialogUnnamed	Диалоговое окно
+reviewNameLabel	Ваше имя
+reviewNamePrompt	Укажите своё имя, чтобы автор видел, кто написал каждый комментарий.
+commentsTitle	Комментарии
+addComment	Добавить комментарий
+addCommentOnSlide	Добавить комментарий ко всему слайду
+exportComments	Экспорт комментариев (CSV)
+chooseCourseFolder	Выберите папку курса
+commentTextLabel	Комментарий
+wholeSlide	Весь слайд
+thisSlide	Этот слайд
+allSlides	Все слайды
+replyComment	Ответить
+editComment	Изменить
+deleteComment	Удалить
+saveComment	Сохранить
+cancelText	Отмена
+commentStatusOpen	Открыто
+commentStatusFixed	Исправлено
+commentStatusWontFix	Не исправлять
+slideDeleted	Слайд удалён
+reviewStorageUnavailable	Хранилище браузера недоступно. Комментарии сохранятся только до закрытия этой страницы. Экспортируйте их перед закрытием.
+reviewPickHint	Нажмите на нужное место слайда, чтобы оставить там комментарий.
+commentExportFailed	Не удалось записать комментарии в файл CSV.
+commentPinLabel	Комментарий {n} от {reviewer}: {text}
+commentGroupLabel	Комментарии: {n}
+commentSaved	Комментарий сохранён
+commentDeleted	Комментарий удалён
+commentExported	Комментарии экспортированы
+reviewPinKeysHint	Перемещайте метку клавишами со стрелками. Нажмите Enter, чтобы поставить её, или Esc, чтобы отменить.
+reviewDraftPrompt	У вас есть несохранённый комментарий. Отбросить его и начать заново?
+keepDraft	Продолжить правку
+discardDraft	Отбросить

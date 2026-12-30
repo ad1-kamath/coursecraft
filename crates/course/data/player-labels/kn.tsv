@@ -1,0 +1,218 @@
+# Kannada (kn) player labels. Columns, separated by a TAB: key, text.
+# Keys and {name} placeholders are those of CHROME_STRINGS. The translations are AI-made:
+# to correct one, edit its text here (docs/ui/localization.md, Player labels).
+play	ಪ್ಲೇ
+pause	ಪಾಜ್
+replaySlide	ಸ್ಲೈಡ್ ಮತ್ತೆ ಪ್ಲೇ ಮಾಡಿ
+mute	ಮ್ಯೂಟ್
+unmute	ಅನ್‌ಮ್ಯೂಟ್
+slidePosition	ಸ್ಲೈಡ್‌ನಲ್ಲಿನ ಸ್ಥಾನ
+volume	ವಾಲ್ಯೂಮ್
+playTooltip	ಪ್ಲೇ (Space)
+pauseTooltip	ಪಾಜ್ (Space)
+captionsTooltip	ಕ್ಯಾಪ್ಶನ್‌ಗಳು ಆನ್/ಆಫ್ (C)
+outlineTooltip	ಔಟ್‌ಲೈನ್ (M)
+previousTooltip	ಹಿಂದಿನದು (←)
+nextTooltip	ಮುಂದಿನದು (→)
+nextLockedTooltip	ಮುಂದುವರಿಯಲು ಈ ಸ್ಲೈಡ್ ಪೂರ್ಣಗೊಳಿಸಿ
+nextLockedVideosTooltip	ಮುಂದುವರಿಯಲು ಈ ಸ್ಲೈಡ್‌ನಲ್ಲಿರುವ ಎಲ್ಲಾ ವೀಡಿಯೊಗಳನ್ನು ನೋಡಿ
+submit	ಸಲ್ಲಿಸಿ
+submitTooltip	ನಿಮ್ಮ ಉತ್ತರವನ್ನು ಸಲ್ಲಿಸಿ
+locked	ಲಾಕ್ ಆಗಿದೆ
+playbackSpeed	ಪ್ಲೇಬ್ಯಾಕ್ ವೇಗ
+speedValue	{n} ಪಟ್ಟು
+fullScreen	ಫುಲ್ ಸ್ಕ್ರೀನ್
+exitFullScreen	ಫುಲ್ ಸ್ಕ್ರೀನ್‌ನಿಂದ ಹೊರಬನ್ನಿ
+tabMenu	ಮೆನು
+tabResources	ರಿಸೋರ್ಸ್‌ಗಳು
+tabGlossary	ಗ್ಲಾಸರಿ
+tabTranscript	ಟ್ರಾನ್ಸ್‌ಕ್ರಿಪ್ಟ್
+glossarySearch	ಗ್ಲಾಸರಿಯಲ್ಲಿ ಹುಡುಕಿ
+menuSearch	ಮೆನುವಿನಲ್ಲಿ ಹುಡುಕಿ
+nothingFound	ಏನೂ ಸಿಗಲಿಲ್ಲ
+moreButtons	ಇನ್ನಷ್ಟು
+learnerSettings	ಆಕ್ಸೆಸಿಬಿಲಿಟಿ ಸೆಟ್ಟಿಂಗ್‌ಗಳು
+textSize	ಟೆಕ್ಸ್ಟ್ ಗಾತ್ರ
+highContrast	ಹೆಚ್ಚು ಕಾಂಟ್ರಾಸ್ಟ್
+lessMotion	ಕಡಿಮೆ ಚಲನೆ
+keyboardShortcuts	ಕೀಬೋರ್ಡ್ ಶಾರ್ಟ್‌ಕಟ್‌ಗಳು
+shortcutMove	ಮುಂದಿನ ಕಂಟ್ರೋಲ್ (Tab)
+shortcutUse	ಕಂಟ್ರೋಲ್ ಬಳಸಿ (Enter)
+shortcutClose	ಮುಚ್ಚಿ (Esc)
+transcriptEmpty	ಈ ಸ್ಲೈಡ್‌ಗೆ ಟ್ರಾನ್ಸ್‌ಕ್ರಿಪ್ಟ್ ಇಲ್ಲ.
+closeOutlineTooltip	ಔಟ್‌ಲೈನ್ ಮುಚ್ಚಿ (Esc)
+courseComplete	ಕೋರ್ಸ್ ಪೂರ್ಣಗೊಂಡಿದೆ
+closeWindow	ನೀವು ಈ ವಿಂಡೋ ಮುಚ್ಚಬಹುದು.
+loading	ಲೋಡ್ ಆಗುತ್ತಿದೆ
+startCourse	ಪ್ರಾರಂಭಿಸಿ
+fillInPlaceholder	ನಿಮ್ಮ ಉತ್ತರ ಟೈಪ್ ಮಾಡಿ
+countHint	ಪೂರ್ಣ ಸಂಖ್ಯೆ. ಮೇಲೆ ಮತ್ತು ಕೆಳಗೆ ಬಾಣದ ಕೀಗಳಿಂದ ಬದಲಿಸಬಹುದು.
+choosePlaceholder	ಆಯ್ಕೆಮಾಡಿ…
+captions	ಕ್ಯಾಪ್ಶನ್‌ಗಳು ಆನ್/ಆಫ್
+captionStyle	ಕ್ಯಾಪ್ಶನ್ ಟೆಕ್ಸ್ಟ್ ಗಾತ್ರ
+captionSize	ಕ್ಯಾಪ್ಶನ್ ಗಾತ್ರ
+captionSizeSmall	ಚಿಕ್ಕದು
+captionSizeMedium	ಮಧ್ಯಮ
+captionSizeLarge	ದೊಡ್ಡದು
+captionSizeExtraLarge	ತುಂಬಾ ದೊಡ್ಡದು
+captionBackground	ಕ್ಯಾಪ್ಶನ್ ಹಿನ್ನೆಲೆ
+captionBackgroundAuthor	ಕೋರ್ಸ್ ಡೀಫಾಲ್ಟ್
+captionBackgroundSolid	ಪೂರ್ಣ ಬಣ್ಣ
+captionBackgroundNone	ಯಾವುದೂ ಇಲ್ಲ
+captionLanguage	ಕ್ಯಾಪ್ಶನ್ ಭಾಷೆ
+courseLanguage	ಭಾಷೆ
+courseOutline	ಕೋರ್ಸ್ ಔಟ್‌ಲೈನ್
+previousSlide	ಹಿಂದಿನ ಸ್ಲೈಡ್
+nextSlide	ಮುಂದಿನ ಸ್ಲೈಡ್
+closeOutline	ಔಟ್‌ಲೈನ್ ಮುಚ್ಚಿ
+closeLightbox	ಲೈಟ್‌ಬಾಕ್ಸ್ ಮುಚ್ಚಿ
+lightbox	ಲೈಟ್‌ಬಾಕ್ಸ್
+closeZoom	ಚಿತ್ರ ಮುಚ್ಚಿ
+zoomedPicture	ದೊಡ್ಡದಾಗಿಸಿದ ಚಿತ್ರ
+closeVideoWindow	ವೀಡಿಯೊ ಮುಚ್ಚಿ
+videoWindow	ವೀಡಿಯೊ ವಿಂಡೋ
+videoControls	ವೀಡಿಯೊ ಕಂಟ್ರೋಲ್‌ಗಳು
+videoPlay	ವೀಡಿಯೊ ಪ್ಲೇ ಮಾಡಿ
+videoPause	ವೀಡಿಯೊ ಪಾಜ್ ಮಾಡಿ
+videoPosition	ವೀಡಿಯೊದಲ್ಲಿನ ಸ್ಥಾನ
+videoMute	ವೀಡಿಯೊ ಮ್ಯೂಟ್ ಮಾಡಿ
+videoUnmute	ವೀಡಿಯೊ ಅನ್‌ಮ್ಯೂಟ್ ಮಾಡಿ
+placeMarker	ಚಿತ್ರದ ಮೇಲೆ ಮಾರ್ಕರ್ ಇಡಿ
+placeMarkerHint	ಬಾಣದ ಕೀಗಳನ್ನು ಬಳಸಿ, ನಂತರ Enter ಒತ್ತಿರಿ.
+markersPlaced	ಇಟ್ಟವು: {n}
+markerLimit	ನೀವು ಗುರುತಿಸಬಹುದಾದ ಜಾಗಗಳು: {n}. ಮೊದಲು ಒಂದನ್ನು ತೆಗೆದುಹಾಕಿ.
+dragHint	ಎತ್ತಿಕೊಳ್ಳಲು Space ಒತ್ತಿರಿ, ಜಾಗ ಆಯ್ಕೆಮಾಡಲು ಬಾಣದ ಕೀಗಳನ್ನು ಬಳಸಿ, ಇಡಲು Space ಒತ್ತಿರಿ.
+sequenceMove	"{text}" ಅನ್ನು {direction} ಸರಿಸಿ, ಸ್ಥಾನ {n} / {m}
+directionUp	ಮೇಲೆ
+directionDown	ಕೆಳಗೆ
+dragOnTarget	{label}, {target} ಮೇಲೆ
+pickedUp	{item} ಎತ್ತಿಕೊಳ್ಳಲಾಗಿದೆ
+wordBankBlankEmpty	ಖಾಲಿ ಜಾಗ {n}, ಖಾಲಿ ಇದೆ
+wordBankBlankContains	ಖಾಲಿ ಜಾಗ {n}, {word} ಇದೆ
+itemOver	{item}, {target} ಮೇಲಿದೆ
+itemDropped	{item}, {target} ಮೇಲೆ ಇಡಲಾಗಿದೆ
+itemReturned	{item} ಹಿಂದಕ್ಕೆ ಹೋಯಿತು
+slideAnnouncement	ಸ್ಲೈಡ್ {n} / {m}: {title}
+answerRequired	ದಯವಿಟ್ಟು ಪ್ರಶ್ನೆಗೆ ಉತ್ತರಿಸಿ
+answerCorrect	ಸರಿ
+answerIncorrect	ತಪ್ಪು
+answerTryAgain	ತಪ್ಪು. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.
+reportingLost	ನಿಮ್ಮ ಪ್ರಗತಿಯನ್ನು ಉಳಿಸಲಾಗುತ್ತಿಲ್ಲ. ಫಲಿತಾಂಶಗಳನ್ನು ಉಳಿಸಿಕೊಳ್ಳಲು ಇದನ್ನು ಮುಚ್ಚಿ, ನಿಮ್ಮ LMS ನಿಂದ ಕೋರ್ಸ್ ಮತ್ತೆ ತೆರೆಯಿರಿ.
+trackingOff	ಪ್ರಗತಿ ದಾಖಲಾಗುತ್ತಿಲ್ಲ. ನೀವು ಮುಂದುವರಿಯಬಹುದು, ಆದರೆ ನಿಮ್ಮ ಫಲಿತಾಂಶಗಳನ್ನು ಉಳಿಸಲಾಗುವುದಿಲ್ಲ.
+reloadToRecord	ಸೆಷನ್ ಮುಗಿದ ನಂತರ ಈ ಪುಟ ಮತ್ತೆ ತೆರೆದಿರುವುದರಿಂದ ಪ್ರಗತಿ ದಾಖಲಾಗುತ್ತಿಲ್ಲ. ಮುಂದುವರಿಯಲು ಪುಟವನ್ನು ರೀಲೋಡ್ ಮಾಡಿ.
+progressNotSaved	ನಿಮ್ಮ ಪ್ರಗತಿಯನ್ನು ಇನ್ನೂ ಉಳಿಸಲಾಗಿಲ್ಲ. ಈ ಪುಟವನ್ನು ತೆರೆದೇ ಇಡಿ: ಮತ್ತೆ ಕಳುಹಿಸಲಾಗುತ್ತದೆ.
+progressOffline	ಕನೆಕ್ಷನ್ ಕಡಿತಗೊಂಡಿರುವುದರಿಂದ ನಿಮ್ಮ ಪ್ರಗತಿಯನ್ನು ಇನ್ನೂ ಉಳಿಸಲಾಗಿಲ್ಲ. ಈ ಪುಟವನ್ನು ತೆರೆದೇ ಇಡಿ: ಕನೆಕ್ಷನ್ ಬಂದಾಗ ಮತ್ತೆ ಕಳುಹಿಸಲಾಗುತ್ತದೆ.
+progressTooLong	ಈ ಕೋರ್ಸ್ ತುಂಬಾ ದೊಡ್ಡದಾಗಿರುವುದರಿಂದ ನಿಮ್ಮ ಲರ್ನಿಂಗ್ ಪ್ಲಾಟ್‌ಫಾರ್ಮ್‌ಗೆ ಎಲ್ಲಾ ಪ್ರಗತಿಯನ್ನು ಉಳಿಸಲು ಆಗುವುದಿಲ್ಲ. ಮುಚ್ಚುವ ಮೊದಲೇ ಮುಗಿಸಿ, ಇಲ್ಲದಿದ್ದರೆ ಸ್ವಲ್ಪ ಭಾಗವನ್ನು ಮತ್ತೆ ಮಾಡಬೇಕಾಗಬಹುದು.
+progressSaved	ನಿಮ್ಮ ಪ್ರಗತಿ ಉಳಿಸಲಾಗಿದೆ.
+playerError	ಈ ಕೋರ್ಸ್‌ನಲ್ಲಿ ಏನೋ ಸಮಸ್ಯೆಯಾಗಿದೆ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಲು ಪುಟವನ್ನು ರೀಲೋಡ್ ಮಾಡಿ.
+reloadPage	ರೀಲೋಡ್
+mediaBlocked	ನಿಮ್ಮ ಬ್ರೌಸರ್ ತಾನಾಗಿಯೇ ಪ್ಲೇ ಆಗುವುದನ್ನು ತಡೆದಿದೆ.
+mediaTapToPlay	ಪ್ಲೇ ಮಾಡಲು ಟ್ಯಾಪ್ ಮಾಡಿ
+mediaLoadFailed	ಈ ಆಡಿಯೊ ಅಥವಾ ವೀಡಿಯೊ ಲೋಡ್ ಆಗಲಿಲ್ಲ.
+mediaRetry	ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ
+dismissNotice	ಮುಚ್ಚಿ
+reviewing	ಉತ್ತರಗಳ ರಿವ್ಯೂ
+reviewQuestion	ಪ್ರಶ್ನೆ {n} / {total}
+reviewCorrect	ಸರಿ
+reviewIncorrect	ತಪ್ಪು
+reviewPoints	ಅಂಕಗಳು: {points} / {max}
+correctAnswer	ಸರಿಯಾದ ಉತ್ತರ: {answer}
+exitReview	ರಿವ್ಯೂನಿಂದ ಹೊರಬನ್ನಿ
+markCorrect	ಸರಿ
+markIncorrect	ತಪ್ಪು
+markMissed	ಸರಿಯಾದ ಉತ್ತರ
+printBlocked	ಈ ಪುಟವನ್ನು ಪ್ರಿಂಟ್ ಮಾಡಲು ಪಾಪ್-ಅಪ್‌ಗಳಿಗೆ ಅನುಮತಿ ನೀಡಿ.
+printTitle	ಸರ್ಟಿಫಿಕೇಟ್
+startOver	ಮೊದಲಿನಿಂದ ಶುರು
+restartPrompt	ಕೋರ್ಸ್ ಅನ್ನು ಮೊದಲಿನಿಂದ ಶುರು ಮಾಡಬೇಕೆ? ನಿಮ್ಮ ಪ್ರಗತಿ ಮತ್ತು ಉತ್ತರಗಳು ಅಳಿಸಿಹೋಗುತ್ತವೆ.
+restartKeepGoing	ಮುಂದುವರಿಸಿ
+resumePrompt	ನಿಲ್ಲಿಸಿದಲ್ಲಿಂದ ಮುಂದುವರಿಯಬೇಕೆ?
+resumeCourse	ಮುಂದುವರಿಯಿರಿ
+video	ವೀಡಿಯೊ
+audio	ಆಡಿಯೊ
+image	ಚಿತ್ರ
+shape	ಆಕಾರ
+button	ಬಟನ್
+table	ಟೇಬಲ್
+chart	ಚಾರ್ಟ್
+chartCategory	ಕ್ಯಾಟಗರಿ
+chartShare	ಪಾಲು
+chartSharePercent	ಪಾಲು (%)
+chartNoData	ಡೇಟಾ ಇಲ್ಲ
+chartNoPositiveData	0 ಕ್ಕಿಂತ ಹೆಚ್ಚಿನ ಮೌಲ್ಯಗಳಿಲ್ಲ
+chartKindColumn	ಕಾಲಮ್
+chartKindColumnStacked	ಸ್ಟ್ಯಾಕ್ಡ್ ಕಾಲಮ್
+chartKindBar	ಬಾರ್
+chartKindBarStacked	ಸ್ಟ್ಯಾಕ್ಡ್ ಬಾರ್
+chartKindLine	ಲೈನ್
+chartKindPie	ಪೈ
+chartKindDoughnut	ಡೋನಟ್
+chartSummary	{kind} ಚಾರ್ಟ್, ಸೀರೀಸ್: {series}, ಕ್ಯಾಟಗರಿಗಳು: {categories}
+textField	ಟೆಕ್ಸ್ಟ್ ಫೀಲ್ಡ್
+slider	ಸ್ಲೈಡರ್
+checkbox	ಚೆಕ್‌ಬಾಕ್ಸ್
+radioGroup	ರೇಡಿಯೊ ಗ್ರೂಪ್
+timer	ಟೈಮರ್
+quizTime	ಉಳಿದ ಸಮಯ
+quizTimeUp	ಸಮಯ ಮುಗಿಯಿತು. ನಿಮ್ಮ ಉತ್ತರಗಳನ್ನು ಸಲ್ಲಿಸಲಾಗಿದೆ.
+questionTime	ಈ ಪ್ರಶ್ನೆಗೆ ಸಮಯ
+questionTimeUp	ಈ ಪ್ರಶ್ನೆಗೆ ಸಮಯ ಮುಗಿಯಿತು.
+quizPaused	ಕ್ವಿಜ್ ಪಾಜ್ ಆಗಿದೆ. ಮುಂದುವರಿಯಲು ಪ್ಲೇ ಒತ್ತಿರಿ.
+questionPaused	ಪಾಜ್ ಆಗಿದೆ. ಮುಂದುವರಿಯಲು ಪ್ಲೇ ಒತ್ತಿರಿ.
+countMore	ಒಂದು ಹೆಚ್ಚು
+countFewer	ಒಂದು ಕಡಿಮೆ
+retryRefused	ಈ ಕ್ವಿಜ್ ಅನ್ನು ಮತ್ತೆ ಮಾಡಲು ಆಗುವುದಿಲ್ಲ: ಪ್ರಶ್ನೆಗಳ ಸಮಯ ಮುಗಿದಿದೆ. ನಿಮ್ಮ ಉತ್ತರಗಳು ಉಳಿದಿವೆ.
+noQuizAttempts	ಅನುಮತಿಸಿದಷ್ಟು ಬಾರಿ ನೀವು ಈ ಕ್ವಿಜ್ ಮಾಡಿದ್ದೀರಿ. ನಿಮ್ಮ ಉತ್ತರಗಳು ಉಳಿದಿವೆ.
+resultsScore	ಸ್ಕೋರ್: {percent}% (ಅಂಕಗಳು: {points} / {max})
+resultsPassed	ಪಾಸ್
+resultsFailed	ಪಾಸ್ ಆಗಿಲ್ಲ
+notAnswered	ಉತ್ತರಿಸಿಲ್ಲ
+yourAnswer	ನಿಮ್ಮ ಉತ್ತರ: {answer}
+progressMeter	ಪ್ರೋಗ್ರೆಸ್ ಮೀಟರ್
+input	ಇನ್‌ಪುಟ್
+marker	ಮಾರ್ಕರ್
+link	ಲಿಂಕ್
+slide	ಸ್ಲೈಡ್
+commentSaveFailed	ಈ ಕಾಮೆಂಟ್ ಉಳಿಸಲು ಆಗಲಿಲ್ಲ. ನಿಮ್ಮ ಡ್ರಾಫ್ಟ್ ಇನ್ನೂ ಇಲ್ಲೇ ಇದೆ.
+commentTooLong	ಕಾಮೆಂಟ್ ಅನ್ನು 32 KiB ಅಥವಾ ಅದಕ್ಕಿಂತ ಚಿಕ್ಕದಾಗಿ ಮಾಡಿ.
+reviewOffline	ಈ ಕಂಟೆಂಟ್ ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಲಭ್ಯವಿಲ್ಲ.
+item	ಐಟಂ
+webObject	ವೆಬ್ ಆಬ್ಜೆಕ್ಟ್
+animation	ಅನಿಮೇಷನ್
+scrollPanel	ಸ್ಕ್ರಾಲ್ ಪ್ಯಾನೆಲ್
+videoFileNotice	ಕೋರ್ಸ್ ಅನ್ನು LMS, ವೆಬ್ ಸರ್ವರ್ ಅಥವಾ ಬ್ರೌಸರ್ ಪ್ರಿವ್ಯೂನಲ್ಲಿ ತೆರೆದಾಗ ಮಾತ್ರ ಈ ವೀಡಿಯೊ ಪ್ಲೇ ಆಗುತ್ತದೆ.
+watchOnYouTube	YouTube ನಲ್ಲಿ ನೋಡಿ
+watchOnVimeo	Vimeo ನಲ್ಲಿ ನೋಡಿ
+dialogUnnamed	ಡೈಲಾಗ್
+reviewNameLabel	ನಿಮ್ಮ ಹೆಸರು
+reviewNamePrompt	ಪ್ರತಿ ಕಾಮೆಂಟ್ ಅನ್ನು ಯಾರು ಬರೆದಿದ್ದಾರೆಂದು ಕೋರ್ಸ್ ಮಾಡಿದವರಿಗೆ ತಿಳಿಯಲು ನಿಮ್ಮ ಹೆಸರನ್ನು ಸೇರಿಸಿ.
+commentsTitle	ಕಾಮೆಂಟ್‌ಗಳು
+addComment	ಕಾಮೆಂಟ್ ಸೇರಿಸಿ
+addCommentOnSlide	ಇಡೀ ಸ್ಲೈಡ್ ಮೇಲೆ ಕಾಮೆಂಟ್ ಸೇರಿಸಿ
+exportComments	ಕಾಮೆಂಟ್‌ಗಳನ್ನು ಎಕ್ಸ್‌ಪೋರ್ಟ್ ಮಾಡಿ (CSV)
+chooseCourseFolder	ಕೋರ್ಸ್ ಫೋಲ್ಡರ್ ಆಯ್ಕೆಮಾಡಿ
+commentTextLabel	ಕಾಮೆಂಟ್
+wholeSlide	ಇಡೀ ಸ್ಲೈಡ್
+thisSlide	ಈ ಸ್ಲೈಡ್
+allSlides	ಎಲ್ಲಾ ಸ್ಲೈಡ್‌ಗಳು
+replyComment	ರಿಪ್ಲೈ ಮಾಡಿ
+editComment	ಎಡಿಟ್ ಮಾಡಿ
+deleteComment	ಅಳಿಸಿ
+saveComment	ಉಳಿಸಿ
+cancelText	ರದ್ದುಮಾಡಿ
+commentStatusOpen	ಮುಕ್ತ
+commentStatusFixed	ಸರಿಪಡಿಸಲಾಗಿದೆ
+commentStatusWontFix	ಸರಿಪಡಿಸುವುದಿಲ್ಲ
+slideDeleted	ಸ್ಲೈಡ್ ಅಳಿಸಲಾಗಿದೆ
+reviewStorageUnavailable	ಬ್ರೌಸರ್ ಸ್ಟೋರೇಜ್ ಲಭ್ಯವಿಲ್ಲ. ಈ ಪುಟ ಮುಚ್ಚುವವರೆಗೆ ಮಾತ್ರ ಕಾಮೆಂಟ್‌ಗಳು ಇರುತ್ತವೆ. ಮುಚ್ಚುವ ಮೊದಲೇ ಎಕ್ಸ್‌ಪೋರ್ಟ್ ಮಾಡಿ.
+reviewPickHint	ಕಾಮೆಂಟ್ ಪಿನ್ ಮಾಡಲು ಸ್ಲೈಡ್ ಮೇಲೆ ಒಂದು ಜಾಗ ಕ್ಲಿಕ್ ಮಾಡಿ.
+commentExportFailed	ಕಾಮೆಂಟ್‌ಗಳನ್ನು CSV ಫೈಲ್ ಆಗಿ ಉಳಿಸಲು ಆಗಲಿಲ್ಲ.
+commentPinLabel	{reviewer} ಅವರ ಕಾಮೆಂಟ್ {n}: {text}
+commentGroupLabel	ಕಾಮೆಂಟ್‌ಗಳು: {n}
+commentSaved	ಕಾಮೆಂಟ್ ಉಳಿಸಲಾಗಿದೆ
+commentDeleted	ಕಾಮೆಂಟ್ ಅಳಿಸಲಾಗಿದೆ
+commentExported	ಕಾಮೆಂಟ್‌ಗಳು ಎಕ್ಸ್‌ಪೋರ್ಟ್ ಆಗಿವೆ
+reviewPinKeysHint	ಪಿನ್ ಸರಿಸಲು ಬಾಣದ ಕೀಗಳನ್ನು ಬಳಸಿ. ಇಡಲು Enter, ರದ್ದುಮಾಡಲು Esc ಒತ್ತಿರಿ.
+reviewDraftPrompt	ಉಳಿಸದ ಕಾಮೆಂಟ್ ಇದೆ. ಅದನ್ನು ಬಿಟ್ಟು ಮತ್ತೆ ಶುರು ಮಾಡಬೇಕೆ?
+keepDraft	ಎಡಿಟಿಂಗ್ ಮುಂದುವರಿಸಿ
+discardDraft	ಬದಲಾವಣೆ ಬಿಡಿ

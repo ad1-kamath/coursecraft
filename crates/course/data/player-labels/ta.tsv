@@ -1,0 +1,218 @@
+# Tamil (ta) player labels. Columns, separated by a TAB: key, text.
+# Keys and {name} placeholders are those of CHROME_STRINGS. The translations are AI-made:
+# to correct one, edit its text here (docs/ui/localization.md, Player labels).
+play	ப்ளே
+pause	இடைநிறுத்து
+replaySlide	ஸ்லைடை மீண்டும் ப்ளே செய்
+mute	மியூட்
+unmute	அன்மியூட்
+slidePosition	ஸ்லைடில் உள்ள இடம்
+volume	ஒலியளவு
+playTooltip	ப்ளே (Space)
+pauseTooltip	இடைநிறுத்து (Space)
+captionsTooltip	கேப்ஷன்கள் ஆன்/ஆஃப் (C)
+outlineTooltip	அவுட்லைன் (M)
+previousTooltip	முந்தையது (←)
+nextTooltip	அடுத்து (→)
+nextLockedTooltip	தொடர இந்த ஸ்லைடை முடிக்கவும்
+nextLockedVideosTooltip	தொடர இந்த ஸ்லைடில் உள்ள எல்லா வீடியோக்களையும் பார்க்கவும்
+submit	சமர்ப்பி
+submitTooltip	உங்கள் பதிலைச் சமர்ப்பிக்கவும்
+locked	பூட்டப்பட்டது
+playbackSpeed	ப்ளே வேகம்
+speedValue	{n} மடங்கு
+fullScreen	முழுத் திரை
+exitFullScreen	முழுத் திரையிலிருந்து வெளியேறு
+tabMenu	மெனு
+tabResources	ரிசோர்ஸ்கள்
+tabGlossary	கிளாசரி
+tabTranscript	டிரான்ஸ்கிரிப்ட்
+glossarySearch	கிளாசரியில் தேடு
+menuSearch	மெனுவில் தேடு
+nothingFound	எதுவும் கிடைக்கவில்லை
+moreButtons	மேலும்
+learnerSettings	அணுகல்தன்மை அமைப்புகள்
+textSize	டெக்ஸ்ட் அளவு
+highContrast	அதிக மாறுபாடு
+lessMotion	குறைந்த அசைவு
+keyboardShortcuts	கீபோர்டு ஷார்ட்கட்கள்
+shortcutMove	அடுத்த கட்டுப்பாடு (Tab)
+shortcutUse	கட்டுப்பாட்டைப் பயன்படுத்து (Enter)
+shortcutClose	மூடு (Esc)
+transcriptEmpty	இந்த ஸ்லைடுக்கு டிரான்ஸ்கிரிப்ட் இல்லை.
+closeOutlineTooltip	அவுட்லைனை மூடு (Esc)
+courseComplete	கோர்ஸ் முடிந்தது
+closeWindow	இந்த விண்டோவை மூடலாம்.
+loading	ஏற்றப்படுகிறது
+startCourse	தொடங்கு
+fillInPlaceholder	உங்கள் பதிலை டைப் செய்யவும்
+countHint	முழு எண். மேல் மற்றும் கீழ் அம்புக் கீகளை அழுத்தி மாற்றலாம்.
+choosePlaceholder	தேர்ந்தெடு…
+captions	கேப்ஷன்கள் ஆன்/ஆஃப்
+captionStyle	கேப்ஷன் டெக்ஸ்ட் அளவு
+captionSize	கேப்ஷன் அளவு
+captionSizeSmall	சிறியது
+captionSizeMedium	நடுத்தரம்
+captionSizeLarge	பெரியது
+captionSizeExtraLarge	மிகப் பெரியது
+captionBackground	கேப்ஷன் பின்னணி
+captionBackgroundAuthor	கோர்ஸ் இயல்புநிலை
+captionBackgroundSolid	முழு நிறம்
+captionBackgroundNone	எதுவுமில்லை
+captionLanguage	கேப்ஷன் மொழி
+courseLanguage	மொழி
+courseOutline	கோர்ஸ் அவுட்லைன்
+previousSlide	முந்தைய ஸ்லைடு
+nextSlide	அடுத்த ஸ்லைடு
+closeOutline	அவுட்லைனை மூடு
+closeLightbox	லைட்பாக்ஸை மூடு
+lightbox	லைட்பாக்ஸ்
+closeZoom	படத்தை மூடு
+zoomedPicture	பெரிதாக்கிய படம்
+closeVideoWindow	வீடியோவை மூடு
+videoWindow	வீடியோ விண்டோ
+videoControls	வீடியோ கட்டுப்பாடுகள்
+videoPlay	வீடியோவை ப்ளே செய்
+videoPause	வீடியோவை இடைநிறுத்து
+videoPosition	வீடியோவில் உள்ள இடம்
+videoMute	வீடியோவை மியூட் செய்
+videoUnmute	வீடியோவை அன்மியூட் செய்
+placeMarker	படத்தில் மார்க்கர் வைக்கவும்
+placeMarkerHint	அம்புக் கீகளைப் பயன்படுத்தி, பிறகு Enter அழுத்தவும்.
+markersPlaced	வைத்தவை: {n}
+markerLimit	குறிக்கக்கூடிய இடங்கள்: {n}. முதலில் ஒன்றை நீக்கவும்.
+dragHint	எடுக்க Space அழுத்தவும், இடத்தைத் தேர்ந்தெடுக்க அம்புக் கீகளைப் பயன்படுத்தவும், வைக்க Space அழுத்தவும்.
+sequenceMove	"{text}" என்பதை {direction} நகர்த்து, இடம் {n} / {m}
+directionUp	மேலே
+directionDown	கீழே
+dragOnTarget	{label}, {target} மேல்
+pickedUp	{item} எடுக்கப்பட்டது
+wordBankBlankEmpty	காலி இடம் {n}, காலியாக உள்ளது
+wordBankBlankContains	காலி இடம் {n}, {word} உள்ளது
+itemOver	{item}, {target} மேல் உள்ளது
+itemDropped	{item}, {target} மேல் வைக்கப்பட்டது
+itemReturned	{item} பழைய இடத்துக்கே திரும்பியது
+slideAnnouncement	ஸ்லைடு {n} / {m}: {title}
+answerRequired	தயவுசெய்து கேள்விக்குப் பதிலளிக்கவும்
+answerCorrect	சரி
+answerIncorrect	தவறு
+answerTryAgain	தவறு. மீண்டும் முயற்சிக்கவும்.
+reportingLost	உங்கள் முன்னேற்றம் சேமிக்கப்படுவதில்லை. முடிவுகள் சேமிக்கப்பட, இதை மூடிவிட்டு உங்கள் LMS-இலிருந்து கோர்ஸை மீண்டும் திறக்கவும்.
+trackingOff	முன்னேற்றம் பதிவு செய்யப்படுவதில்லை. நீங்கள் தொடரலாம், ஆனால் உங்கள் முடிவுகள் சேமிக்கப்படாது.
+reloadToRecord	செஷன் முடிந்த பிறகு இந்தப் பக்கம் மீண்டும் திறக்கப்பட்டதால், முன்னேற்றம் பதிவு செய்யப்படுவதில்லை. தொடர பக்கத்தை ரீலோடு செய்யவும்.
+progressNotSaved	உங்கள் முன்னேற்றம் இன்னும் சேமிக்கப்படவில்லை. இந்தப் பக்கத்தைத் திறந்தே வைக்கவும்: மீண்டும் அனுப்பப்படும்.
+progressOffline	இணைப்பு துண்டிக்கப்பட்டதால், உங்கள் முன்னேற்றம் இன்னும் சேமிக்கப்படவில்லை. இந்தப் பக்கத்தைத் திறந்தே வைக்கவும்: இணைப்பு வந்ததும் மீண்டும் அனுப்பப்படும்.
+progressTooLong	இந்த கோர்ஸ் மிகவும் நீளமானது; உங்கள் கற்றல் தளத்தால் எல்லா முன்னேற்றத்தையும் சேமிக்க முடியாது. மூடுவதற்கு முன்பு முடித்துவிடுங்கள், இல்லாவிட்டால் ஒரு பகுதியை மீண்டும் செய்ய நேரிடலாம்.
+progressSaved	உங்கள் முன்னேற்றம் சேமிக்கப்பட்டது.
+playerError	இந்த கோர்ஸில் ஏதோ தவறு நடந்துள்ளது. மீண்டும் முயற்சிக்க பக்கத்தை ரீலோடு செய்யவும்.
+reloadPage	ரீலோடு
+mediaBlocked	உங்கள் பிரவுசர் தானாக ப்ளே ஆவதைத் தடுத்துவிட்டது.
+mediaTapToPlay	ப்ளே செய்யத் தட்டவும்
+mediaLoadFailed	இந்த ஆடியோ அல்லது வீடியோவை ஏற்ற முடியவில்லை.
+mediaRetry	மீண்டும் முயற்சி
+dismissNotice	மூடு
+reviewing	பதில்கள் மீள்பார்வை
+reviewQuestion	கேள்வி {n} / {total}
+reviewCorrect	சரி
+reviewIncorrect	தவறு
+reviewPoints	மதிப்பெண்கள்: {points} / {max}
+correctAnswer	சரியான பதில்: {answer}
+exitReview	மீள்பார்வையிலிருந்து வெளியேறு
+markCorrect	சரி
+markIncorrect	தவறு
+markMissed	சரியான பதில்
+printBlocked	இந்தப் பக்கத்தை அச்சிட பாப்-அப்களை அனுமதிக்கவும்.
+printTitle	சான்றிதழ்
+startOver	முதலிலிருந்து தொடங்கு
+restartPrompt	கோர்ஸை முதலிலிருந்து தொடங்கவா? உங்கள் முன்னேற்றமும் பதில்களும் அழிக்கப்படும்.
+restartKeepGoing	தொடர்ந்து செல்
+resumePrompt	நிறுத்திய இடத்திலிருந்து தொடரவா?
+resumeCourse	தொடர்
+video	வீடியோ
+audio	ஆடியோ
+image	படம்
+shape	வடிவம்
+button	பட்டன்
+table	அட்டவணை
+chart	சார்ட்
+chartCategory	வகை
+chartShare	பங்கு
+chartSharePercent	பங்கு (%)
+chartNoData	டேட்டா இல்லை
+chartNoPositiveData	0-க்கு மேல் மதிப்புகள் இல்லை
+chartKindColumn	காலம்
+chartKindColumnStacked	அடுக்கப்பட்ட காலம்
+chartKindBar	பார்
+chartKindBarStacked	அடுக்கப்பட்ட பார்
+chartKindLine	லைன்
+chartKindPie	பை
+chartKindDoughnut	டோனட்
+chartSummary	{kind} சார்ட், சீரிஸ்: {series}, வகைகள்: {categories}
+textField	டெக்ஸ்ட் ஃபீல்டு
+slider	ஸ்லைடர்
+checkbox	தேர்வுப்பெட்டி
+radioGroup	ரேடியோ குரூப்
+timer	டைமர்
+quizTime	மீதமுள்ள நேரம்
+quizTimeUp	நேரம் முடிந்தது. உங்கள் பதில்கள் சமர்ப்பிக்கப்பட்டன.
+questionTime	இந்தக் கேள்விக்கான நேரம்
+questionTimeUp	இந்தக் கேள்விக்கான நேரம் முடிந்தது.
+quizPaused	க்விஸ் இடைநிறுத்தப்பட்டுள்ளது. தொடர ப்ளே அழுத்தவும்.
+questionPaused	இடைநிறுத்தப்பட்டுள்ளது. தொடர ப்ளே அழுத்தவும்.
+countMore	ஒன்று கூட்டு
+countFewer	ஒன்று குறை
+retryRefused	இந்த க்விஸை மீண்டும் எடுக்க முடியாது: கேள்விகளுக்கான நேரம் முடிந்துவிட்டது. உங்கள் பதில்கள் அப்படியே உள்ளன.
+noQuizAttempts	இந்த க்விஸை அனுமதிக்கப்பட்ட அத்தனை முறையும் எடுத்துவிட்டீர்கள். உங்கள் பதில்கள் அப்படியே உள்ளன.
+resultsScore	ஸ்கோர்: {percent}% (மதிப்பெண்கள்: {points} / {max})
+resultsPassed	தேர்ச்சி
+resultsFailed	தேர்ச்சி இல்லை
+notAnswered	பதில் அளிக்கப்படவில்லை
+yourAnswer	உங்கள் பதில்: {answer}
+progressMeter	முன்னேற்ற மீட்டர்
+input	உள்ளீடு
+marker	மார்க்கர்
+link	லிங்க்
+slide	ஸ்லைடு
+commentSaveFailed	இந்தக் கருத்தைச் சேமிக்க முடியவில்லை. உங்கள் வரைவு இன்னும் இங்கேயே உள்ளது.
+commentTooLong	கருத்தை 32 KiB அல்லது அதற்குக் குறைவாகச் சுருக்கவும்.
+reviewOffline	இந்த உள்ளடக்கம் ஆஃப்லைனில் கிடைக்காது.
+item	உருப்படி
+webObject	வெப் ஆப்ஜெக்ட்
+animation	அனிமேஷன்
+scrollPanel	ஸ்க்ரோல் பேனல்
+videoFileNotice	இந்த வீடியோ LMS, வெப் சர்வர் அல்லது பிரவுசர் பிரிவியூவில் கோர்ஸை இயக்கும்போது மட்டும் ப்ளே ஆகும்.
+watchOnYouTube	YouTube-இல் பார்க்கவும்
+watchOnVimeo	Vimeo-இல் பார்க்கவும்
+dialogUnnamed	டயலாக்
+reviewNameLabel	உங்கள் பெயர்
+reviewNamePrompt	ஒவ்வொரு கருத்தையும் எழுதியது யார் என்று கோர்ஸ் உருவாக்கியவருக்குத் தெரிய உங்கள் பெயரைச் சேர்க்கவும்.
+commentsTitle	கருத்துகள்
+addComment	கருத்தைச் சேர்
+addCommentOnSlide	முழு ஸ்லைடுக்கும் கருத்தைச் சேர்
+exportComments	கருத்துகளை எக்ஸ்போர்ட் செய் (CSV)
+chooseCourseFolder	கோர்ஸ் ஃபோல்டரைத் தேர்ந்தெடுக்கவும்
+commentTextLabel	கருத்து
+wholeSlide	முழு ஸ்லைடு
+thisSlide	இந்த ஸ்லைடு
+allSlides	எல்லா ஸ்லைடுகளும்
+replyComment	பதிலளி
+editComment	திருத்து
+deleteComment	நீக்கு
+saveComment	சேமி
+cancelText	ரத்துசெய்
+commentStatusOpen	திறந்தது
+commentStatusFixed	சரிசெய்யப்பட்டது
+commentStatusWontFix	சரிசெய்ய மாட்டோம்
+slideDeleted	ஸ்லைடு நீக்கப்பட்டது
+reviewStorageUnavailable	பிரவுசர் ஸ்டோரேஜ் கிடைக்கவில்லை. இந்தப் பக்கம் மூடும் வரை மட்டுமே கருத்துகள் இருக்கும். மூடுவதற்கு முன்பு அவற்றை எக்ஸ்போர்ட் செய்யவும்.
+reviewPickHint	உங்கள் கருத்தைப் பின் செய்ய ஸ்லைடில் ஒரு இடத்தைக் கிளிக் செய்யவும்.
+commentExportFailed	கருத்துகளை CSV ஃபைலாகச் சேமிக்க முடியவில்லை.
+commentPinLabel	{reviewer} எழுதிய கருத்து {n}: {text}
+commentGroupLabel	கருத்துகள்: {n}
+commentSaved	கருத்து சேமிக்கப்பட்டது
+commentDeleted	கருத்து நீக்கப்பட்டது
+commentExported	கருத்துகள் எக்ஸ்போர்ட் செய்யப்பட்டன
+reviewPinKeysHint	பின்னை நகர்த்த அம்புக் கீகளைப் பயன்படுத்தவும். வைக்க Enter, ரத்துசெய்ய Esc அழுத்தவும்.
+reviewDraftPrompt	சேமிக்காத கருத்து உள்ளது. அதை நிராகரித்துவிட்டு மீண்டும் தொடங்கவா?
+keepDraft	தொடர்ந்து திருத்து
+discardDraft	நிராகரி

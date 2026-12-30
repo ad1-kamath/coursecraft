@@ -1,0 +1,218 @@
+# Urdu (ur) player labels. Columns, separated by a TAB: key, text.
+# Keys and {name} placeholders are those of CHROME_STRINGS. The translations are AI-made:
+# to correct one, edit its text here (docs/ui/localization.md, Player labels).
+play	چلائیں
+pause	پاز کریں
+replaySlide	سلائیڈ دوبارہ چلائیں
+mute	میوٹ
+unmute	ان میوٹ
+slidePosition	سلائیڈ پوزیشن
+volume	والیوم
+playTooltip	چلائیں (Space)
+pauseTooltip	پاز کریں (Space)
+captionsTooltip	کیپشنز آن/آف (C)
+outlineTooltip	آؤٹ لائن (M)
+previousTooltip	پچھلا (←)
+nextTooltip	اگلا (→)
+nextLockedTooltip	آگے بڑھنے کے لیے یہ سلائیڈ مکمل کریں
+nextLockedVideosTooltip	آگے بڑھنے کے لیے اس سلائیڈ کی تمام ویڈیوز دیکھیں
+submit	جمع کرائیں
+submitTooltip	اپنا جواب جمع کرائیں
+locked	لاک
+playbackSpeed	پلے بیک رفتار
+speedValue	{n} گنا
+fullScreen	فل اسکرین
+exitFullScreen	فل اسکرین بند کریں
+tabMenu	مینو
+tabResources	ریسورسز
+tabGlossary	گلاسری
+tabTranscript	ٹرانسکرپٹ
+glossarySearch	گلاسری میں تلاش کریں
+menuSearch	مینو میں تلاش کریں
+nothingFound	کچھ نہیں ملا
+moreButtons	مزید
+learnerSettings	ایکسیسبیلٹی سیٹنگز
+textSize	ٹیکسٹ سائز
+highContrast	زیادہ کنٹراسٹ
+lessMotion	کم حرکت
+keyboardShortcuts	کی بورڈ شارٹ کٹس
+shortcutMove	اگلا کنٹرول (Tab)
+shortcutUse	کنٹرول استعمال کریں (Enter)
+shortcutClose	بند کریں (Esc)
+transcriptEmpty	اس سلائیڈ کا کوئی ٹرانسکرپٹ نہیں ہے۔
+closeOutlineTooltip	آؤٹ لائن بند کریں (Esc)
+courseComplete	کورس مکمل ہو گیا
+closeWindow	آپ یہ ونڈو بند کر سکتے ہیں۔
+loading	لوڈ ہو رہا ہے
+startCourse	شروع کریں
+fillInPlaceholder	اپنا جواب لکھیں
+countHint	مکمل نمبر۔ اوپر اور نیچے والی ایرو کیز سے اسے بدلیں۔
+choosePlaceholder	چنیں…
+captions	کیپشنز آن/آف
+captionStyle	کیپشن ٹیکسٹ سائز
+captionSize	کیپشن سائز
+captionSizeSmall	چھوٹا
+captionSizeMedium	درمیانہ
+captionSizeLarge	بڑا
+captionSizeExtraLarge	بہت بڑا
+captionBackground	کیپشن بیک گراؤنڈ
+captionBackgroundAuthor	کورس ڈیفالٹ
+captionBackgroundSolid	سالڈ
+captionBackgroundNone	کوئی نہیں
+captionLanguage	کیپشن کی زبان
+courseLanguage	زبان
+courseOutline	کورس آؤٹ لائن
+previousSlide	پچھلی سلائیڈ
+nextSlide	اگلی سلائیڈ
+closeOutline	آؤٹ لائن بند کریں
+closeLightbox	لائٹ باکس بند کریں
+lightbox	لائٹ باکس
+closeZoom	تصویر بند کریں
+zoomedPicture	بڑی تصویر
+closeVideoWindow	ویڈیو بند کریں
+videoWindow	ویڈیو ونڈو
+videoControls	ویڈیو کنٹرولز
+videoPlay	ویڈیو چلائیں
+videoPause	ویڈیو پاز کریں
+videoPosition	ویڈیو پوزیشن
+videoMute	ویڈیو میوٹ کریں
+videoUnmute	ویڈیو ان میوٹ کریں
+placeMarker	تصویر پر مارکر لگائیں
+placeMarkerHint	ایرو کیز استعمال کریں، پھر Enter دبائیں۔
+markersPlaced	لگائے گئے مارکر: {n}
+markerLimit	زیادہ سے زیادہ مارکر: {n}۔ پہلے ایک ہٹائیں۔
+dragHint	اٹھانے کے لیے Space دبائیں، جگہ چننے کے لیے ایرو کیز، اور رکھنے کے لیے Space دبائیں۔
+sequenceMove	"{text}" کو {direction} لے جائیں، پوزیشن {m} میں سے {n}
+directionUp	اوپر
+directionDown	نیچے
+dragOnTarget	{label}، {target} پر
+pickedUp	{item} اٹھا لیا گیا
+wordBankBlankEmpty	خالی جگہ {n}، خالی
+wordBankBlankContains	خالی جگہ {n}، اس میں {word} ہے
+itemOver	{item} اب {target} کے اوپر ہے
+itemDropped	{item} کو {target} پر رکھ دیا گیا
+itemReturned	{item} واپس چلا گیا
+slideAnnouncement	سلائیڈ {n} ({m} میں سے): {title}
+answerRequired	براہ کرم سوال کا جواب دیں
+answerCorrect	درست
+answerIncorrect	غلط
+answerTryAgain	غلط۔ دوبارہ کوشش کریں۔
+reportingLost	آپ کی پروگریس سیو نہیں ہو رہی۔ اپنے نتائج محفوظ رکھنے کے لیے اسے بند کریں اور اپنے LMS سے کورس دوبارہ کھولیں۔
+trackingOff	پروگریس ریکارڈ نہیں ہو رہی۔ آپ آگے جا سکتے ہیں، لیکن آپ کے نتائج سیو نہیں ہوں گے۔
+reloadToRecord	سیشن ختم ہونے کے بعد یہ صفحہ بحال ہوا ہے، اس لیے پروگریس ریکارڈ نہیں ہو رہی۔ جاری رکھنے کے لیے صفحہ ری لوڈ کریں۔
+progressNotSaved	آپ کی پروگریس ابھی سیو نہیں ہوئی۔ اس صفحے کو کھلا رکھیں: یہ دوبارہ بھیجی جائے گی۔
+progressOffline	انٹرنیٹ کنکشن ٹوٹ گیا ہے، اس لیے آپ کی پروگریس ابھی سیو نہیں ہوئی۔ اس صفحے کو کھلا رکھیں: کنکشن واپس آنے پر یہ دوبارہ بھیجی جائے گی۔
+progressTooLong	یہ کورس اتنا لمبا ہے کہ آپ کا لرننگ پلیٹ فارم اس کی ساری پروگریس سیو نہیں کر سکتا۔ اسے بند کرنے سے پہلے مکمل کر لیں، ورنہ آپ کو کچھ حصہ دوبارہ کرنا پڑ سکتا ہے۔
+progressSaved	آپ کی پروگریس سیو ہو گئی ہے۔
+playerError	اس کورس میں کچھ مسئلہ پیش آ گیا ہے۔ دوبارہ کوشش کرنے کے لیے صفحہ ری لوڈ کریں۔
+reloadPage	ری لوڈ کریں
+mediaBlocked	آپ کے براؤزر نے خودکار پلے روک دیا ہے۔
+mediaTapToPlay	چلانے کے لیے ٹیپ کریں
+mediaLoadFailed	یہ آڈیو یا ویڈیو لوڈ نہیں ہو سکی۔
+mediaRetry	دوبارہ کوشش کریں
+dismissNotice	بند کریں
+reviewing	جوابات کا ریویو ہو رہا ہے
+reviewQuestion	سوال {n} ({total} میں سے)
+reviewCorrect	درست
+reviewIncorrect	غلط
+reviewPoints	پوائنٹس: {max} میں سے {points}
+correctAnswer	درست جواب: {answer}
+exitReview	ریویو سے باہر نکلیں
+markCorrect	درست
+markIncorrect	غلط
+markMissed	درست جواب
+printBlocked	یہ صفحہ پرنٹ کرنے کے لیے پاپ اپس کی اجازت دیں۔
+printTitle	سرٹیفکیٹ
+startOver	دوبارہ شروع کریں
+restartPrompt	کیا کورس دوبارہ شروع کریں؟ آپ کی پروگریس اور جوابات مٹ جائیں گے۔
+restartKeepGoing	جاری رکھیں
+resumePrompt	کیا آپ وہیں سے جاری رکھنا چاہتے ہیں جہاں چھوڑا تھا؟
+resumeCourse	جاری رکھیں
+video	ویڈیو
+audio	آڈیو
+image	تصویر
+shape	شکل
+button	بٹن
+table	ٹیبل
+chart	چارٹ
+chartCategory	کیٹیگری
+chartShare	حصہ
+chartSharePercent	حصہ (%)
+chartNoData	کوئی ڈیٹا نہیں
+chartNoPositiveData	کوئی مثبت ویلیو نہیں
+chartKindColumn	کالم
+chartKindColumnStacked	تہہ بہ تہہ کالم
+chartKindBar	بار
+chartKindBarStacked	تہہ بہ تہہ بار
+chartKindLine	لائن
+chartKindPie	پائی
+chartKindDoughnut	ڈونٹ
+chartSummary	{kind} چارٹ، سیریز: {series}، کیٹیگریز: {categories}
+textField	ٹیکسٹ فیلڈ
+slider	سلائیڈر
+checkbox	چیک باکس
+radioGroup	ریڈیو گروپ
+timer	ٹائمر
+quizTime	باقی وقت
+quizTimeUp	وقت ختم ہو گیا۔ آپ کے جوابات جمع کرا دیے گئے ہیں۔
+questionTime	اس سوال کے لیے وقت
+questionTimeUp	اس سوال کا وقت ختم ہو گیا ہے۔
+quizPaused	کوئز پاز ہے۔ آگے بڑھنے کے لیے "چلائیں" دبائیں۔
+questionPaused	پاز ہے۔ آگے بڑھنے کے لیے "چلائیں" دبائیں۔
+countMore	ایک بڑھائیں
+countFewer	ایک کم کریں
+retryRefused	آپ یہ کوئز دوبارہ نہیں دے سکتے: اس کے سوالات کا وقت ختم ہو چکا ہے۔ آپ کے جوابات محفوظ ہیں۔
+noQuizAttempts	آپ جتنی بار یہ کوئز دے سکتے تھے، دے چکے ہیں۔ آپ کے جوابات محفوظ ہیں۔
+resultsScore	اسکور: {percent}% (پوائنٹس: {max} میں سے {points})
+resultsPassed	پاس
+resultsFailed	پاس نہیں
+notAnswered	جواب نہیں دیا گیا
+yourAnswer	آپ کا جواب: {answer}
+progressMeter	پروگریس میٹر
+input	ان پٹ
+marker	مارکر
+link	لنک
+slide	سلائیڈ
+commentSaveFailed	یہ تبصرہ سیو نہیں ہو سکا۔ آپ کا ڈرافٹ ابھی بھی یہاں ہے۔
+commentTooLong	تبصرے کو 32 KiB یا اس سے کم کریں۔
+reviewOffline	یہ مواد آف لائن دستیاب نہیں ہے۔
+item	آئٹم
+webObject	ویب آبجیکٹ
+animation	اینیمیشن
+scrollPanel	اسکرولنگ پینل
+videoFileNotice	جب کورس کسی LMS، ویب سرور یا براؤزر پری ویو سے چلتا ہے تو یہ ویڈیو چلتی ہے۔
+watchOnYouTube	YouTube پر دیکھیں
+watchOnVimeo	Vimeo پر دیکھیں
+dialogUnnamed	ڈائیلاگ
+reviewNameLabel	آپ کا نام
+reviewNamePrompt	اپنا نام لکھیں تاکہ مصنف کو پتہ چل سکے کہ کون سا تبصرہ کس نے لکھا ہے۔
+commentsTitle	تبصرے
+addComment	تبصرہ شامل کریں
+addCommentOnSlide	پوری سلائیڈ پر تبصرہ شامل کریں
+exportComments	تبصرے ایکسپورٹ کریں (CSV)
+chooseCourseFolder	کورس کا فولڈر چنیں
+commentTextLabel	تبصرہ
+wholeSlide	پوری سلائیڈ
+thisSlide	یہ سلائیڈ
+allSlides	تمام سلائیڈز
+replyComment	جواب دیں
+editComment	ایڈٹ
+deleteComment	ڈیلیٹ کریں
+saveComment	سیو کریں
+cancelText	منسوخ کریں
+commentStatusOpen	کھلا
+commentStatusFixed	حل شدہ
+commentStatusWontFix	حل نہیں ہوگا
+slideDeleted	سلائیڈ ڈیلیٹ ہو گئی
+reviewStorageUnavailable	براؤزر اسٹوریج دستیاب نہیں ہے۔ تبصرے صرف اس صفحے کے بند ہونے تک رہیں گے۔ بند کرنے سے پہلے انہیں ایکسپورٹ کر لیں۔
+reviewPickHint	تبصرہ پن کرنے کے لیے سلائیڈ پر کسی جگہ کلک کریں۔
+commentExportFailed	تبصروں کو CSV فائل میں سیو نہیں کیا جا سکا۔
+commentPinLabel	{reviewer} کا تبصرہ {n}: {text}
+commentGroupLabel	تبصرے: {n}
+commentSaved	تبصرہ سیو ہو گیا
+commentDeleted	تبصرہ ڈیلیٹ ہو گیا
+commentExported	تبصرے ایکسپورٹ ہو گئے
+reviewPinKeysHint	پن کی جگہ بدلنے کے لیے ایرو کیز استعمال کریں۔ اسے رکھنے کے لیے Enter دبائیں، منسوخ کرنے کے لیے Escape دبائیں۔
+reviewDraftPrompt	آپ کا ایک تبصرہ ابھی سیو نہیں ہوا۔ اسے چھوڑ کر دوبارہ شروع کریں؟
+keepDraft	ایڈیٹنگ جاری رکھیں
+discardDraft	چھوڑ دیں

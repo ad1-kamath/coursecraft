@@ -1,6 +1,6 @@
 ---
 title: Change the player’s own words or its language
-description: The buttons, messages and hints of the CourseCraft player follow the language of your course in 15 languages, and you can replace any word with your own.
+description: The buttons, messages and hints of the CourseCraft player follow the language of your course in 29 languages, and you can replace any word with your own.
 ---
 
 # The player’s own words
@@ -14,7 +14,7 @@ Next, Resources, Search the glossary: the player has words of its own, which you
 
 ![A course in Spanish. The tabs of the player say Menú, Recursos and Glosario](images/labels-spanish.webp)
 
-CourseCraft knows the words of the player in English, Chinese (Simplified), Dutch, French, German, Indonesian, Italian, Japanese, Korean, Polish, Portuguese (Brazil), Spanish, Thai, Turkish and Vietnamese. In any other language they are in English until you write them.
+CourseCraft knows the words of the player in English and 28 other languages: Arabic, Bengali, Chinese (Simplified and Traditional), Dutch, French, German, Gujarati, Hindi, Indonesian, Italian, Japanese, Kannada, Korean, Malayalam, Marathi, Odia, Polish, Portuguese (Brazil), Punjabi, Russian, Spanish, Tamil, Telugu, Thai, Turkish, Urdu and Vietnamese. In any other language they are in English until you write them. In Arabic and Urdu the player also runs from right to left.
 
 This changes only the player. To translate your slides, see [A course in several languages](/docs/languages/translate).
 

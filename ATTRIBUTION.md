@@ -44,7 +44,7 @@ CourseCraft reuses open-source libraries, forks and widget code from the ArtCraf
 
 | Path | Title | Author | Source | License |
 |---|---|---|---|---|
-| `crates/course/data/player-labels/*.tsv` | Player labels in 14 languages; the labels whose English text is the same in both projects (about 20 per language, such as Play, Submit and Next slide) are adapted from SCORMCraft's player catalogs (`crates/i18n/catalogs/player`). The rest were written for CourseCraft | Jason Sutter and SCORMCraft contributors | https://github.com/jasonsutter87/scormcraft | MIT, in `crates/course/data/player-labels/LICENSE-scormcraft` |
+| `crates/course/data/player-labels/*.tsv` | Player labels in 28 languages. In 14 of them (`de`, `es`, `fr`, `id`, `it`, `ja`, `ko`, `nl`, `pl`, `pt-BR`, `th`, `tr`, `vi`, `zh-Hans`) the labels whose English text is the same in both projects (about 20 per language, such as Play, Submit and Next slide) are adapted from SCORMCraft's player catalogs (`crates/i18n/catalogs/player`). The rest were written for CourseCraft | Jason Sutter and SCORMCraft contributors | https://github.com/jasonsutter87/scormcraft | MIT, in `crates/course/data/player-labels/LICENSE-scormcraft` |
 
 ## Common Cartridge export and offline courses
 

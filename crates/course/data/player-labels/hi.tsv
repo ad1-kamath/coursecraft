@@ -1,0 +1,218 @@
+# Hindi (hi) player labels. Columns, separated by a TAB: key, text.
+# Keys and {name} placeholders are those of CHROME_STRINGS. The translations are AI-made:
+# to correct one, edit its text here (docs/ui/localization.md, Player labels).
+play	चलाएँ
+pause	पॉज़ करें
+replaySlide	स्लाइड दोबारा चलाएँ
+mute	म्यूट करें
+unmute	आवाज़ चालू करें
+slidePosition	स्लाइड पॉज़िशन
+volume	वॉल्यूम
+playTooltip	चलाएँ (Space)
+pauseTooltip	पॉज़ करें (Space)
+captionsTooltip	कैप्शन चालू/बंद करें (C)
+outlineTooltip	आउटलाइन (M)
+previousTooltip	पिछला (←)
+nextTooltip	अगला (→)
+nextLockedTooltip	आगे बढ़ने के लिए यह स्लाइड पूरी करें
+nextLockedVideosTooltip	आगे बढ़ने के लिए इस स्लाइड के सभी वीडियो देखें
+submit	सबमिट करें
+submitTooltip	अपना जवाब सबमिट करें
+locked	लॉक
+playbackSpeed	प्लेबैक स्पीड
+speedValue	{n} गुना
+fullScreen	फ़ुल स्क्रीन
+exitFullScreen	फ़ुल स्क्रीन से बाहर निकलें
+tabMenu	मेनू
+tabResources	रिसोर्स
+tabGlossary	ग्लॉसरी
+tabTranscript	ट्रांसक्रिप्ट
+glossarySearch	ग्लॉसरी में खोजें
+menuSearch	मेनू में खोजें
+nothingFound	कुछ नहीं मिला
+moreButtons	और
+learnerSettings	ऐक्सेसिबिलिटी सेटिंग्स
+textSize	टेक्स्ट साइज़
+highContrast	हाई कंट्रास्ट
+lessMotion	कम मूवमेंट
+keyboardShortcuts	कीबोर्ड शॉर्टकट
+shortcutMove	अगला कंट्रोल (Tab)
+shortcutUse	कंट्रोल का इस्तेमाल करें (Enter)
+shortcutClose	बंद करें (Esc)
+transcriptEmpty	इस स्लाइड के लिए कोई ट्रांसक्रिप्ट नहीं है।
+closeOutlineTooltip	आउटलाइन बंद करें (Esc)
+courseComplete	कोर्स पूरा हुआ
+closeWindow	आप यह विंडो बंद कर सकते हैं।
+loading	लोड हो रहा है
+startCourse	शुरू करें
+fillInPlaceholder	अपना जवाब लिखें
+countHint	पूरा नंबर (जैसे 1, 2, 3)। ऊपर और नीचे की ऐरो की से बदलें।
+choosePlaceholder	चुनें…
+captions	कैप्शन चालू/बंद करें
+captionStyle	कैप्शन टेक्स्ट का साइज़
+captionSize	कैप्शन साइज़
+captionSizeSmall	छोटा
+captionSizeMedium	मध्यम
+captionSizeLarge	बड़ा
+captionSizeExtraLarge	बहुत बड़ा
+captionBackground	कैप्शन बैकग्राउंड
+captionBackgroundAuthor	कोर्स का डिफ़ॉल्ट
+captionBackgroundSolid	सॉलिड
+captionBackgroundNone	कोई नहीं
+captionLanguage	कैप्शन की भाषा
+courseLanguage	भाषा
+courseOutline	कोर्स की आउटलाइन
+previousSlide	पिछली स्लाइड
+nextSlide	अगली स्लाइड
+closeOutline	आउटलाइन बंद करें
+closeLightbox	लाइटबॉक्स बंद करें
+lightbox	लाइटबॉक्स
+closeZoom	पिक्चर बंद करें
+zoomedPicture	बड़ी की गई पिक्चर
+closeVideoWindow	वीडियो बंद करें
+videoWindow	वीडियो विंडो
+videoControls	वीडियो कंट्रोल
+videoPlay	वीडियो चलाएँ
+videoPause	वीडियो पॉज़ करें
+videoPosition	वीडियो पॉज़िशन
+videoMute	वीडियो म्यूट करें
+videoUnmute	वीडियो की आवाज़ चालू करें
+placeMarker	इमेज पर मार्कर लगाएँ
+placeMarkerHint	ऐरो की इस्तेमाल करें, फिर Enter दबाएँ।
+markersPlaced	लगाए गए मार्कर: {n}
+markerLimit	ज़्यादा से ज़्यादा {n} निशान लगा सकते हैं। पहले कोई एक हटाएँ।
+dragHint	उठाने के लिए Space दबाएँ, जगह चुनने के लिए ऐरो की, और रखने के लिए Space दबाएँ।
+sequenceMove	"{text}" को {direction} ले जाएँ, {m} में से नंबर {n}
+directionUp	ऊपर
+directionDown	नीचे
+dragOnTarget	{label}, {target} पर
+pickedUp	{item} उठाया गया
+wordBankBlankEmpty	खाली जगह {n}, खाली
+wordBankBlankContains	खाली जगह {n}, इसमें है: {word}
+itemOver	{item}, {target} के ऊपर
+itemDropped	{item}, {target} पर रखा गया
+itemReturned	{item} वापस अपनी जगह गया
+slideAnnouncement	{m} में से स्लाइड {n}: {title}
+answerRequired	कृपया सवाल का जवाब दें
+answerCorrect	सही
+answerIncorrect	गलत
+answerTryAgain	गलत। फिर से कोशिश करें।
+reportingLost	आपकी प्रोग्रेस सेव नहीं हो रही है। अपने नतीजे सुरक्षित रखने के लिए इसे बंद करें और अपने LMS से कोर्स दोबारा खोलें।
+trackingOff	प्रोग्रेस रिकॉर्ड नहीं हो रही है। आप आगे बढ़ सकते हैं, लेकिन आपके नतीजे सेव नहीं होंगे।
+reloadToRecord	सेशन खत्म होने के बाद यह पेज दोबारा खुला है, इसलिए प्रोग्रेस रिकॉर्ड नहीं हो रही है। आगे बढ़ने के लिए पेज रीलोड करें।
+progressNotSaved	आपकी प्रोग्रेस अभी सेव नहीं हुई है। इस पेज को खुला रखें: यह दोबारा भेजी जाएगी।
+progressOffline	कनेक्शन टूट गया है, इसलिए आपकी प्रोग्रेस अभी सेव नहीं हुई है। इस पेज को खुला रखें: कनेक्शन वापस आने पर यह दोबारा भेजी जाएगी।
+progressTooLong	यह कोर्स इतना लंबा है कि आपका लर्निंग प्लेटफ़ॉर्म पूरी प्रोग्रेस सेव नहीं कर पा रहा है। बंद करने से पहले इसे पूरा कर लें, वरना कुछ हिस्सा दोबारा करना पड़ सकता है।
+progressSaved	आपकी प्रोग्रेस सेव हो गई है।
+playerError	इस कोर्स में कोई दिक्कत आ गई है। फिर से कोशिश करने के लिए पेज रीलोड करें।
+reloadPage	रीलोड करें
+mediaBlocked	आपके ब्राउज़र ने इसे अपने-आप चलने से रोक दिया है।
+mediaTapToPlay	चलाने के लिए टैप करें
+mediaLoadFailed	यह ऑडियो या वीडियो लोड नहीं हो सका।
+mediaRetry	फिर कोशिश करें
+dismissNotice	छिपाएँ
+reviewing	जवाबों का रिव्यू
+reviewQuestion	{total} में से सवाल {n}
+reviewCorrect	सही
+reviewIncorrect	गलत
+reviewPoints	{max} में से {points} अंक
+correctAnswer	सही जवाब: {answer}
+exitReview	रिव्यू से बाहर निकलें
+markCorrect	सही
+markIncorrect	गलत
+markMissed	सही जवाब
+printBlocked	यह पेज प्रिंट करने के लिए पॉप-अप की अनुमति दें।
+printTitle	सर्टिफ़िकेट
+startOver	शुरू से
+restartPrompt	कोर्स दोबारा शुरू करें? आपकी प्रोग्रेस और जवाब हटा दिए जाएँगे।
+restartKeepGoing	जारी रखें
+resumePrompt	जहाँ छोड़ा था, वहीं से जारी रखना चाहते हैं?
+resumeCourse	जारी रखें
+video	वीडियो
+audio	ऑडियो
+image	इमेज
+shape	शेप
+button	बटन
+table	टेबल
+chart	चार्ट
+chartCategory	कैटेगरी
+chartShare	हिस्सा
+chartSharePercent	हिस्सा (%)
+chartNoData	कोई डेटा नहीं
+chartNoPositiveData	कोई पॉज़िटिव वैल्यू नहीं
+chartKindColumn	कॉलम
+chartKindColumnStacked	स्टैक्ड कॉलम
+chartKindBar	बार
+chartKindBarStacked	स्टैक्ड बार
+chartKindLine	लाइन
+chartKindPie	पाई
+chartKindDoughnut	डोनट
+chartSummary	{kind} चार्ट, सीरीज़: {series}, कैटेगरी: {categories}
+textField	टेक्स्ट फ़ील्ड
+slider	स्लाइडर
+checkbox	चेकबॉक्स
+radioGroup	रेडियो ग्रुप
+timer	टाइमर
+quizTime	बचा हुआ समय
+quizTimeUp	समय खत्म हो गया। आपके जवाब सबमिट कर दिए गए हैं।
+questionTime	इस सवाल का समय
+questionTimeUp	इस सवाल का समय खत्म हो गया।
+quizPaused	क्विज़ पॉज़ है। आगे बढ़ने के लिए "चलाएँ" दबाएँ।
+questionPaused	पॉज़ है। आगे बढ़ने के लिए "चलाएँ" दबाएँ।
+countMore	एक ज़्यादा
+countFewer	एक कम
+retryRefused	आप यह क्विज़ दोबारा नहीं दे सकते: इसके सवालों का समय खत्म हो चुका है। आपके जवाब सुरक्षित हैं।
+noQuizAttempts	आप यह क्विज़ जितनी बार दे सकते थे, उतनी बार दे चुके हैं। आपके जवाब सुरक्षित हैं।
+resultsScore	स्कोर: {percent}% ({max} में से {points} अंक)
+resultsPassed	पास
+resultsFailed	पास नहीं
+notAnswered	जवाब नहीं दिया
+yourAnswer	आपका जवाब: {answer}
+progressMeter	प्रोग्रेस मीटर
+input	इनपुट
+marker	मार्कर
+link	लिंक
+slide	स्लाइड
+commentSaveFailed	यह कमेंट सेव नहीं हो सका। आपका ड्राफ़्ट अभी यहीं है।
+commentTooLong	कमेंट को छोटा करके 32 KiB या उससे कम करें।
+reviewOffline	यह कंटेंट ऑफ़लाइन उपलब्ध नहीं है।
+item	आइटम
+webObject	वेब ऑब्जेक्ट
+animation	एनिमेशन
+scrollPanel	स्क्रॉल होने वाला पैनल
+videoFileNotice	यह वीडियो तब चलता है जब कोर्स LMS, वेब सर्वर या ब्राउज़र में प्रीव्यू से चलाया जाए।
+watchOnYouTube	YouTube पर देखें
+watchOnVimeo	Vimeo पर देखें
+dialogUnnamed	डायलॉग
+reviewNameLabel	आपका नाम
+reviewNamePrompt	अपना नाम जोड़ें ताकि कोर्स बनाने वाले को पता चले कि हर कमेंट किसने लिखा है।
+commentsTitle	कमेंट
+addComment	कमेंट जोड़ें
+addCommentOnSlide	पूरी स्लाइड पर कमेंट जोड़ें
+exportComments	कमेंट एक्सपोर्ट करें (CSV)
+chooseCourseFolder	कोर्स का फ़ोल्डर चुनें
+commentTextLabel	कमेंट
+wholeSlide	पूरी स्लाइड
+thisSlide	यह स्लाइड
+allSlides	सभी स्लाइड
+replyComment	जवाब दें
+editComment	एडिट
+deleteComment	हटाएँ
+saveComment	सेव करें
+cancelText	रद्द करें
+commentStatusOpen	खुला
+commentStatusFixed	ठीक हो गया
+commentStatusWontFix	ठीक नहीं करेंगे
+slideDeleted	स्लाइड हटा दी गई
+reviewStorageUnavailable	ब्राउज़र स्टोरेज उपलब्ध नहीं है। कमेंट सिर्फ़ इस पेज के बंद होने तक ही रहेंगे। बंद करने से पहले इन्हें एक्सपोर्ट कर लें।
+reviewPickHint	कमेंट पिन करने के लिए स्लाइड पर किसी जगह क्लिक करें।
+commentExportFailed	कमेंट CSV फ़ाइल में सेव नहीं हो सके।
+commentPinLabel	{reviewer} का कमेंट {n}: {text}
+commentGroupLabel	कमेंट: {n}
+commentSaved	कमेंट सेव हो गया
+commentDeleted	कमेंट हटा दिया गया
+commentExported	कमेंट एक्सपोर्ट हो गए
+reviewPinKeysHint	पिन खिसकाने के लिए ऐरो की दबाएँ। लगाने के लिए Enter और रद्द करने के लिए Esc दबाएँ।
+reviewDraftPrompt	आपका एक कमेंट अभी सेव नहीं हुआ है। उसे छोड़कर दोबारा शुरू करें?
+keepDraft	एडिट करना जारी रखें
+discardDraft	छोड़ दें

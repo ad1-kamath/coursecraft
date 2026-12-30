@@ -1,0 +1,218 @@
+# Malayalam (ml) player labels. Columns, separated by a TAB: key, text.
+# Keys and {name} placeholders are those of CHROME_STRINGS. The translations are AI-made:
+# to correct one, edit its text here (docs/ui/localization.md, Player labels).
+play	പ്ലേ
+pause	പോസ്
+replaySlide	സ്ലൈഡ് വീണ്ടും പ്ലേ ചെയ്യുക
+mute	മ്യൂട്ട്
+unmute	അൺമ്യൂട്ട്
+slidePosition	സ്ലൈഡിലെ സ്ഥാനം
+volume	വോളിയം
+playTooltip	പ്ലേ (Space)
+pauseTooltip	പോസ് (Space)
+captionsTooltip	ക്യാപ്ഷനുകൾ ഓൺ/ഓഫ് (C)
+outlineTooltip	ഔട്ട്‌ലൈൻ (M)
+previousTooltip	മുമ്പത്തേത് (←)
+nextTooltip	അടുത്തത് (→)
+nextLockedTooltip	തുടരാൻ ഈ സ്ലൈഡ് പൂർത്തിയാക്കുക
+nextLockedVideosTooltip	തുടരാൻ ഈ സ്ലൈഡിലെ എല്ലാ വീഡിയോകളും കാണുക
+submit	സമർപ്പിക്കുക
+submitTooltip	നിങ്ങളുടെ ഉത്തരം സമർപ്പിക്കുക
+locked	ലോക്ക് ചെയ്തത്
+playbackSpeed	പ്ലേബാക്ക് വേഗത
+speedValue	{n} മടങ്ങ്
+fullScreen	ഫുൾ സ്ക്രീൻ
+exitFullScreen	ഫുൾ സ്ക്രീനിൽ നിന്ന് പുറത്തുകടക്കുക
+tabMenu	മെനു
+tabResources	റിസോഴ്സുകൾ
+tabGlossary	ഗ്ലോസറി
+tabTranscript	ട്രാൻസ്ക്രിപ്റ്റ്
+glossarySearch	ഗ്ലോസറിയിൽ തിരയുക
+menuSearch	മെനുവിൽ തിരയുക
+nothingFound	ഒന്നും കണ്ടെത്തിയില്ല
+moreButtons	കൂടുതൽ
+learnerSettings	ആക്സസിബിലിറ്റി സെറ്റിംഗ്സ്
+textSize	ടെക്‌സ്റ്റ് വലുപ്പം
+highContrast	ഉയർന്ന കോൺട്രാസ്റ്റ്
+lessMotion	കുറഞ്ഞ ചലനം
+keyboardShortcuts	കീബോർഡ് ഷോർട്ട്കട്ടുകൾ
+shortcutMove	അടുത്ത കൺട്രോൾ (Tab)
+shortcutUse	കൺട്രോൾ ഉപയോഗിക്കുക (Enter)
+shortcutClose	അടയ്ക്കുക (Esc)
+transcriptEmpty	ഈ സ്ലൈഡിന് ട്രാൻസ്ക്രിപ്റ്റ് ഇല്ല.
+closeOutlineTooltip	ഔട്ട്‌ലൈൻ അടയ്ക്കുക (Esc)
+courseComplete	കോഴ്സ് പൂർത്തിയായി
+closeWindow	നിങ്ങൾക്ക് ഈ വിൻഡോ അടയ്ക്കാം.
+loading	ലോഡ് ചെയ്യുന്നു
+startCourse	തുടങ്ങുക
+fillInPlaceholder	നിങ്ങളുടെ ഉത്തരം ടൈപ്പ് ചെയ്യുക
+countHint	പൂർണ്ണസംഖ്യ. മുകളിലേക്കും താഴേക്കുമുള്ള ആരോ കീകൾ കൊണ്ട് മാറ്റാം.
+choosePlaceholder	തിരഞ്ഞെടുക്കുക…
+captions	ക്യാപ്ഷനുകൾ ഓൺ/ഓഫ്
+captionStyle	ക്യാപ്ഷൻ ടെക്‌സ്റ്റ് വലുപ്പം
+captionSize	ക്യാപ്ഷൻ വലുപ്പം
+captionSizeSmall	ചെറുത്
+captionSizeMedium	ഇടത്തരം
+captionSizeLarge	വലുത്
+captionSizeExtraLarge	വളരെ വലുത്
+captionBackground	ക്യാപ്ഷൻ പശ്ചാത്തലം
+captionBackgroundAuthor	കോഴ്സ് ഡിഫോൾട്ട്
+captionBackgroundSolid	മുഴുവൻ നിറം
+captionBackgroundNone	ഒന്നുമില്ല
+captionLanguage	ക്യാപ്ഷൻ ഭാഷ
+courseLanguage	ഭാഷ
+courseOutline	കോഴ്സ് ഔട്ട്‌ലൈൻ
+previousSlide	മുമ്പത്തെ സ്ലൈഡ്
+nextSlide	അടുത്ത സ്ലൈഡ്
+closeOutline	ഔട്ട്‌ലൈൻ അടയ്ക്കുക
+closeLightbox	ലൈറ്റ്ബോക്സ് അടയ്ക്കുക
+lightbox	ലൈറ്റ്ബോക്സ്
+closeZoom	ചിത്രം അടയ്ക്കുക
+zoomedPicture	വലുതാക്കിയ ചിത്രം
+closeVideoWindow	വീഡിയോ അടയ്ക്കുക
+videoWindow	വീഡിയോ വിൻഡോ
+videoControls	വീഡിയോ കൺട്രോളുകൾ
+videoPlay	വീഡിയോ പ്ലേ ചെയ്യുക
+videoPause	വീഡിയോ പോസ് ചെയ്യുക
+videoPosition	വീഡിയോയിലെ സ്ഥാനം
+videoMute	വീഡിയോ മ്യൂട്ട് ചെയ്യുക
+videoUnmute	വീഡിയോ അൺമ്യൂട്ട് ചെയ്യുക
+placeMarker	ചിത്രത്തിൽ ഒരു മാർക്കർ വയ്ക്കുക
+placeMarkerHint	ആരോ കീകൾ ഉപയോഗിച്ച്, Enter അമർത്തുക.
+markersPlaced	വച്ചവ: {n}
+markerLimit	അടയാളപ്പെടുത്താവുന്ന ഇടങ്ങൾ: {n}. ആദ്യം ഒരെണ്ണം മാറ്റുക.
+dragHint	എടുക്കാൻ Space അമർത്തുക, ഇടേണ്ട സ്ഥലം തിരഞ്ഞെടുക്കാൻ ആരോ കീകൾ ഉപയോഗിക്കുക, ഇടാൻ Space അമർത്തുക.
+sequenceMove	"{text}" {direction} നീക്കുക, സ്ഥാനം {n} / {m}
+directionUp	മുകളിലേക്ക്
+directionDown	താഴേക്ക്
+dragOnTarget	{label}, {target}-ന് മുകളിൽ
+pickedUp	{item} എടുത്തു
+wordBankBlankEmpty	വിട്ടഭാഗം {n}, ഒഴിഞ്ഞുകിടക്കുന്നു
+wordBankBlankContains	വിട്ടഭാഗം {n}, {word} ഉണ്ട്
+itemOver	{item}, {target}-ന് മുകളിൽ
+itemDropped	{item}, {target}-ൽ ഇട്ടു
+itemReturned	{item} തിരികെ പോയി
+slideAnnouncement	സ്ലൈഡ് {n} / {m}: {title}
+answerRequired	ദയവായി ചോദ്യത്തിന് ഉത്തരം നൽകുക
+answerCorrect	ശരി
+answerIncorrect	തെറ്റ്
+answerTryAgain	തെറ്റ്. വീണ്ടും ശ്രമിക്കുക.
+reportingLost	നിങ്ങളുടെ പുരോഗതി സേവ് ആകുന്നില്ല. ഫലങ്ങൾ സൂക്ഷിക്കാൻ ഇത് അടച്ച് നിങ്ങളുടെ LMS-ൽ നിന്ന് കോഴ്സ് വീണ്ടും തുറക്കുക.
+trackingOff	പുരോഗതി രേഖപ്പെടുത്തുന്നില്ല. നിങ്ങൾക്ക് തുടരാം, പക്ഷേ നിങ്ങളുടെ ഫലങ്ങൾ സേവ് ആകില്ല.
+reloadToRecord	സെഷൻ അവസാനിച്ച ശേഷം ഈ പേജ് വീണ്ടും തുറന്നതിനാൽ പുരോഗതി രേഖപ്പെടുത്തുന്നില്ല. തുടരാൻ പേജ് റീലോഡ് ചെയ്യുക.
+progressNotSaved	നിങ്ങളുടെ പുരോഗതി ഇതുവരെ സേവ് ആയിട്ടില്ല. ഈ പേജ് തുറന്നിടുക: വീണ്ടും അയയ്ക്കും.
+progressOffline	കണക്ഷൻ പോയതിനാൽ നിങ്ങളുടെ പുരോഗതി ഇതുവരെ സേവ് ആയിട്ടില്ല. ഈ പേജ് തുറന്നിടുക: കണക്ഷൻ തിരിച്ചുവരുമ്പോൾ വീണ്ടും അയയ്ക്കും.
+progressTooLong	ഈ കോഴ്സ് വളരെ വലുതായതിനാൽ നിങ്ങളുടെ പഠന പ്ലാറ്റ്ഫോമിന് എല്ലാ പുരോഗതിയും സേവ് ചെയ്യാൻ കഴിയില്ല. അടയ്ക്കുന്നതിന് മുമ്പ് പൂർത്തിയാക്കുക, അല്ലെങ്കിൽ ഒരു ഭാഗം വീണ്ടും ചെയ്യേണ്ടി വരാം.
+progressSaved	നിങ്ങളുടെ പുരോഗതി സേവ് ആയി.
+playerError	ഈ കോഴ്സിൽ എന്തോ പ്രശ്നമുണ്ടായി. വീണ്ടും ശ്രമിക്കാൻ പേജ് റീലോഡ് ചെയ്യുക.
+reloadPage	റീലോഡ്
+mediaBlocked	നിങ്ങളുടെ ബ്രൗസർ തനിയെ പ്ലേ ആകുന്നത് തടഞ്ഞു.
+mediaTapToPlay	പ്ലേ ചെയ്യാൻ ടാപ്പ് ചെയ്യുക
+mediaLoadFailed	ഈ ഓഡിയോയോ വീഡിയോയോ ലോഡ് ചെയ്യാനായില്ല.
+mediaRetry	വീണ്ടും ശ്രമിക്കുക
+dismissNotice	ഒഴിവാക്കുക
+reviewing	ഉത്തരങ്ങൾ പരിശോധിക്കുന്നു
+reviewQuestion	ചോദ്യം {n} / {total}
+reviewCorrect	ശരി
+reviewIncorrect	തെറ്റ്
+reviewPoints	പോയിന്റുകൾ: {points} / {max}
+correctAnswer	ശരിയുത്തരം: {answer}
+exitReview	റിവ്യൂവിൽ നിന്ന് പുറത്തുകടക്കുക
+markCorrect	ശരി
+markIncorrect	തെറ്റ്
+markMissed	ശരിയുത്തരം
+printBlocked	ഈ പേജ് പ്രിന്റ് ചെയ്യാൻ പോപ്പ്-അപ്പുകൾ അനുവദിക്കുക.
+printTitle	സർട്ടിഫിക്കറ്റ്
+startOver	ആദ്യം മുതൽ തുടങ്ങുക
+restartPrompt	കോഴ്സ് ആദ്യം മുതൽ തുടങ്ങണോ? നിങ്ങളുടെ പുരോഗതിയും ഉത്തരങ്ങളും മായ്ക്കപ്പെടും.
+restartKeepGoing	തുടരുക
+resumePrompt	നിർത്തിയ സ്ഥലത്തു നിന്ന് തുടരണോ?
+resumeCourse	തുടരുക
+video	വീഡിയോ
+audio	ഓഡിയോ
+image	ചിത്രം
+shape	ആകൃതി
+button	ബട്ടൺ
+table	ടേബിൾ
+chart	ചാർട്ട്
+chartCategory	കാറ്റഗറി
+chartShare	പങ്ക്
+chartSharePercent	പങ്ക് (%)
+chartNoData	ഡാറ്റ ഇല്ല
+chartNoPositiveData	0-ൽ കൂടുതൽ മൂല്യങ്ങൾ ഇല്ല
+chartKindColumn	കോളം
+chartKindColumnStacked	സ്റ്റാക്ക്ഡ് കോളം
+chartKindBar	ബാർ
+chartKindBarStacked	സ്റ്റാക്ക്ഡ് ബാർ
+chartKindLine	ലൈൻ
+chartKindPie	പൈ
+chartKindDoughnut	ഡോനട്ട്
+chartSummary	{kind} ചാർട്ട്, സീരീസ്: {series}, കാറ്റഗറികൾ: {categories}
+textField	ടെക്‌സ്റ്റ് ഫീൽഡ്
+slider	സ്ലൈഡർ
+checkbox	ചെക്ക്ബോക്സ്
+radioGroup	റേഡിയോ ഗ്രൂപ്പ്
+timer	ടൈമർ
+quizTime	ബാക്കി സമയം
+quizTimeUp	സമയം കഴിഞ്ഞു. നിങ്ങളുടെ ഉത്തരങ്ങൾ സമർപ്പിച്ചു.
+questionTime	ഈ ചോദ്യത്തിനുള്ള സമയം
+questionTimeUp	ഈ ചോദ്യത്തിനുള്ള സമയം കഴിഞ്ഞു.
+quizPaused	ക്വിസ് നിർത്തിവച്ചിരിക്കുകയാണ്. തുടരാൻ പ്ലേ അമർത്തുക.
+questionPaused	നിർത്തിവച്ചിരിക്കുകയാണ്. തുടരാൻ പ്ലേ അമർത്തുക.
+countMore	ഒന്ന് കൂട്ടുക
+countFewer	ഒന്ന് കുറയ്ക്കുക
+retryRefused	ഈ ക്വിസ് വീണ്ടും ചെയ്യാൻ കഴിയില്ല: ചോദ്യങ്ങൾക്കുള്ള സമയം കഴിഞ്ഞു. നിങ്ങളുടെ ഉത്തരങ്ങൾ സൂക്ഷിച്ചിട്ടുണ്ട്.
+noQuizAttempts	അനുവദിച്ചത്രയും തവണ നിങ്ങൾ ഈ ക്വിസ് ചെയ്തു കഴിഞ്ഞു. നിങ്ങളുടെ ഉത്തരങ്ങൾ സൂക്ഷിച്ചിട്ടുണ്ട്.
+resultsScore	സ്കോർ: {percent}% (പോയിന്റുകൾ: {points} / {max})
+resultsPassed	ജയിച്ചു
+resultsFailed	ജയിച്ചില്ല
+notAnswered	ഉത്തരം നൽകിയിട്ടില്ല
+yourAnswer	നിങ്ങളുടെ ഉത്തരം: {answer}
+progressMeter	പ്രോഗ്രസ് മീറ്റർ
+input	ഇൻപുട്ട്
+marker	മാർക്കർ
+link	ലിങ്ക്
+slide	സ്ലൈഡ്
+commentSaveFailed	ഈ കമന്റ് സേവ് ചെയ്യാനായില്ല. നിങ്ങളുടെ ഡ്രാഫ്റ്റ് ഇവിടെത്തന്നെയുണ്ട്.
+commentTooLong	കമന്റ് 32 KiB അല്ലെങ്കിൽ അതിൽ കുറവായി ചുരുക്കുക.
+reviewOffline	ഈ ഉള്ളടക്കം ഓഫ്‌ലൈനിൽ ലഭ്യമല്ല.
+item	ഇനം
+webObject	വെബ് ഒബ്ജക്റ്റ്
+animation	ആനിമേഷൻ
+scrollPanel	സ്ക്രോൾ പാനൽ
+videoFileNotice	LMS, വെബ് സെർവർ അല്ലെങ്കിൽ ബ്രൗസർ പ്രിവ്യൂവിൽ കോഴ്സ് പ്രവർത്തിക്കുമ്പോൾ മാത്രമേ ഈ വീഡിയോ പ്ലേ ആകൂ.
+watchOnYouTube	YouTube-ൽ കാണുക
+watchOnVimeo	Vimeo-ൽ കാണുക
+dialogUnnamed	ഡയലോഗ്
+reviewNameLabel	നിങ്ങളുടെ പേര്
+reviewNamePrompt	ഓരോ കമന്റും എഴുതിയത് ആരെന്ന് കോഴ്സ് ഉണ്ടാക്കിയ ആൾക്ക് അറിയാൻ നിങ്ങളുടെ പേര് ചേർക്കുക.
+commentsTitle	കമന്റുകൾ
+addComment	കമന്റ് ചേർക്കുക
+addCommentOnSlide	മുഴുവൻ സ്ലൈഡിനും കമന്റ് ചേർക്കുക
+exportComments	കമന്റുകൾ എക്സ്പോർട്ട് ചെയ്യുക (CSV)
+chooseCourseFolder	കോഴ്സ് ഫോൾഡർ തിരഞ്ഞെടുക്കുക
+commentTextLabel	കമന്റ്
+wholeSlide	മുഴുവൻ സ്ലൈഡ്
+thisSlide	ഈ സ്ലൈഡ്
+allSlides	എല്ലാ സ്ലൈഡുകളും
+replyComment	മറുപടി നൽകുക
+editComment	എഡിറ്റ് ചെയ്യുക
+deleteComment	ഡിലീറ്റ് ചെയ്യുക
+saveComment	സേവ് ചെയ്യുക
+cancelText	റദ്ദാക്കുക
+commentStatusOpen	തുറന്നത്
+commentStatusFixed	ശരിയാക്കിയത്
+commentStatusWontFix	ശരിയാക്കില്ല
+slideDeleted	സ്ലൈഡ് ഡിലീറ്റ് ചെയ്തു
+reviewStorageUnavailable	ബ്രൗസർ സ്റ്റോറേജ് ലഭ്യമല്ല. ഈ പേജ് അടയ്ക്കും വരെ മാത്രമേ കമന്റുകൾ നിൽക്കൂ. അടയ്ക്കുന്നതിന് മുമ്പ് എക്സ്പോർട്ട് ചെയ്യുക.
+reviewPickHint	കമന്റ് പിൻ ചെയ്യാൻ സ്ലൈഡിൽ ഒരു സ്ഥലത്ത് ക്ലിക്ക് ചെയ്യുക.
+commentExportFailed	കമന്റുകൾ CSV ഫയലായി സേവ് ചെയ്യാനായില്ല.
+commentPinLabel	{reviewer} എഴുതിയ കമന്റ് {n}: {text}
+commentGroupLabel	കമന്റുകൾ: {n}
+commentSaved	കമന്റ് സേവ് ചെയ്തു
+commentDeleted	കമന്റ് ഡിലീറ്റ് ചെയ്തു
+commentExported	കമന്റുകൾ എക്സ്പോർട്ട് ചെയ്തു
+reviewPinKeysHint	പിൻ നീക്കാൻ ആരോ കീകൾ ഉപയോഗിക്കുക. വയ്ക്കാൻ Enter, റദ്ദാക്കാൻ Esc അമർത്തുക.
+reviewDraftPrompt	സേവ് ചെയ്യാത്ത ഒരു കമന്റ് ഉണ്ട്. അത് ഉപേക്ഷിച്ച് വീണ്ടും തുടങ്ങണോ?
+keepDraft	എഡിറ്റിംഗ് തുടരുക
+discardDraft	ഉപേക്ഷിക്കുക

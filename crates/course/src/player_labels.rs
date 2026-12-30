@@ -47,13 +47,39 @@ macro_rules! catalogs {
     };
 }
 
-static CATALOGS: [Catalog; 14] = catalogs![
-    "de", "es", "fr", "id", "it", "ja", "ko", "nl", "pl", "pt-BR", "th", "tr", "vi", "zh-Hans",
+static CATALOGS: [Catalog; 28] = catalogs![
+    "ar", "bn", "de", "es", "fr", "gu", "hi", "id", "it", "ja", "kn", "ko", "ml", "mr", "nl", "or",
+    "pa", "pl", "pt-BR", "ru", "ta", "te", "th", "tr", "ur", "vi", "zh-Hans", "zh-Hant",
 ];
 
+/// The script a catalog is written in, as the subtag of a language tag names it. A few
+/// languages have two: a Hindi course in Latin letters has no use for Devanagari buttons.
+fn script(catalog: &str) -> &'static str {
+    match catalog {
+        "ar" | "ur" => "Arab",
+        "bn" => "Beng",
+        "gu" => "Gujr",
+        "hi" | "mr" => "Deva",
+        "ja" => "Jpan",
+        "kn" => "Knda",
+        "ko" => "Kore",
+        "ml" => "Mlym",
+        "or" => "Orya",
+        "pa" => "Guru",
+        "ru" => "Cyrl",
+        "ta" => "Taml",
+        "te" => "Telu",
+        "th" => "Thai",
+        "zh-Hans" => "Hans",
+        "zh-Hant" => "Hant",
+        _ => "Latn",
+    }
+}
+
 /// The catalog for a language tag: the exact tag, else its script or base
-/// language. `None` means English. The player asks for each label in every
-/// frame, so nothing is allocated here.
+/// language. `None` means English, also for a language written in another script
+/// than its catalog. The player asks for each label in every frame, so nothing is
+/// allocated here.
 fn catalog(language: &str) -> Option<&'static Catalog> {
     let language = language.trim();
     if language.len() > crate::MAX_LANGUAGE_TAG_BYTES {
@@ -77,16 +103,28 @@ fn catalog(language: &str) -> Option<&'static Catalog> {
             .skip(1)
             .any(|part| names.iter().any(|name| part.eq_ignore_ascii_case(name)))
     };
-    // Traditional Chinese readers get English rather than the other script.
-    if base.eq_ignore_ascii_case("zh") && !has(&["Hans"]) && has(&["Hant", "TW", "HK", "MO"]) {
-        return None;
-    }
+    let written = parts
+        .clone()
+        .skip(1)
+        .find(|part| part.len() == 4 && part.bytes().all(|b| b.is_ascii_alphabetic()))
+        // Taiwan, Hong Kong and Macao write Chinese in the traditional script, and
+        // Pakistan writes Punjabi in the Arabic one, unless the tag says otherwise.
+        .or_else(|| match base {
+            zh if zh.eq_ignore_ascii_case("zh") => Some(if has(&["TW", "HK", "MO"]) {
+                "Hant"
+            } else {
+                "Hans"
+            }),
+            pa if pa.eq_ignore_ascii_case("pa") && has(&["PK"]) => Some("Arab"),
+            _ => None,
+        });
     CATALOGS.iter().find(|catalog| {
         catalog
             .tag
             .split('-')
             .next()
             .is_some_and(|t| t.eq_ignore_ascii_case(base))
+            && written.is_none_or(|written| script(catalog.tag).eq_ignore_ascii_case(written))
     })
 }
 
@@ -157,8 +195,26 @@ mod tests {
             ("zh", "zh-Hans"),
             ("zh-CN", "zh-Hans"),
             ("zh-Hans-HK", "zh-Hans"),
-            ("zh-TW", "en"),
-            ("zh-Hant", "en"),
+            ("zh-TW", "zh-Hant"),
+            ("zh-HK", "zh-Hant"),
+            ("zh_mo", "zh-Hant"),
+            ("zh-Hant", "zh-Hant"),
+            ("zh-Hant-CN", "zh-Hant"),
+            ("zh-Hans-TW", "zh-Hans"),
+            ("zh-SG", "zh-Hans"),
+            ("hi-IN", "hi"),
+            ("hi-Deva", "hi"),
+            ("hi-Latn", "en"),
+            ("kn", "kn"),
+            ("pa", "pa"),
+            ("pa-Guru-IN", "pa"),
+            ("pa-Arab", "en"),
+            ("pa-PK", "en"),
+            ("ar-EG", "ar"),
+            ("ar-Latn", "en"),
+            ("ur-PK", "ur"),
+            ("ru-RU", "ru"),
+            ("de-Latn-DE", "de"),
             ("en-GB", "en"),
             ("xx", "en"),
             ("i", "en"),

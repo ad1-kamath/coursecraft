@@ -1,0 +1,218 @@
+# Gujarati (gu) player labels. Columns, separated by a TAB: key, text.
+# Keys and {name} placeholders are those of CHROME_STRINGS. The translations are AI-made:
+# to correct one, edit its text here (docs/ui/localization.md, Player labels).
+play	ચલાવો
+pause	થોભાવો
+replaySlide	સ્લાઇડ ફરી ચલાવો
+mute	મ્યૂટ કરો
+unmute	અવાજ ચાલુ કરો
+slidePosition	સ્લાઇડમાં સ્થાન
+volume	વૉલ્યુમ
+playTooltip	ચલાવો (Space)
+pauseTooltip	થોભાવો (Space)
+captionsTooltip	કૅપ્શન ચાલુ/બંધ (C)
+outlineTooltip	આઉટલાઇન (M)
+previousTooltip	અગાઉનું (←)
+nextTooltip	આગળ (→)
+nextLockedTooltip	આગળ વધવા માટે આ સ્લાઇડ પૂરી કરો
+nextLockedVideosTooltip	આગળ વધવા માટે આ સ્લાઇડના બધા વિડિયો જુઓ
+submit	સબમિટ કરો
+submitTooltip	તમારો જવાબ સબમિટ કરો
+locked	લૉક
+playbackSpeed	પ્લેબૅક ઝડપ
+speedValue	{n} ગણી
+fullScreen	ફુલ સ્ક્રીન
+exitFullScreen	ફુલ સ્ક્રીનમાંથી બહાર નીકળો
+tabMenu	મેનૂ
+tabResources	રિસોર્સ
+tabGlossary	શબ્દાવલિ
+tabTranscript	ટ્રાન્સક્રિપ્ટ
+glossarySearch	શબ્દાવલિમાં શોધો
+menuSearch	મેનૂમાં શોધો
+nothingFound	કંઈ મળ્યું નથી
+moreButtons	વધુ
+learnerSettings	ઍક્સેસિબિલિટી સેટિંગ્સ
+textSize	લખાણનું કદ
+highContrast	હાઈ કૉન્ટ્રાસ્ટ
+lessMotion	ઓછી હલચલ
+keyboardShortcuts	કીબોર્ડ શૉર્ટકટ
+shortcutMove	આગળનું કંટ્રોલ (Tab)
+shortcutUse	કંટ્રોલ વાપરો (Enter)
+shortcutClose	બંધ કરો (Esc)
+transcriptEmpty	આ સ્લાઇડ માટે ટ્રાન્સક્રિપ્ટ નથી.
+closeOutlineTooltip	આઉટલાઇન બંધ કરો (Esc)
+courseComplete	કોર્સ પૂરો થયો
+closeWindow	તમે આ વિન્ડો બંધ કરી શકો છો.
+loading	લોડ થઈ રહ્યું છે
+startCourse	શરૂ કરો
+fillInPlaceholder	તમારો જવાબ લખો
+countHint	પૂર્ણ સંખ્યા. ઉપર અને નીચેની ઍરો કીથી બદલી શકાય.
+choosePlaceholder	પસંદ કરો…
+captions	કૅપ્શન ચાલુ/બંધ
+captionStyle	કૅપ્શન લખાણનું કદ
+captionSize	કૅપ્શનનું કદ
+captionSizeSmall	નાનું
+captionSizeMedium	મધ્યમ
+captionSizeLarge	મોટું
+captionSizeExtraLarge	ઘણું મોટું
+captionBackground	કૅપ્શન બૅકગ્રાઉન્ડ
+captionBackgroundAuthor	કોર્સ ડિફૉલ્ટ
+captionBackgroundSolid	સોલિડ
+captionBackgroundNone	કંઈ નહીં
+captionLanguage	કૅપ્શનની ભાષા
+courseLanguage	ભાષા
+courseOutline	કોર્સની આઉટલાઇન
+previousSlide	પાછલી સ્લાઇડ
+nextSlide	આગળની સ્લાઇડ
+closeOutline	આઉટલાઇન બંધ કરો
+closeLightbox	લાઇટબૉક્સ બંધ કરો
+lightbox	લાઇટબૉક્સ
+closeZoom	ચિત્ર બંધ કરો
+zoomedPicture	મોટું કરેલું ચિત્ર
+closeVideoWindow	વિડિયો બંધ કરો
+videoWindow	વિડિયો વિન્ડો
+videoControls	વિડિયો કંટ્રોલ
+videoPlay	વિડિયો ચલાવો
+videoPause	વિડિયો થોભાવો
+videoPosition	વિડિયોમાં સ્થાન
+videoMute	વિડિયો મ્યૂટ કરો
+videoUnmute	વિડિયોનો અવાજ ચાલુ કરો
+placeMarker	ઇમેજ પર માર્કર મૂકો
+placeMarkerHint	ઍરો કી વાપરો, પછી Enter દબાવો.
+markersPlaced	મૂકેલા માર્કર: {n}
+markerLimit	તમે {n} જગ્યાએ માર્ક કરી શકો છો. પહેલાં એક હટાવો.
+dragHint	ઉઠાવવા માટે Space દબાવો, જગ્યા પસંદ કરવા માટે ઍરો કી અને મૂકવા માટે Space દબાવો.
+sequenceMove	"{text}" ને {direction} ખસેડો, {m}માંથી સ્થાન {n}
+directionUp	ઉપર
+directionDown	નીચે
+dragOnTarget	{label}, {target} પર
+pickedUp	{item} ઉઠાવ્યું
+wordBankBlankEmpty	ખાલી જગ્યા {n}, ખાલી
+wordBankBlankContains	ખાલી જગ્યા {n}, અંદર છે: {word}
+itemOver	{item}, {target} ની ઉપર
+itemDropped	{item}, {target} પર મૂક્યું
+itemReturned	{item} પાછું પોતાની જગ્યાએ ગયું
+slideAnnouncement	{m}માંથી સ્લાઇડ {n}: {title}
+answerRequired	મહેરબાની કરીને સવાલનો જવાબ આપો
+answerCorrect	સાચો
+answerIncorrect	ખોટો
+answerTryAgain	ખોટો. ફરી પ્રયાસ કરો.
+reportingLost	તમારી પ્રગતિ સેવ થઈ રહી નથી. પરિણામ સાચવી રાખવા માટે આ બંધ કરો અને તમારા LMSમાંથી કોર્સ ફરી ખોલો.
+trackingOff	પ્રગતિ નોંધાઈ રહી નથી. તમે આગળ વધી શકો છો, પણ તમારા પરિણામ સેવ નહીં થાય.
+reloadToRecord	સેશન પૂરું થયા પછી આ પેજ ફરી ખુલ્યું છે, એટલે પ્રગતિ નોંધાઈ રહી નથી. આગળ વધવા માટે પેજ રીલોડ કરો.
+progressNotSaved	તમારી પ્રગતિ હજી સેવ થઈ નથી. આ પેજ ખુલ્લું રાખો: તે ફરી મોકલવામાં આવશે.
+progressOffline	કનેક્શન કપાઈ ગયું છે, એટલે તમારી પ્રગતિ હજી સેવ થઈ નથી. આ પેજ ખુલ્લું રાખો: કનેક્શન પાછું આવે ત્યારે તે ફરી મોકલવામાં આવશે.
+progressTooLong	આ કોર્સ એટલો લાંબો છે કે તમારું લર્નિંગ પ્લૅટફૉર્મ બધી પ્રગતિ સેવ કરી શકતું નથી. બંધ કરતા પહેલા તેને પૂરો કરો, નહીંતર થોડો ભાગ ફરી કરવો પડી શકે છે.
+progressSaved	તમારી પ્રગતિ સેવ થઈ ગઈ છે.
+playerError	આ કોર્સમાં કંઈક મુશ્કેલી આવી છે. ફરી પ્રયાસ કરવા માટે પેજ રીલોડ કરો.
+reloadPage	રીલોડ કરો
+mediaBlocked	તમારા બ્રાઉઝરે આપમેળે ચાલવાનું અટકાવ્યું છે.
+mediaTapToPlay	ચલાવવા માટે ટૅપ કરો
+mediaLoadFailed	આ ઑડિયો અથવા વિડિયો લોડ થઈ શક્યો નથી.
+mediaRetry	ફરી પ્રયાસ કરો
+dismissNotice	હટાવો
+reviewing	જવાબોનો રિવ્યૂ
+reviewQuestion	{total}માંથી સવાલ {n}
+reviewCorrect	સાચો
+reviewIncorrect	ખોટો
+reviewPoints	{max}માંથી {points} પૉઇન્ટ
+correctAnswer	સાચો જવાબ: {answer}
+exitReview	રિવ્યૂમાંથી બહાર નીકળો
+markCorrect	સાચો
+markIncorrect	ખોટો
+markMissed	સાચો જવાબ
+printBlocked	આ પેજ પ્રિન્ટ કરવા માટે પૉપ-અપ્સની મંજૂરી આપો.
+printTitle	સર્ટિફિકેટ
+startOver	શરૂઆતથી
+restartPrompt	કોર્સ ફરી શરૂ કરવો છે? તમારી પ્રગતિ અને જવાબો ભૂંસાઈ જશે.
+restartKeepGoing	ચાલુ રાખો
+resumePrompt	જ્યાં અટક્યા હતા ત્યાંથી આગળ વધવું છે?
+resumeCourse	ચાલુ રાખો
+video	વિડિયો
+audio	ઑડિયો
+image	ઇમેજ
+shape	આકાર
+button	બટન
+table	ટેબલ
+chart	ચાર્ટ
+chartCategory	કૅટેગરી
+chartShare	ભાગ
+chartSharePercent	ભાગ (%)
+chartNoData	કોઈ ડેટા નથી
+chartNoPositiveData	કોઈ પૉઝિટિવ મૂલ્ય નથી
+chartKindColumn	કૉલમ
+chartKindColumnStacked	સ્ટૅક્ડ કૉલમ
+chartKindBar	બાર
+chartKindBarStacked	સ્ટૅક્ડ બાર
+chartKindLine	લીટી
+chartKindPie	પાઇ
+chartKindDoughnut	ડોનટ
+chartSummary	{kind} ચાર્ટ, સિરીઝ: {series}, કૅટેગરી: {categories}
+textField	ટેક્સ્ટ ફીલ્ડ
+slider	સ્લાઇડર
+checkbox	ચેકબૉક્સ
+radioGroup	રેડિયો ગ્રૂપ
+timer	ટાઇમર
+quizTime	બાકી સમય
+quizTimeUp	સમય પૂરો થઈ ગયો છે. તમારા જવાબો સબમિટ થઈ ગયા છે.
+questionTime	આ સવાલ માટે સમય
+questionTimeUp	આ સવાલનો સમય પૂરો થઈ ગયો છે.
+quizPaused	ક્વિઝ થોભાવેલી છે. આગળ વધવા માટે "ચલાવો" દબાવો.
+questionPaused	થોભાવેલું છે. આગળ વધવા માટે "ચલાવો" દબાવો.
+countMore	એક વધુ
+countFewer	એક ઓછું
+retryRefused	તમે આ ક્વિઝ ફરી આપી શકતા નથી: તેના સવાલોનો સમય પૂરો થઈ ગયો છે. તમારા જવાબો સેવ છે.
+noQuizAttempts	તમે આ ક્વિઝ માટે મળેલા બધા પ્રયાસો પૂરા કરી લીધા છે. તમારા જવાબો સેવ છે.
+resultsScore	સ્કોર: {percent}% ({max}માંથી {points} પૉઇન્ટ)
+resultsPassed	પાસ
+resultsFailed	પાસ નથી
+notAnswered	જવાબ નથી આપ્યો
+yourAnswer	તમારો જવાબ: {answer}
+progressMeter	પ્રોગ્રેસ મીટર
+input	ઇનપુટ
+marker	માર્કર
+link	લિંક
+slide	સ્લાઇડ
+commentSaveFailed	આ ટિપ્પણી સેવ થઈ શકી નથી. તમારો ડ્રાફ્ટ હજી અહીં છે.
+commentTooLong	ટિપ્પણી ટૂંકી કરીને 32 KiB કે તેથી ઓછી કરો.
+reviewOffline	આ સામગ્રી ઑફલાઇન ઉપલબ્ધ નથી.
+item	આઇટમ
+webObject	વેબ ઑબ્જેક્ટ
+animation	એનિમેશન
+scrollPanel	સ્ક્રોલિંગ પૅનલ
+videoFileNotice	કોર્સ LMS, વેબ સર્વર અથવા બ્રાઉઝરમાં પ્રીવ્યૂથી ચાલે ત્યારે આ વિડિયો ચાલે છે.
+watchOnYouTube	YouTube પર જુઓ
+watchOnVimeo	Vimeo પર જુઓ
+dialogUnnamed	ડાયલોગ
+reviewNameLabel	તમારું નામ
+reviewNamePrompt	તમારું નામ ઉમેરો જેથી કોર્સ બનાવનારને ખબર પડે કે દરેક ટિપ્પણી કોણે લખી છે.
+commentsTitle	ટિપ્પણીઓ
+addComment	ટિપ્પણી ઉમેરો
+addCommentOnSlide	આખી સ્લાઇડ પર ટિપ્પણી ઉમેરો
+exportComments	ટિપ્પણીઓ એક્સપોર્ટ કરો (CSV)
+chooseCourseFolder	કોર્સનું ફોલ્ડર પસંદ કરો
+commentTextLabel	ટિપ્પણી
+wholeSlide	આખી સ્લાઇડ
+thisSlide	આ સ્લાઇડ
+allSlides	બધી સ્લાઇડ
+replyComment	જવાબ આપો
+editComment	એડિટ
+deleteComment	કાઢી નાખો
+saveComment	સેવ કરો
+cancelText	રદ કરો
+commentStatusOpen	ખુલ્લું
+commentStatusFixed	સુધારેલું
+commentStatusWontFix	સુધારવું નથી
+slideDeleted	સ્લાઇડ કાઢી નાખી
+reviewStorageUnavailable	બ્રાઉઝર સ્ટોરેજ ઉપલબ્ધ નથી. ટિપ્પણીઓ માત્ર આ પેજ બંધ થાય ત્યાં સુધી જ રહેશે. બંધ કરતા પહેલા એક્સપોર્ટ કરી લો.
+reviewPickHint	તમારી ટિપ્પણી પિન કરવા માટે સ્લાઇડ પર કોઈ જગ્યાએ ક્લિક કરો.
+commentExportFailed	ટિપ્પણીઓ CSV ફાઇલમાં સેવ થઈ શકી નથી.
+commentPinLabel	{reviewer} ની ટિપ્પણી {n}: {text}
+commentGroupLabel	ટિપ્પણીઓ: {n}
+commentSaved	ટિપ્પણી સેવ થઈ
+commentDeleted	ટિપ્પણી કાઢી નાખી
+commentExported	ટિપ્પણીઓ એક્સપોર્ટ થઈ
+reviewPinKeysHint	પિન ખસેડવા માટે ઍરો કી વાપરો. મૂકવા માટે Enter અને રદ કરવા માટે Esc દબાવો.
+reviewDraftPrompt	તમારી એક ટિપ્પણી સેવ થયેલી નથી. તેને છોડીને ફરી શરૂ કરવું છે?
+keepDraft	એડિટ કરવાનું ચાલુ રાખો
+discardDraft	છોડી દો

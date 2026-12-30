@@ -1,0 +1,218 @@
+# Telugu (te) player labels. Columns, separated by a TAB: key, text.
+# Keys and {name} placeholders are those of CHROME_STRINGS. The translations are AI-made:
+# to correct one, edit its text here (docs/ui/localization.md, Player labels).
+play	ప్లే
+pause	పాజ్
+replaySlide	స్లైడ్ మళ్లీ ప్లే చేయి
+mute	మ్యూట్
+unmute	అన్‌మ్యూట్
+slidePosition	స్లైడ్‌లో స్థానం
+volume	వాల్యూమ్
+playTooltip	ప్లే (Space)
+pauseTooltip	పాజ్ (Space)
+captionsTooltip	క్యాప్షన్‌లు ఆన్/ఆఫ్ (C)
+outlineTooltip	అవుట్‌లైన్ (M)
+previousTooltip	మునుపటి (←)
+nextTooltip	తదుపరి (→)
+nextLockedTooltip	కొనసాగడానికి ఈ స్లైడ్ పూర్తి చేయండి
+nextLockedVideosTooltip	కొనసాగడానికి ఈ స్లైడ్‌లోని అన్ని వీడియోలను చూడండి
+submit	సమర్పించు
+submitTooltip	మీ సమాధానాన్ని సమర్పించండి
+locked	లాక్ చేయబడింది
+playbackSpeed	ప్లేబ్యాక్ వేగం
+speedValue	{n} రెట్లు
+fullScreen	ఫుల్ స్క్రీన్
+exitFullScreen	ఫుల్ స్క్రీన్ నుండి బయటకు
+tabMenu	మెనూ
+tabResources	రిసోర్సెస్
+tabGlossary	గ్లాసరీ
+tabTranscript	ట్రాన్‌స్క్రిప్ట్
+glossarySearch	గ్లాసరీలో వెతుకు
+menuSearch	మెనూలో వెతుకు
+nothingFound	ఏమీ దొరకలేదు
+moreButtons	మరిన్ని
+learnerSettings	యాక్సెసిబిలిటీ సెట్టింగ్‌లు
+textSize	టెక్స్ట్ సైజ్
+highContrast	ఎక్కువ కాంట్రాస్ట్
+lessMotion	తక్కువ కదలిక
+keyboardShortcuts	కీబోర్డ్ షార్ట్‌కట్‌లు
+shortcutMove	తదుపరి కంట్రోల్ (Tab)
+shortcutUse	కంట్రోల్ వాడు (Enter)
+shortcutClose	మూసివేయి (Esc)
+transcriptEmpty	ఈ స్లైడ్‌కు ట్రాన్‌స్క్రిప్ట్ లేదు.
+closeOutlineTooltip	అవుట్‌లైన్ మూసివేయి (Esc)
+courseComplete	కోర్సు పూర్తయింది
+closeWindow	మీరు ఈ విండోను మూసివేయవచ్చు.
+loading	లోడ్ అవుతోంది
+startCourse	ప్రారంభించు
+fillInPlaceholder	మీ సమాధానాన్ని టైప్ చేయండి
+countHint	పూర్ణ సంఖ్య. పైకి, కిందకు బాణం కీలతో మార్చవచ్చు.
+choosePlaceholder	ఎంచుకోండి…
+captions	క్యాప్షన్‌లు ఆన్/ఆఫ్
+captionStyle	క్యాప్షన్ టెక్స్ట్ సైజ్
+captionSize	క్యాప్షన్ సైజ్
+captionSizeSmall	చిన్నది
+captionSizeMedium	మధ్యస్థం
+captionSizeLarge	పెద్దది
+captionSizeExtraLarge	చాలా పెద్దది
+captionBackground	క్యాప్షన్ బ్యాక్‌గ్రౌండ్
+captionBackgroundAuthor	కోర్సు డిఫాల్ట్
+captionBackgroundSolid	పూర్తి రంగు
+captionBackgroundNone	ఏదీ లేదు
+captionLanguage	క్యాప్షన్ భాష
+courseLanguage	భాష
+courseOutline	కోర్సు అవుట్‌లైన్
+previousSlide	మునుపటి స్లైడ్
+nextSlide	తదుపరి స్లైడ్
+closeOutline	అవుట్‌లైన్ మూసివేయి
+closeLightbox	లైట్‌బాక్స్ మూసివేయి
+lightbox	లైట్‌బాక్స్
+closeZoom	చిత్రాన్ని మూసివేయి
+zoomedPicture	పెద్దగా చేసిన చిత్రం
+closeVideoWindow	వీడియోను మూసివేయి
+videoWindow	వీడియో విండో
+videoControls	వీడియో కంట్రోల్స్
+videoPlay	వీడియో ప్లే చేయి
+videoPause	వీడియో పాజ్ చేయి
+videoPosition	వీడియోలో స్థానం
+videoMute	వీడియో మ్యూట్ చేయి
+videoUnmute	వీడియో అన్‌మ్యూట్ చేయి
+placeMarker	చిత్రంపై మార్కర్ ఉంచండి
+placeMarkerHint	బాణం కీలు వాడి, తర్వాత Enter నొక్కండి.
+markersPlaced	ఉంచినవి: {n}
+markerLimit	మీరు గుర్తించగలిగే భాగాలు: {n}. ముందుగా ఒకదాన్ని తీసివేయండి.
+dragHint	తీసుకోవడానికి Space నొక్కండి, టార్గెట్ ఎంచుకోవడానికి బాణం కీలు వాడండి, ఉంచడానికి Space నొక్కండి.
+sequenceMove	"{text}" ను {direction} జరుపు, స్థానం {n} / {m}
+directionUp	పైకి
+directionDown	కిందకు
+dragOnTarget	{label}, {target} పైన
+pickedUp	{item} తీసుకున్నారు
+wordBankBlankEmpty	ఖాళీ {n}, ఖాళీగా ఉంది
+wordBankBlankContains	ఖాళీ {n}, {word} ఉంది
+itemOver	{item}, {target} పైన ఉంది
+itemDropped	{item}, {target} పై ఉంచారు
+itemReturned	{item} తిరిగి వెళ్లింది
+slideAnnouncement	స్లైడ్ {n} / {m}: {title}
+answerRequired	దయచేసి ప్రశ్నకు సమాధానం ఇవ్వండి
+answerCorrect	సరైనది
+answerIncorrect	తప్పు
+answerTryAgain	తప్పు. మళ్లీ ప్రయత్నించండి.
+reportingLost	మీ ప్రోగ్రెస్ సేవ్ కావడం లేదు. ఫలితాలు ఉంచుకోవడానికి దీన్ని మూసివేసి, మీ LMS నుండి కోర్సును మళ్లీ తెరవండి.
+trackingOff	ప్రోగ్రెస్ రికార్డ్ కావడం లేదు. మీరు కొనసాగవచ్చు, కానీ మీ ఫలితాలు సేవ్ కావు.
+reloadToRecord	సెషన్ ముగిసిన తర్వాత ఈ పేజీ మళ్లీ తెరుచుకున్నందున ప్రోగ్రెస్ రికార్డ్ కావడం లేదు. కొనసాగడానికి పేజీని రీలోడ్ చేయండి.
+progressNotSaved	మీ ప్రోగ్రెస్ ఇంకా సేవ్ కాలేదు. ఈ పేజీని తెరిచే ఉంచండి: మళ్లీ పంపబడుతుంది.
+progressOffline	కనెక్షన్ పోయినందున మీ ప్రోగ్రెస్ ఇంకా సేవ్ కాలేదు. ఈ పేజీని తెరిచే ఉంచండి: కనెక్షన్ వచ్చాక మళ్లీ పంపబడుతుంది.
+progressTooLong	ఈ కోర్సు చాలా పెద్దది కాబట్టి మీ లెర్నింగ్ ప్లాట్‌ఫారమ్ మొత్తం ప్రోగ్రెస్‌ను సేవ్ చేయలేకపోతుంది. మూసేముందే పూర్తి చేయండి, లేకపోతే కొంత భాగం మళ్లీ చేయాల్సి రావచ్చు.
+progressSaved	మీ ప్రోగ్రెస్ సేవ్ అయింది.
+playerError	ఈ కోర్సులో ఏదో సమస్య వచ్చింది. మళ్లీ ప్రయత్నించడానికి పేజీని రీలోడ్ చేయండి.
+reloadPage	రీలోడ్
+mediaBlocked	మీ బ్రౌజర్ ఆటోమేటిక్ ప్లేను ఆపింది.
+mediaTapToPlay	ప్లే చేయడానికి ట్యాప్ చేయండి
+mediaLoadFailed	ఈ ఆడియో లేదా వీడియో లోడ్ కాలేదు.
+mediaRetry	మళ్లీ ప్రయత్నించు
+dismissNotice	మూసివేయి
+reviewing	సమాధానాల రివ్యూ
+reviewQuestion	ప్రశ్న {n} / {total}
+reviewCorrect	సరైనది
+reviewIncorrect	తప్పు
+reviewPoints	పాయింట్‌లు: {points} / {max}
+correctAnswer	సరైన సమాధానం: {answer}
+exitReview	రివ్యూ నుండి బయటకు
+markCorrect	సరైనది
+markIncorrect	తప్పు
+markMissed	సరైన సమాధానం
+printBlocked	ఈ పేజీని ప్రింట్ చేయడానికి పాప్-అప్‌లను అనుమతించండి.
+printTitle	సర్టిఫికెట్
+startOver	మొదటి నుండి
+restartPrompt	కోర్సును మొదటి నుండి ప్రారంభించాలా? మీ ప్రోగ్రెస్ మరియు సమాధానాలు తొలగించబడతాయి.
+restartKeepGoing	కొనసాగించు
+resumePrompt	ఆపిన దగ్గర నుండి కొనసాగించాలా?
+resumeCourse	కొనసాగించు
+video	వీడియో
+audio	ఆడియో
+image	చిత్రం
+shape	ఆకారం
+button	బటన్
+table	పట్టిక
+chart	చార్ట్
+chartCategory	కేటగిరీ
+chartShare	వాటా
+chartSharePercent	వాటా (%)
+chartNoData	డేటా లేదు
+chartNoPositiveData	0 కంటే ఎక్కువ విలువలు లేవు
+chartKindColumn	కాలమ్
+chartKindColumnStacked	స్టాక్డ్ కాలమ్
+chartKindBar	బార్
+chartKindBarStacked	స్టాక్డ్ బార్
+chartKindLine	లైన్
+chartKindPie	పై
+chartKindDoughnut	డోనట్
+chartSummary	{kind} చార్ట్, సిరీస్: {series}, కేటగిరీలు: {categories}
+textField	టెక్స్ట్ ఫీల్డ్
+slider	స్లైడర్
+checkbox	చెక్‌బాక్స్
+radioGroup	రేడియో గ్రూప్
+timer	టైమర్
+quizTime	మిగిలిన సమయం
+quizTimeUp	సమయం అయిపోయింది. మీ సమాధానాలు సమర్పించబడ్డాయి.
+questionTime	ఈ ప్రశ్నకు సమయం
+questionTimeUp	ఈ ప్రశ్నకు సమయం అయిపోయింది.
+quizPaused	క్విజ్ పాజ్ అయింది. కొనసాగడానికి ప్లే నొక్కండి.
+questionPaused	పాజ్ అయింది. కొనసాగడానికి ప్లే నొక్కండి.
+countMore	ఒకటి పెంచు
+countFewer	ఒకటి తగ్గించు
+retryRefused	ఈ క్విజ్‌ను మళ్లీ రాయలేరు: ప్రశ్నలకు సమయం అయిపోయింది. మీ సమాధానాలు భద్రంగా ఉన్నాయి.
+noQuizAttempts	అనుమతించిన అన్ని సార్లు ఈ క్విజ్ రాశారు. మీ సమాధానాలు భద్రంగా ఉన్నాయి.
+resultsScore	స్కోర్: {percent}% (పాయింట్‌లు: {points} / {max})
+resultsPassed	పాస్
+resultsFailed	పాస్ కాలేదు
+notAnswered	సమాధానం ఇవ్వలేదు
+yourAnswer	మీ సమాధానం: {answer}
+progressMeter	ప్రోగ్రెస్ మీటర్
+input	ఇన్‌పుట్
+marker	మార్కర్
+link	లింక్
+slide	స్లైడ్
+commentSaveFailed	ఈ కామెంట్ సేవ్ కాలేదు. మీ డ్రాఫ్ట్ ఇంకా ఇక్కడే ఉంది.
+commentTooLong	కామెంట్‌ను 32 KiB లేదా అంతకంటే తక్కువగా కుదించండి.
+reviewOffline	ఈ కంటెంట్ ఆఫ్‌లైన్‌లో అందుబాటులో లేదు.
+item	ఐటమ్
+webObject	వెబ్ ఆబ్జెక్ట్
+animation	యానిమేషన్
+scrollPanel	స్క్రోల్ ప్యానెల్
+videoFileNotice	కోర్సును LMS, వెబ్ సర్వర్ లేదా బ్రౌజర్ ప్రివ్యూలో నడిపినప్పుడు మాత్రమే ఈ వీడియో ప్లే అవుతుంది.
+watchOnYouTube	YouTubeలో చూడండి
+watchOnVimeo	Vimeoలో చూడండి
+dialogUnnamed	డైలాగ్
+reviewNameLabel	మీ పేరు
+reviewNamePrompt	ప్రతి కామెంట్ ఎవరు రాశారో కోర్సు తయారు చేసిన వారికి తెలియడానికి మీ పేరు జోడించండి.
+commentsTitle	కామెంట్‌లు
+addComment	కామెంట్ జోడించు
+addCommentOnSlide	మొత్తం స్లైడ్‌పై కామెంట్ జోడించు
+exportComments	కామెంట్‌లు ఎక్స్‌పోర్ట్ చేయి (CSV)
+chooseCourseFolder	కోర్సు ఫోల్డర్ ఎంచుకోండి
+commentTextLabel	కామెంట్
+wholeSlide	మొత్తం స్లైడ్
+thisSlide	ఈ స్లైడ్
+allSlides	అన్ని స్లైడ్‌లు
+replyComment	రిప్లై ఇవ్వు
+editComment	సవరించు
+deleteComment	తొలగించు
+saveComment	సేవ్ చేయి
+cancelText	రద్దు చేయి
+commentStatusOpen	ఓపెన్
+commentStatusFixed	సరిచేశాం
+commentStatusWontFix	సరిచేయం
+slideDeleted	స్లైడ్ తొలగించబడింది
+reviewStorageUnavailable	బ్రౌజర్ స్టోరేజ్ అందుబాటులో లేదు. ఈ పేజీ మూసేవరకే కామెంట్‌లు ఉంటాయి. మూసేముందే వాటిని ఎక్స్‌పోర్ట్ చేయండి.
+reviewPickHint	మీ కామెంట్ పిన్ చేయడానికి స్లైడ్‌పై ఒక చోట క్లిక్ చేయండి.
+commentExportFailed	కామెంట్‌లను CSV ఫైల్‌గా సేవ్ చేయలేకపోయాం.
+commentPinLabel	{reviewer} రాసిన కామెంట్ {n}: {text}
+commentGroupLabel	కామెంట్‌లు: {n}
+commentSaved	కామెంట్ సేవ్ అయింది
+commentDeleted	కామెంట్ తొలగించాం
+commentExported	కామెంట్‌లు ఎక్స్‌పోర్ట్ అయ్యాయి
+reviewPinKeysHint	పిన్ జరపడానికి బాణం కీలు వాడండి. ఉంచడానికి Enter, రద్దు చేయడానికి Esc నొక్కండి.
+reviewDraftPrompt	సేవ్ కాని కామెంట్ ఉంది. దాన్ని వదిలేసి మళ్లీ ప్రారంభించాలా?
+keepDraft	సవరించడం కొనసాగించు
+discardDraft	వదిలేయి

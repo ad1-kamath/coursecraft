@@ -6023,15 +6023,10 @@ fn draw_one_tab_row(
                     .rect_filled(rect, look::corner(ui.ctx(), 6), pal.wash(0x1A));
             }
             focus.paint_chrome(ui, rect, &kind, accent, pal.drawer_bg);
-            let (pos, align) = if rtl {
-                (rect.right_center() - vec2(4.0, 0.0), Align2::RIGHT_CENTER)
-            } else {
-                (rect.center(), Align2::CENTER_CENTER)
-            };
             paint_truncated_text(
                 ui.painter(),
-                pos,
-                align,
+                rect.center(),
+                Align2::CENTER_CENTER,
                 rtl,
                 player.course().chrome_string(tab.label_key()),
                 font.clone(),

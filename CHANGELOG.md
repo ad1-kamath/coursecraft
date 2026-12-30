@@ -5,6 +5,8 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 - **The interface in every language:** the texts that 0.24.0 added, and the notes of the accessibility check, **Test course** and **Why?**, are now translated in all 26 languages. Before, 25 of them showed these 266 texts in English.
+- **The player in 14 more languages:** the buttons, messages and hints learners read (Next, Submit, Menu, quiz messages) now also come in Arabic, Bengali, Chinese (Traditional), Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Russian, Tamil, Telugu and Urdu. They follow the language of the course. With English that makes 29. Before, a course in these languages showed English buttons; publish it again to change that. Words you typed yourself stay.
+- **Right to left:** the names on the tabs of the player's panel are in the middle of their button in Arabic and Urdu too.
 
 ## 0.24.0
 

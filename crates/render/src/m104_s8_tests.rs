@@ -328,7 +328,8 @@ fn m104_s8_rtl_chrome_language_reaches_text_layout() {
             "{key}"
         );
         if key == DrawerTab::Menu.label_key() {
-            assert!((text.pos.x + text.galley.size().x - tabs[0].1.right() + 4.0).abs() < 1.0);
+            let middle = text.pos.x + text.galley.size().x / 2.0;
+            assert!((middle - tabs[0].1.center().x).abs() < 1.0);
         }
     }
     full.drop_without_applying_deltas();

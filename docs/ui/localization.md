@@ -195,8 +195,8 @@ What learners read in the player follows the **course** language, not the editor
 - **To correct one**, edit its text in the catalog and send the change. Keep the key and every
   `{name}` placeholder. For one course only, type the text in Player › Text labels instead.
 - **Fonts.** When the fonts in the package do not draw every built-in label, all of them are
-  published in English, with a warning. The bundled fonts draw every catalog but `ja`, `ko`, `th`,
-  `zh-Hans` and `vi`; the web editor cannot read installed fonts, so there the course needs a font
+  published in English, with a warning. The bundled fonts draw the catalogs in Latin letters (but `vi`) and `ru`; every other script
+  needs an installed font that covers it, which publish embeds. The web editor cannot read installed fonts, so there the course needs a font
   of its own. The web editor's preview follows this rule too; the desktop preview and the Player
   window always show the course's language (`docs/spec/course-model.md` › Localisation).
 - **A new key** in `CHROME_STRINGS` needs a row in every catalog, and **a new language** a file

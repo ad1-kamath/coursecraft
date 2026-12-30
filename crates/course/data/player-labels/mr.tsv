@@ -1,0 +1,218 @@
+# Marathi (mr) player labels. Columns, separated by a TAB: key, text.
+# Keys and {name} placeholders are those of CHROME_STRINGS. The translations are AI-made:
+# to correct one, edit its text here (docs/ui/localization.md, Player labels).
+play	प्ले करा
+pause	पॉझ करा
+replaySlide	स्लाइड पुन्हा प्ले करा
+mute	म्यूट करा
+unmute	आवाज सुरू करा
+slidePosition	स्लाइडमधील स्थान
+volume	व्हॉल्यूम
+playTooltip	प्ले करा (Space)
+pauseTooltip	पॉझ करा (Space)
+captionsTooltip	कॅप्शन चालू/बंद करा (C)
+outlineTooltip	आउटलाइन (M)
+previousTooltip	मागे (←)
+nextTooltip	पुढे (→)
+nextLockedTooltip	पुढे जाण्यासाठी ही स्लाइड पूर्ण करा
+nextLockedVideosTooltip	पुढे जाण्यासाठी या स्लाइडवरील सर्व व्हिडिओ पहा
+submit	सबमिट करा
+submitTooltip	तुमचे उत्तर सबमिट करा
+locked	लॉक
+playbackSpeed	प्लेबॅक वेग
+speedValue	{n} पट
+fullScreen	फुल स्क्रीन
+exitFullScreen	फुल स्क्रीनमधून बाहेर पडा
+tabMenu	मेनू
+tabResources	रिसोर्सेस
+tabGlossary	शब्दकोश
+tabTranscript	ट्रान्सक्रिप्ट
+glossarySearch	शब्दकोशात शोधा
+menuSearch	मेनूमध्ये शोधा
+nothingFound	काहीही सापडले नाही
+moreButtons	अधिक
+learnerSettings	ॲक्सेसिबिलिटी सेटिंग्ज
+textSize	मजकूर आकार
+highContrast	हाय कॉन्ट्रास्ट
+lessMotion	कमी हालचाल
+keyboardShortcuts	कीबोर्ड शॉर्टकट्स
+shortcutMove	पुढील कंट्रोल (Tab)
+shortcutUse	कंट्रोल वापरा (Enter)
+shortcutClose	बंद करा (Esc)
+transcriptEmpty	या स्लाइडसाठी ट्रान्सक्रिप्ट नाही.
+closeOutlineTooltip	आउटलाइन बंद करा (Esc)
+courseComplete	कोर्स पूर्ण झाला
+closeWindow	तुम्ही ही विंडो बंद करू शकता.
+loading	लोड होत आहे
+startCourse	सुरू करा
+fillInPlaceholder	तुमचे उत्तर टाइप करा
+countHint	पूर्ण संख्या. बदलण्यासाठी वरच्या आणि खालच्या ॲरो की वापरा.
+choosePlaceholder	निवडा…
+captions	कॅप्शन चालू/बंद करा
+captionStyle	कॅप्शन मजकुराचा आकार
+captionSize	कॅप्शन आकार
+captionSizeSmall	लहान
+captionSizeMedium	मध्यम
+captionSizeLarge	मोठा
+captionSizeExtraLarge	खूप मोठा
+captionBackground	कॅप्शन बॅकग्राउंड
+captionBackgroundAuthor	कोर्स डीफॉल्ट
+captionBackgroundSolid	सॉलिड
+captionBackgroundNone	काहीही नाही
+captionLanguage	कॅप्शनची भाषा
+courseLanguage	भाषा
+courseOutline	कोर्सची आउटलाइन
+previousSlide	मागील स्लाइड
+nextSlide	पुढील स्लाइड
+closeOutline	आउटलाइन बंद करा
+closeLightbox	लाइटबॉक्स बंद करा
+lightbox	लाइटबॉक्स
+closeZoom	चित्र बंद करा
+zoomedPicture	मोठे केलेले चित्र
+closeVideoWindow	व्हिडिओ बंद करा
+videoWindow	व्हिडिओ विंडो
+videoControls	व्हिडिओ कंट्रोल्स
+videoPlay	व्हिडिओ प्ले करा
+videoPause	व्हिडिओ पॉझ करा
+videoPosition	व्हिडिओमधील स्थान
+videoMute	व्हिडिओ म्यूट करा
+videoUnmute	व्हिडिओचा आवाज सुरू करा
+placeMarker	इमेजवर मार्कर ठेवा
+placeMarkerHint	ॲरो की वापरा, नंतर Enter दाबा.
+markersPlaced	लावलेले मार्कर: {n}
+markerLimit	तुम्ही {n} ठिकाणी खूण करू शकता. आधी एक खूण काढा.
+dragHint	उचलण्यासाठी Space दाबा, जागा निवडण्यासाठी ॲरो की वापरा आणि ठेवण्यासाठी Space दाबा.
+sequenceMove	"{text}" {direction} हलवा, {m} पैकी स्थान {n}
+directionUp	वर
+directionDown	खाली
+dragOnTarget	{label}, {target} वर
+pickedUp	{item} उचलले
+wordBankBlankEmpty	रिकामी जागा {n}, रिकामी
+wordBankBlankContains	रिकामी जागा {n}, यात आहे: {word}
+itemOver	{item}, {target} च्या वर
+itemDropped	{item}, {target} वर ठेवले
+itemReturned	{item} परत जागेवर गेले
+slideAnnouncement	{m} पैकी स्लाइड {n}: {title}
+answerRequired	कृपया प्रश्नाचे उत्तर द्या
+answerCorrect	बरोबर
+answerIncorrect	चुकीचे
+answerTryAgain	चुकीचे. पुन्हा प्रयत्न करा.
+reportingLost	तुमची प्रगती सेव्ह होत नाहीये. तुमचे निकाल जपून ठेवण्यासाठी हे बंद करा आणि तुमच्या LMS मधून कोर्स पुन्हा उघडा.
+trackingOff	प्रगती नोंदवली जात नाहीये. तुम्ही पुढे जाऊ शकता, पण तुमचे निकाल सेव्ह होणार नाहीत.
+reloadToRecord	सेशन संपल्यानंतर हे पेज पुन्हा उघडले आहे, त्यामुळे प्रगती नोंदवली जात नाहीये. पुढे जाण्यासाठी पेज रीलोड करा.
+progressNotSaved	तुमची प्रगती अजून सेव्ह झालेली नाही. हे पेज उघडे ठेवा: ती पुन्हा पाठवली जाईल.
+progressOffline	कनेक्शन तुटले आहे, त्यामुळे तुमची प्रगती अजून सेव्ह झालेली नाही. हे पेज उघडे ठेवा: कनेक्शन परत आल्यावर ती पुन्हा पाठवली जाईल.
+progressTooLong	हा कोर्स खूप मोठा असल्यामुळे तुमचा लर्निंग प्लॅटफॉर्म सर्व प्रगती सेव्ह करू शकत नाही. बंद करण्यापूर्वी तो पूर्ण करा, नाहीतर काही भाग पुन्हा करावा लागू शकतो.
+progressSaved	तुमची प्रगती सेव्ह झाली आहे.
+playerError	या कोर्समध्ये काहीतरी अडचण आली आहे. पुन्हा प्रयत्न करण्यासाठी पेज रीलोड करा.
+reloadPage	रीलोड करा
+mediaBlocked	तुमच्या ब्राउझरने आपोआप प्ले होणे थांबवले आहे.
+mediaTapToPlay	प्ले करण्यासाठी टॅप करा
+mediaLoadFailed	हा ऑडिओ किंवा व्हिडिओ लोड होऊ शकला नाही.
+mediaRetry	पुन्हा प्रयत्न करा
+dismissNotice	बंद करा
+reviewing	उत्तरांचा रिव्ह्यू सुरू आहे
+reviewQuestion	{total} पैकी प्रश्न {n}
+reviewCorrect	बरोबर
+reviewIncorrect	चुकीचे
+reviewPoints	{max} पैकी {points} गुण
+correctAnswer	बरोबर उत्तर: {answer}
+exitReview	रिव्ह्यूमधून बाहेर पडा
+markCorrect	बरोबर
+markIncorrect	चुकीचे
+markMissed	बरोबर उत्तर
+printBlocked	हे पेज प्रिंट करण्यासाठी पॉप-अप्सना परवानगी द्या.
+printTitle	प्रमाणपत्र
+startOver	पुन्हा सुरू करा
+restartPrompt	कोर्स पुन्हा सुरू करायचा का? तुमची प्रगती आणि उत्तरे पुसली जातील.
+restartKeepGoing	सुरू ठेवा
+resumePrompt	जिथे थांबला होतात तिथून पुढे सुरू ठेवायचे का?
+resumeCourse	सुरू ठेवा
+video	व्हिडिओ
+audio	ऑडिओ
+image	इमेज
+shape	आकृती
+button	बटण
+table	टेबल
+chart	चार्ट
+chartCategory	कॅटेगरी
+chartShare	वाटा
+chartSharePercent	वाटा (%)
+chartNoData	डेटा नाही
+chartNoPositiveData	पॉझिटिव्ह व्हॅल्यू नाहीत
+chartKindColumn	कॉलम
+chartKindColumnStacked	स्टॅक्ड कॉलम
+chartKindBar	बार
+chartKindBarStacked	स्टॅक्ड बार
+chartKindLine	रेषा
+chartKindPie	पाय
+chartKindDoughnut	डोनट
+chartSummary	{kind} चार्ट, सीरिज: {series}, कॅटेगरी: {categories}
+textField	टेक्स्ट फील्ड
+slider	स्लायडर
+checkbox	चेकबॉक्स
+radioGroup	रेडिओ ग्रुप
+timer	टाइमर
+quizTime	उरलेला वेळ
+quizTimeUp	वेळ संपली आहे. तुमची उत्तरे सबमिट झाली आहेत.
+questionTime	या प्रश्नासाठी वेळ
+questionTimeUp	या प्रश्नाची वेळ संपली आहे.
+quizPaused	क्विझ पॉझ झाली आहे. पुढे जाण्यासाठी "प्ले करा" दाबा.
+questionPaused	पॉझ आहे. पुढे जाण्यासाठी "प्ले करा" दाबा.
+countMore	एक जास्त
+countFewer	एक कमी
+retryRefused	तुम्ही ही क्विझ पुन्हा देऊ शकत नाही: यातील प्रश्नांची वेळ संपली आहे. तुमची उत्तरे सेव्ह आहेत.
+noQuizAttempts	तुम्ही ही क्विझ जेवढ्या वेळा देता येते तेवढ्या वेळा दिली आहे. तुमची उत्तरे सेव्ह आहेत.
+resultsScore	स्कोअर: {percent}% ({max} पैकी {points} गुण)
+resultsPassed	पास
+resultsFailed	पास नाही
+notAnswered	उत्तर दिलेले नाही
+yourAnswer	तुमचे उत्तर: {answer}
+progressMeter	प्रोग्रेस मीटर
+input	इनपुट
+marker	मार्कर
+link	लिंक
+slide	स्लाइड
+commentSaveFailed	ही कमेंट सेव्ह करता आली नाही. तुमचा ड्राफ्ट अजून इथेच आहे.
+commentTooLong	कमेंट लहान करून 32 KiB किंवा त्यापेक्षा कमी करा.
+reviewOffline	हा कंटेंट ऑफलाइन उपलब्ध नाही.
+item	आयटम
+webObject	वेब ऑब्जेक्ट
+animation	ॲनिमेशन
+scrollPanel	स्क्रोल पॅनेल
+videoFileNotice	कोर्स LMS, वेब सर्व्हर किंवा ब्राउझरमधील प्रीव्यूमधून चालवल्यावर हा व्हिडिओ प्ले होतो.
+watchOnYouTube	YouTube वर पहा
+watchOnVimeo	Vimeo वर पहा
+dialogUnnamed	डायलॉग
+reviewNameLabel	तुमचे नाव
+reviewNamePrompt	तुमचे नाव लिहा म्हणजे प्रत्येक कमेंट कोणी लिहिली हे कोर्स बनवणाऱ्याला समजेल.
+commentsTitle	कमेंट्स
+addComment	कमेंट जोडा
+addCommentOnSlide	संपूर्ण स्लाइडवर कमेंट जोडा
+exportComments	कमेंट्स एक्स्पोर्ट करा (CSV)
+chooseCourseFolder	कोर्सचा फोल्डर निवडा
+commentTextLabel	कमेंट
+wholeSlide	संपूर्ण स्लाइड
+thisSlide	ही स्लाइड
+allSlides	सर्व स्लाइड्स
+replyComment	उत्तर द्या
+editComment	एडिट
+deleteComment	हटवा
+saveComment	सेव्ह करा
+cancelText	रद्द करा
+commentStatusOpen	ओपन
+commentStatusFixed	दुरुस्त केले
+commentStatusWontFix	दुरुस्त करणार नाही
+slideDeleted	स्लाइड हटवली
+reviewStorageUnavailable	ब्राउझर स्टोरेज उपलब्ध नाही. हे पेज बंद करेपर्यंतच कमेंट्स राहतील. पेज बंद करण्यापूर्वी त्या एक्स्पोर्ट करा.
+reviewPickHint	तुमची कमेंट पिन करण्यासाठी स्लाइडवरील एका जागेवर क्लिक करा.
+commentExportFailed	कमेंट्स CSV फाइल म्हणून सेव्ह करता आल्या नाहीत.
+commentPinLabel	{reviewer} ची कमेंट {n}: {text}
+commentGroupLabel	कमेंट्स: {n}
+commentSaved	कमेंट सेव्ह झाली
+commentDeleted	कमेंट हटवली
+commentExported	कमेंट्स एक्स्पोर्ट केल्या
+reviewPinKeysHint	पिन हलवण्यासाठी ॲरो की वापरा. तो ठेवण्यासाठी Enter आणि रद्द करण्यासाठी Esc दाबा.
+reviewDraftPrompt	तुमची एक कमेंट सेव्ह केलेली नाही. ती टाकून देऊन पुन्हा सुरू करायचे का?
+keepDraft	एडिट करणे सुरू ठेवा
+discardDraft	टाकून द्या

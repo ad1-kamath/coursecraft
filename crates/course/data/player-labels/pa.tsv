@@ -1,0 +1,218 @@
+# Punjabi (pa) player labels. Columns, separated by a TAB: key, text.
+# Keys and {name} placeholders are those of CHROME_STRINGS. The translations are AI-made:
+# to correct one, edit its text here (docs/ui/localization.md, Player labels).
+play	ਚਲਾਓ
+pause	ਪੌਜ਼ ਕਰੋ
+replaySlide	ਸਲਾਈਡ ਮੁੜ ਚਲਾਓ
+mute	ਮਿਊਟ ਕਰੋ
+unmute	ਆਵਾਜ਼ ਚਾਲੂ ਕਰੋ
+slidePosition	ਸਲਾਈਡ ਦੀ ਪੁਜ਼ੀਸ਼ਨ
+volume	ਵਾਲੀਅਮ
+playTooltip	ਚਲਾਓ (Space)
+pauseTooltip	ਪੌਜ਼ ਕਰੋ (Space)
+captionsTooltip	ਕੈਪਸ਼ਨ ਚਾਲੂ/ਬੰਦ (C)
+outlineTooltip	ਆਊਟਲਾਈਨ (M)
+previousTooltip	ਪਿਛਲਾ (←)
+nextTooltip	ਅਗਲਾ (→)
+nextLockedTooltip	ਅੱਗੇ ਵਧਣ ਲਈ ਇਹ ਸਲਾਈਡ ਪੂਰੀ ਕਰੋ
+nextLockedVideosTooltip	ਅੱਗੇ ਵਧਣ ਲਈ ਇਸ ਸਲਾਈਡ ਦੇ ਸਾਰੇ ਵੀਡੀਓ ਦੇਖੋ
+submit	ਜਮ੍ਹਾਂ ਕਰੋ
+submitTooltip	ਆਪਣਾ ਜਵਾਬ ਜਮ੍ਹਾਂ ਕਰੋ
+locked	ਲਾਕ
+playbackSpeed	ਪਲੇਬੈਕ ਸਪੀਡ
+speedValue	{n} ਗੁਣਾ
+fullScreen	ਫੁੱਲ ਸਕ੍ਰੀਨ
+exitFullScreen	ਫੁੱਲ ਸਕ੍ਰੀਨ ਤੋਂ ਬਾਹਰ ਜਾਓ
+tabMenu	ਮੀਨੂ
+tabResources	ਸਰੋਤ
+tabGlossary	ਸ਼ਬਦਾਵਲੀ
+tabTranscript	ਟ੍ਰਾਂਸਕ੍ਰਿਪਟ
+glossarySearch	ਸ਼ਬਦਾਵਲੀ ਵਿੱਚ ਖੋਜੋ
+menuSearch	ਮੀਨੂ ਵਿੱਚ ਖੋਜੋ
+nothingFound	ਕੁਝ ਨਹੀਂ ਮਿਲਿਆ
+moreButtons	ਹੋਰ
+learnerSettings	ਐਕਸੈਸਿਬਿਲਟੀ ਸੈਟਿੰਗਾਂ
+textSize	ਟੈਕਸਟ ਸਾਈਜ਼
+highContrast	ਹਾਈ ਕੰਟ੍ਰਾਸਟ
+lessMotion	ਘੱਟ ਹਿੱਲਜੁਲ
+keyboardShortcuts	ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ
+shortcutMove	ਅਗਲਾ ਕੰਟਰੋਲ (Tab)
+shortcutUse	ਕੰਟਰੋਲ ਵਰਤੋ (Enter)
+shortcutClose	ਬੰਦ ਕਰੋ (Esc)
+transcriptEmpty	ਇਸ ਸਲਾਈਡ ਲਈ ਕੋਈ ਟ੍ਰਾਂਸਕ੍ਰਿਪਟ ਨਹੀਂ ਹੈ।
+closeOutlineTooltip	ਆਊਟਲਾਈਨ ਬੰਦ ਕਰੋ (Esc)
+courseComplete	ਕੋਰਸ ਪੂਰਾ ਹੋਇਆ
+closeWindow	ਤੁਸੀਂ ਇਹ ਵਿੰਡੋ ਬੰਦ ਕਰ ਸਕਦੇ ਹੋ।
+loading	ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ
+startCourse	ਸ਼ੁਰੂ ਕਰੋ
+fillInPlaceholder	ਆਪਣਾ ਜਵਾਬ ਲਿਖੋ
+countHint	ਪੂਰਾ ਨੰਬਰ। ਉੱਪਰ ਅਤੇ ਹੇਠਾਂ ਵਾਲੀਆਂ ਐਰੋ ਕੀ ਨਾਲ ਬਦਲੋ।
+choosePlaceholder	ਚੁਣੋ…
+captions	ਕੈਪਸ਼ਨ ਚਾਲੂ/ਬੰਦ
+captionStyle	ਕੈਪਸ਼ਨ ਟੈਕਸਟ ਸਾਈਜ਼
+captionSize	ਕੈਪਸ਼ਨ ਸਾਈਜ਼
+captionSizeSmall	ਛੋਟਾ
+captionSizeMedium	ਦਰਮਿਆਨਾ
+captionSizeLarge	ਵੱਡਾ
+captionSizeExtraLarge	ਬਹੁਤ ਵੱਡਾ
+captionBackground	ਕੈਪਸ਼ਨ ਬੈਕਗ੍ਰਾਊਂਡ
+captionBackgroundAuthor	ਕੋਰਸ ਡਿਫੌਲਟ
+captionBackgroundSolid	ਸੌਲਿਡ
+captionBackgroundNone	ਕੋਈ ਨਹੀਂ
+captionLanguage	ਕੈਪਸ਼ਨ ਦੀ ਭਾਸ਼ਾ
+courseLanguage	ਭਾਸ਼ਾ
+courseOutline	ਕੋਰਸ ਦੀ ਆਊਟਲਾਈਨ
+previousSlide	ਪਿਛਲੀ ਸਲਾਈਡ
+nextSlide	ਅਗਲੀ ਸਲਾਈਡ
+closeOutline	ਆਊਟਲਾਈਨ ਬੰਦ ਕਰੋ
+closeLightbox	ਲਾਈਟਬਾਕਸ ਬੰਦ ਕਰੋ
+lightbox	ਲਾਈਟਬਾਕਸ
+closeZoom	ਤਸਵੀਰ ਬੰਦ ਕਰੋ
+zoomedPicture	ਵੱਡੀ ਕੀਤੀ ਤਸਵੀਰ
+closeVideoWindow	ਵੀਡੀਓ ਬੰਦ ਕਰੋ
+videoWindow	ਵੀਡੀਓ ਵਿੰਡੋ
+videoControls	ਵੀਡੀਓ ਕੰਟਰੋਲ
+videoPlay	ਵੀਡੀਓ ਚਲਾਓ
+videoPause	ਵੀਡੀਓ ਪੌਜ਼ ਕਰੋ
+videoPosition	ਵੀਡੀਓ ਦੀ ਪੁਜ਼ੀਸ਼ਨ
+videoMute	ਵੀਡੀਓ ਮਿਊਟ ਕਰੋ
+videoUnmute	ਵੀਡੀਓ ਦੀ ਆਵਾਜ਼ ਚਾਲੂ ਕਰੋ
+placeMarker	ਤਸਵੀਰ 'ਤੇ ਮਾਰਕਰ ਲਗਾਓ
+placeMarkerHint	ਐਰੋ ਕੀ ਵਰਤੋ, ਫਿਰ Enter ਦਬਾਓ।
+markersPlaced	ਲਗਾਏ ਮਾਰਕਰ: {n}
+markerLimit	ਵੱਧ ਤੋਂ ਵੱਧ {n} ਨਿਸ਼ਾਨ ਲਗਾ ਸਕਦੇ ਹੋ। ਪਹਿਲਾਂ ਇੱਕ ਹਟਾਓ।
+dragHint	ਚੁੱਕਣ ਲਈ Space ਦਬਾਓ, ਥਾਂ ਚੁਣਨ ਲਈ ਐਰੋ ਕੀ, ਅਤੇ ਰੱਖਣ ਲਈ Space ਦਬਾਓ।
+sequenceMove	"{text}" ਨੂੰ {direction} ਲੈ ਜਾਓ, {m} ਵਿੱਚੋਂ ਨੰਬਰ {n}
+directionUp	ਉੱਪਰ
+directionDown	ਹੇਠਾਂ
+dragOnTarget	{label}, {target} ਉੱਤੇ
+pickedUp	{item} ਚੁੱਕਿਆ ਗਿਆ
+wordBankBlankEmpty	ਖਾਲੀ ਥਾਂ {n}, ਖਾਲੀ
+wordBankBlankContains	ਖਾਲੀ ਥਾਂ {n}, ਇਸ ਵਿੱਚ ਹੈ: {word}
+itemOver	{item}, {target} ਦੇ ਉੱਪਰ
+itemDropped	{item}, {target} ਉੱਤੇ ਰੱਖਿਆ ਗਿਆ
+itemReturned	{item} ਆਪਣੀ ਥਾਂ ਵਾਪਸ ਚਲਾ ਗਿਆ
+slideAnnouncement	{m} ਵਿੱਚੋਂ ਸਲਾਈਡ {n}: {title}
+answerRequired	ਕਿਰਪਾ ਕਰਕੇ ਸਵਾਲ ਦਾ ਜਵਾਬ ਦਿਓ
+answerCorrect	ਸਹੀ
+answerIncorrect	ਗਲਤ
+answerTryAgain	ਗਲਤ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
+reportingLost	ਤੁਹਾਡੀ ਪ੍ਰੋਗਰੈੱਸ ਸੇਵ ਨਹੀਂ ਹੋ ਰਹੀ। ਆਪਣੇ ਨਤੀਜੇ ਸੁਰੱਖਿਅਤ ਰੱਖਣ ਲਈ ਇਹ ਬੰਦ ਕਰੋ ਅਤੇ ਆਪਣੇ LMS ਤੋਂ ਕੋਰਸ ਦੁਬਾਰਾ ਖੋਲ੍ਹੋ।
+trackingOff	ਪ੍ਰੋਗਰੈੱਸ ਰਿਕਾਰਡ ਨਹੀਂ ਹੋ ਰਹੀ। ਤੁਸੀਂ ਅੱਗੇ ਵਧ ਸਕਦੇ ਹੋ, ਪਰ ਤੁਹਾਡੇ ਨਤੀਜੇ ਸੇਵ ਨਹੀਂ ਹੋਣਗੇ।
+reloadToRecord	ਸੈਸ਼ਨ ਖ਼ਤਮ ਹੋਣ ਤੋਂ ਬਾਅਦ ਇਹ ਪੇਜ ਮੁੜ ਖੁੱਲ੍ਹਿਆ ਹੈ, ਇਸ ਲਈ ਪ੍ਰੋਗਰੈੱਸ ਰਿਕਾਰਡ ਨਹੀਂ ਹੋ ਰਹੀ। ਅੱਗੇ ਵਧਣ ਲਈ ਪੇਜ ਰੀਲੋਡ ਕਰੋ।
+progressNotSaved	ਤੁਹਾਡੀ ਪ੍ਰੋਗਰੈੱਸ ਹਾਲੇ ਸੇਵ ਨਹੀਂ ਹੋਈ। ਇਹ ਪੇਜ ਖੁੱਲ੍ਹਾ ਰੱਖੋ: ਇਹ ਦੁਬਾਰਾ ਭੇਜੀ ਜਾਵੇਗੀ।
+progressOffline	ਕਨੈਕਸ਼ਨ ਟੁੱਟ ਗਿਆ ਹੈ, ਇਸ ਲਈ ਤੁਹਾਡੀ ਪ੍ਰੋਗਰੈੱਸ ਹਾਲੇ ਸੇਵ ਨਹੀਂ ਹੋਈ। ਇਹ ਪੇਜ ਖੁੱਲ੍ਹਾ ਰੱਖੋ: ਕਨੈਕਸ਼ਨ ਵਾਪਸ ਆਉਣ 'ਤੇ ਇਹ ਦੁਬਾਰਾ ਭੇਜੀ ਜਾਵੇਗੀ।
+progressTooLong	ਇਹ ਕੋਰਸ ਇੰਨਾ ਲੰਬਾ ਹੈ ਕਿ ਤੁਹਾਡਾ ਲਰਨਿੰਗ ਪਲੇਟਫਾਰਮ ਸਾਰੀ ਪ੍ਰੋਗਰੈੱਸ ਸੇਵ ਨਹੀਂ ਕਰ ਸਕਦਾ। ਬੰਦ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਇਸ ਨੂੰ ਪੂਰਾ ਕਰ ਲਓ, ਨਹੀਂ ਤਾਂ ਕੁਝ ਹਿੱਸਾ ਦੁਬਾਰਾ ਕਰਨਾ ਪੈ ਸਕਦਾ ਹੈ।
+progressSaved	ਤੁਹਾਡੀ ਪ੍ਰੋਗਰੈੱਸ ਸੇਵ ਹੋ ਗਈ ਹੈ।
+playerError	ਇਸ ਕੋਰਸ ਵਿੱਚ ਕੋਈ ਗੜਬੜ ਆ ਗਈ ਹੈ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰਨ ਲਈ ਪੇਜ ਰੀਲੋਡ ਕਰੋ।
+reloadPage	ਰੀਲੋਡ ਕਰੋ
+mediaBlocked	ਤੁਹਾਡੇ ਬ੍ਰਾਊਜ਼ਰ ਨੇ ਇਸ ਨੂੰ ਆਪਣੇ-ਆਪ ਚੱਲਣ ਤੋਂ ਰੋਕ ਦਿੱਤਾ ਹੈ।
+mediaTapToPlay	ਚਲਾਉਣ ਲਈ ਟੈਪ ਕਰੋ
+mediaLoadFailed	ਇਹ ਆਡੀਓ ਜਾਂ ਵੀਡੀਓ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕਿਆ।
+mediaRetry	ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ
+dismissNotice	ਬੰਦ ਕਰੋ
+reviewing	ਜਵਾਬਾਂ ਦਾ ਰਿਵਿਊ ਹੋ ਰਿਹਾ ਹੈ
+reviewQuestion	{total} ਵਿੱਚੋਂ ਸਵਾਲ {n}
+reviewCorrect	ਸਹੀ
+reviewIncorrect	ਗਲਤ
+reviewPoints	{max} ਵਿੱਚੋਂ {points} ਅੰਕ
+correctAnswer	ਸਹੀ ਜਵਾਬ: {answer}
+exitReview	ਰਿਵਿਊ ਤੋਂ ਬਾਹਰ ਜਾਓ
+markCorrect	ਸਹੀ
+markIncorrect	ਗਲਤ
+markMissed	ਸਹੀ ਜਵਾਬ
+printBlocked	ਇਹ ਪੇਜ ਪ੍ਰਿੰਟ ਕਰਨ ਲਈ ਪੌਪ-ਅੱਪ ਦੀ ਇਜਾਜ਼ਤ ਦਿਓ।
+printTitle	ਸਰਟੀਫਿਕੇਟ
+startOver	ਸ਼ੁਰੂ ਤੋਂ ਚਲਾਓ
+restartPrompt	ਕੋਰਸ ਦੁਬਾਰਾ ਸ਼ੁਰੂ ਕਰਨਾ ਹੈ? ਤੁਹਾਡੀ ਪ੍ਰੋਗਰੈੱਸ ਅਤੇ ਜਵਾਬ ਮਿਟਾ ਦਿੱਤੇ ਜਾਣਗੇ।
+restartKeepGoing	ਜਾਰੀ ਰੱਖੋ
+resumePrompt	ਜਿੱਥੇ ਛੱਡਿਆ ਸੀ, ਉੱਥੋਂ ਅੱਗੇ ਵਧਣਾ ਚਾਹੁੰਦੇ ਹੋ?
+resumeCourse	ਜਾਰੀ ਰੱਖੋ
+video	ਵੀਡੀਓ
+audio	ਆਡੀਓ
+image	ਤਸਵੀਰ
+shape	ਸ਼ੇਪ
+button	ਬਟਨ
+table	ਟੇਬਲ
+chart	ਚਾਰਟ
+chartCategory	ਕੈਟੇਗਰੀ
+chartShare	ਹਿੱਸਾ
+chartSharePercent	ਹਿੱਸਾ (%)
+chartNoData	ਕੋਈ ਡਾਟਾ ਨਹੀਂ
+chartNoPositiveData	ਕੋਈ ਪਾਜ਼ਿਟਿਵ ਮੁੱਲ ਨਹੀਂ
+chartKindColumn	ਕਾਲਮ
+chartKindColumnStacked	ਸਟੈਕਡ ਕਾਲਮ
+chartKindBar	ਬਾਰ
+chartKindBarStacked	ਸਟੈਕਡ ਬਾਰ
+chartKindLine	ਲਾਈਨ
+chartKindPie	ਪਾਈ
+chartKindDoughnut	ਡੋਨਟ
+chartSummary	{kind} ਚਾਰਟ, ਸੀਰੀਜ਼: {series}, ਕੈਟੇਗਰੀ: {categories}
+textField	ਟੈਕਸਟ ਫੀਲਡ
+slider	ਸਲਾਈਡਰ
+checkbox	ਚੈੱਕਬਾਕਸ
+radioGroup	ਰੇਡੀਓ ਗਰੁੱਪ
+timer	ਟਾਈਮਰ
+quizTime	ਬਚਿਆ ਸਮਾਂ
+quizTimeUp	ਸਮਾਂ ਪੂਰਾ ਹੋ ਗਿਆ ਹੈ। ਤੁਹਾਡੇ ਜਵਾਬ ਜਮ੍ਹਾਂ ਕਰ ਦਿੱਤੇ ਗਏ ਹਨ।
+questionTime	ਇਸ ਸਵਾਲ ਲਈ ਸਮਾਂ
+questionTimeUp	ਇਸ ਸਵਾਲ ਦਾ ਸਮਾਂ ਪੂਰਾ ਹੋ ਗਿਆ ਹੈ।
+quizPaused	ਕਵਿਜ਼ ਪੌਜ਼ ਹੈ। ਅੱਗੇ ਵਧਣ ਲਈ "ਚਲਾਓ" ਦਬਾਓ।
+questionPaused	ਪੌਜ਼ ਹੈ। ਅੱਗੇ ਵਧਣ ਲਈ "ਚਲਾਓ" ਦਬਾਓ।
+countMore	ਇੱਕ ਵੱਧ
+countFewer	ਇੱਕ ਘੱਟ
+retryRefused	ਤੁਸੀਂ ਇਹ ਕਵਿਜ਼ ਦੁਬਾਰਾ ਨਹੀਂ ਦੇ ਸਕਦੇ: ਇਸ ਦੇ ਸਵਾਲਾਂ ਦਾ ਸਮਾਂ ਖ਼ਤਮ ਹੋ ਗਿਆ ਹੈ। ਤੁਹਾਡੇ ਜਵਾਬ ਸੇਵ ਹਨ।
+noQuizAttempts	ਤੁਸੀਂ ਇਹ ਕਵਿਜ਼ ਜਿੰਨੀ ਵਾਰ ਦੇ ਸਕਦੇ ਸੀ, ਦੇ ਚੁੱਕੇ ਹੋ। ਤੁਹਾਡੇ ਜਵਾਬ ਸੇਵ ਹਨ।
+resultsScore	ਸਕੋਰ: {percent}% ({max} ਵਿੱਚੋਂ {points} ਅੰਕ)
+resultsPassed	ਪਾਸ
+resultsFailed	ਪਾਸ ਨਹੀਂ
+notAnswered	ਜਵਾਬ ਨਹੀਂ ਦਿੱਤਾ
+yourAnswer	ਤੁਹਾਡਾ ਜਵਾਬ: {answer}
+progressMeter	ਪ੍ਰੋਗਰੈੱਸ ਮੀਟਰ
+input	ਇਨਪੁੱਟ
+marker	ਮਾਰਕਰ
+link	ਲਿੰਕ
+slide	ਸਲਾਈਡ
+commentSaveFailed	ਇਹ ਕਮੈਂਟ ਸੇਵ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਤੁਹਾਡਾ ਡਰਾਫਟ ਹਾਲੇ ਇੱਥੇ ਹੀ ਹੈ।
+commentTooLong	ਕਮੈਂਟ ਛੋਟਾ ਕਰਕੇ 32 KiB ਜਾਂ ਇਸ ਤੋਂ ਘੱਟ ਕਰੋ।
+reviewOffline	ਇਹ ਸਮੱਗਰੀ ਔਫਲਾਈਨ ਉਪਲਬਧ ਨਹੀਂ ਹੈ।
+item	ਆਈਟਮ
+webObject	ਵੈੱਬ ਆਬਜੈਕਟ
+animation	ਐਨੀਮੇਸ਼ਨ
+scrollPanel	ਸਕ੍ਰੋਲਿੰਗ ਪੈਨਲ
+videoFileNotice	ਇਹ ਵੀਡੀਓ ਉਦੋਂ ਚੱਲਦਾ ਹੈ ਜਦੋਂ ਕੋਰਸ LMS, ਵੈੱਬ ਸਰਵਰ ਜਾਂ ਬ੍ਰਾਊਜ਼ਰ ਵਿੱਚ ਪ੍ਰੀਵਿਊ ਤੋਂ ਚੱਲਦਾ ਹੈ।
+watchOnYouTube	YouTube 'ਤੇ ਦੇਖੋ
+watchOnVimeo	Vimeo 'ਤੇ ਦੇਖੋ
+dialogUnnamed	ਡਾਇਲਾਗ
+reviewNameLabel	ਤੁਹਾਡਾ ਨਾਮ
+reviewNamePrompt	ਆਪਣਾ ਨਾਮ ਜੋੜੋ ਤਾਂ ਜੋ ਕੋਰਸ ਬਣਾਉਣ ਵਾਲੇ ਨੂੰ ਪਤਾ ਲੱਗੇ ਕਿ ਹਰ ਕਮੈਂਟ ਕਿਸ ਨੇ ਲਿਖਿਆ ਹੈ।
+commentsTitle	ਕਮੈਂਟ
+addComment	ਕਮੈਂਟ ਜੋੜੋ
+addCommentOnSlide	ਪੂਰੀ ਸਲਾਈਡ 'ਤੇ ਕਮੈਂਟ ਜੋੜੋ
+exportComments	ਕਮੈਂਟ ਐਕਸਪੋਰਟ ਕਰੋ (CSV)
+chooseCourseFolder	ਕੋਰਸ ਦਾ ਫੋਲਡਰ ਚੁਣੋ
+commentTextLabel	ਕਮੈਂਟ
+wholeSlide	ਪੂਰੀ ਸਲਾਈਡ
+thisSlide	ਇਹ ਸਲਾਈਡ
+allSlides	ਸਾਰੀਆਂ ਸਲਾਈਡਾਂ
+replyComment	ਜਵਾਬ ਦਿਓ
+editComment	ਐਡਿਟ
+deleteComment	ਮਿਟਾਓ
+saveComment	ਸੇਵ ਕਰੋ
+cancelText	ਰੱਦ ਕਰੋ
+commentStatusOpen	ਖੁੱਲ੍ਹਾ
+commentStatusFixed	ਠੀਕ ਕੀਤਾ
+commentStatusWontFix	ਠੀਕ ਨਹੀਂ ਕਰਾਂਗੇ
+slideDeleted	ਸਲਾਈਡ ਮਿਟਾਈ ਗਈ
+reviewStorageUnavailable	ਬ੍ਰਾਊਜ਼ਰ ਸਟੋਰੇਜ ਉਪਲਬਧ ਨਹੀਂ ਹੈ। ਕਮੈਂਟ ਸਿਰਫ਼ ਇਹ ਪੇਜ ਬੰਦ ਹੋਣ ਤੱਕ ਹੀ ਰਹਿਣਗੇ। ਬੰਦ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਇਹਨਾਂ ਨੂੰ ਐਕਸਪੋਰਟ ਕਰ ਲਓ।
+reviewPickHint	ਕਮੈਂਟ ਪਿੰਨ ਕਰਨ ਲਈ ਸਲਾਈਡ 'ਤੇ ਕਿਸੇ ਥਾਂ ਕਲਿੱਕ ਕਰੋ।
+commentExportFailed	ਕਮੈਂਟ CSV ਫ਼ਾਈਲ ਵਜੋਂ ਸੇਵ ਨਹੀਂ ਹੋ ਸਕੇ।
+commentPinLabel	{reviewer} ਦਾ ਕਮੈਂਟ {n}: {text}
+commentGroupLabel	ਕਮੈਂਟ: {n}
+commentSaved	ਕਮੈਂਟ ਸੇਵ ਹੋ ਗਿਆ
+commentDeleted	ਕਮੈਂਟ ਮਿਟਾਇਆ ਗਿਆ
+commentExported	ਕਮੈਂਟ ਐਕਸਪੋਰਟ ਹੋ ਗਏ
+reviewPinKeysHint	ਪਿੰਨ ਖਿਸਕਾਉਣ ਲਈ ਐਰੋ ਕੀ ਵਰਤੋ। ਰੱਖਣ ਲਈ Enter ਅਤੇ ਰੱਦ ਕਰਨ ਲਈ Esc ਦਬਾਓ।
+reviewDraftPrompt	ਤੁਹਾਡਾ ਇੱਕ ਕਮੈਂਟ ਸੇਵ ਨਹੀਂ ਹੋਇਆ। ਉਸ ਨੂੰ ਛੱਡ ਕੇ ਦੁਬਾਰਾ ਸ਼ੁਰੂ ਕਰਨਾ ਹੈ?
+keepDraft	ਐਡਿਟ ਕਰਨਾ ਜਾਰੀ ਰੱਖੋ
+discardDraft	ਨਾ ਰੱਖੋ
