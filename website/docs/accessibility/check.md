@@ -22,7 +22,18 @@ An accessible course works for people who can’t see well, can’t hear, can’
 1. Choose **File > Check Course**.
 2. Choose **Accessibility** on the left.
 3. Click a line in the list. CourseCraft goes to the slide and selects the object. The window stays open, so close it or move it if it covers what you need.
-4. Correct it. The grey text under each line, after **Fix**, says how.
+4. Fix it. Many lines have a small button right under **Fix** that either repairs the problem or takes you to the right place.
+
+When there are safe repairs, a **Fix all** button appears at the top with the number it will fix. It fixes all of them in one step, and <kbd>Ctrl</kbd>+<kbd>Z</kbd> (<kbd>⌘</kbd>+<kbd>Z</kbd> on a Mac) takes it back:
+
+- **Repeated tab order numbers** get numbers of their own, keeping the exact order learners get today.
+- **Invalid phone places** (outside 1 to 999) are cleared.
+- **Interactive objects marked Decorative** are no longer decorative, as long as they already have a label or description.
+- **Empty slide titles** are filled from the slide's title box, question prompt, or first text.
+
+Some fixes run one at a time, so you can check each slide as you go: **Make the text 16 px**, **Make it larger** (at least 24 by 24 px, when the object isn’t locked), **Turn off autoplay**, and **Show on phones**.
+
+Buttons like **Add alt text…**, **Add captions…**, **Add description**, **Fix colours…**, and **Go to slide** open the window or field where you fix it yourself. Lines that need your judgement have no button.
 
 ![The Accessibility page of Check course. A red line says that a picture has no alt text, another that a slide title is empty](images/check-window.webp)
 

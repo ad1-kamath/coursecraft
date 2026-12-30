@@ -2005,10 +2005,10 @@ pub(crate) fn resolve_theme_text(theme: &Theme) -> Rgba {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Frame {
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) w: f32,
+    pub(crate) h: f32,
 }
 
 impl Frame {
@@ -2488,14 +2488,14 @@ fn all_triggers(slide: &Slide) -> impl Iterator<Item = &crate::Trigger> {
         .filter(|trigger| !trigger.disabled)
 }
 
-fn has_description(object: &Object) -> bool {
+pub(crate) fn has_description(object: &Object) -> bool {
     object
         .description
         .as_deref()
         .is_some_and(|d| !d.trim().is_empty())
 }
 
-fn has_label(object: &Object) -> bool {
+pub(crate) fn has_label(object: &Object) -> bool {
     match &object.kind {
         ObjectKind::Button { label, .. }
         | ObjectKind::Checkbox { label, .. }

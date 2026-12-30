@@ -373,6 +373,17 @@ static REGISTRY: &[Command] = &[
         run: contrast::course_fix_contrast,
     },
     Command {
+        id: "course.fix_accessibility",
+        label: "Fix accessibility issues",
+        menu: "",
+        shortcut: None,
+        params: r#"{"fixes"?: [{"check": string, "slide"?: id, "object"?: id}]}"#,
+        mutates: true,
+        scope: UndoScope::FullCourse,
+        slide_validation: false,
+        run: contrast::course_fix_accessibility,
+    },
+    Command {
         id: "text_style.create",
         label: "New text style",
         menu: "",

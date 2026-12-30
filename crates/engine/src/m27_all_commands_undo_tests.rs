@@ -275,6 +275,10 @@ fn make_table_obj(id: &str) -> Object {
 /// layouts to exist.
 fn fixture_for(id: &str) -> Session {
     let mut s = fixture_session();
+    if id == "course.fix_accessibility" {
+        s.course.scenes[0].slides[0].title = String::new();
+        s = Session::new(s.course.clone());
+    }
     if id == "course.fix_contrast" {
         s.course.scenes[0].slides[0].objects.push(
             serde_json::from_value(json!({
@@ -1553,6 +1557,7 @@ fn command_cases() -> Vec<(&'static str, Json)> {
             json!({ "from": "#112233", "to": "#998877" }),
         ),
         ("course.fix_contrast", json!({})),
+        ("course.fix_accessibility", json!({})),
         (
             "text_style.create",
             json!({ "name": "Body Style", "style": { "size": 16.0 } }),

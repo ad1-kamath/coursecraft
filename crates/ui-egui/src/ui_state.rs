@@ -518,6 +518,10 @@ pub struct CourseUiState {
     pub audit_manual_checks: Vec<String>,
     pub(crate) audit_dirty: bool,
     pub(crate) audit_dirty_since: Option<f64>,
+    /// One-shot focus request for the Object › Accessibility › Description field.
+    pub(crate) focus_a11y_description: bool,
+    /// One-shot focus request for the Slide › General › Title field.
+    pub(crate) focus_slide_title: bool,
     pub show_validation_window: bool,
     /// Check course › Course report groups by slide instead of by issue.
     pub course_report_by_slide: bool,
@@ -830,6 +834,8 @@ impl Default for CourseUiState {
             audit_manual_checks: Vec::new(),
             audit_dirty: false,
             audit_dirty_since: None,
+            focus_a11y_description: false,
+            focus_slide_title: false,
             show_validation_window: false,
             course_report_by_slide: false,
             show_error_history_window: false,

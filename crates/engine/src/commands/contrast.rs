@@ -1,6 +1,8 @@
 //! Readable colours for text that is hard to read.
 
-use coursecraft_course::{ContrastFix, fix_contrast, parse_color};
+use coursecraft_course::{
+    AuditFixRequest, ContrastFix, fix_accessibility, fix_contrast, parse_color,
+};
 use serde_json::{Value as Json, json};
 
 use super::{bad, keep_valid, opt};
@@ -54,5 +56,27 @@ pub(super) fn course_fix_contrast(s: &mut Session, p: &Json) -> Result<Json> {
         "left": s.course.contrast_pairs(),
         "unknown": s.course.contrast_unknown().len(),
         "unchecked": s.course.contrast_unchecked(),
+    }))
+}
+
+/// `course.fix_accessibility {fixes?: [{check, slide?, object?}]}`: apply safe
+/// accessibility fixes (when `fixes` is omitted) or exactly the requested safe
+/// and one-at-a-time fixes in one undo step across all slides, masters and banks.
+pub(super) fn course_fix_accessibility(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "course.fix_accessibility";
+    let before = super::pack::pack_masters(&s.course);
+    let was_valid = s.is_playable();
+    let fixes: Option<Vec<AuditFixRequest>> = opt(C, p, "fixes")?;
+    let done = fix_accessibility(&mut s.course, fixes.as_deref());
+    if done.fixed == 0 {
+        s.skip_undo = true;
+    } else {
+        super::pack::restamp_clean(&before, &mut s.course);
+        keep_valid(s, was_valid)?;
+    }
+    Ok(json!({
+        "fixed": done.fixed,
+        "skipped": done.skipped,
+        "left": s.course.audit().findings,
     }))
 }

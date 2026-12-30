@@ -31,6 +31,8 @@ pub mod alt_text;
 pub mod anim_panel;
 pub mod anim_preview;
 pub mod audio_ai;
+#[cfg(test)]
+mod audit_fix_tests;
 mod autosave_drafts;
 pub mod canvas;
 pub mod clipboard;

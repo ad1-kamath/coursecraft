@@ -88,6 +88,8 @@ pub(super) fn show_object_a11y(
         .as_ref()
         .filter(|s| s.is_custom() && s.slide_id == slide.id && s.object_id == obj.id)
         .and_then(|s| obj.states.iter().find(|state| state.name == s.state_name));
+    let want_focus = editor.ui.focus_a11y_description && !ui.is_sizing_pass();
+    let mut focused_description = false;
     let props = &mut editor.ui.properties;
     let mut bulk_alt = false;
 
@@ -137,6 +139,10 @@ pub(super) fn show_object_a11y(
                     .on_disabled_hover_text(tl!(
                         "Screen readers do not read hover and pressed looks."
                     ));
+                if want_focus && !never_read {
+                    r.request_focus();
+                    focused_description = true;
+                }
                 if let Some(crate::languages::PropertyTranslation::Unit {
                     language,
                     unit_id,
@@ -221,6 +227,9 @@ pub(super) fn show_object_a11y(
         }
     }
 
+    if focused_description {
+        editor.ui.focus_a11y_description = false;
+    }
     if bulk_alt {
         editor.open_alt_text_dialog();
     }

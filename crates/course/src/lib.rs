@@ -16,6 +16,7 @@
 )]
 
 mod audit;
+mod audit_fix;
 mod builtins;
 pub mod button_states;
 pub mod caption_style;
@@ -190,6 +191,12 @@ pub use audit::{
     NORMAL_CONTRAST, Rgba, button_default_style, button_label_color, check_selection_contrast,
     contrast_passes, contrast_ratio, effective_slide_background, is_large_text, legible_ink,
     parse_color, relative_luminance, word_bank_sentence_ink,
+};
+
+pub use audit_fix::{
+    AuditFix, AuditFixKind, AuditFixOutcome, AuditFixRequest, AuditRepair, AuditSkip, AuditTarget,
+    contrast_places as audit_contrast_places, fix_accessibility, safe_audit_fixes,
+    suggest_audit_fix, suggest_audit_fix_for, suggest_audit_fix_with_contrast,
 };
 
 pub use contrast_fix::{
