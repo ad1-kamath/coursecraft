@@ -2267,9 +2267,14 @@ impl<'c> Player<'c> {
             .iter()
             .map(|id| (id.clone(), Clock::default()))
             .collect();
+        let mut object_states = BTreeMap::new();
+        let mut slide_states = BTreeMap::new();
+        run::seed_slide_states(slide, &mut slide_states);
+        object_states.insert(slide.id.clone(), slide_states);
         let st = PlayerState {
             slide: 0,
             variables: start_values::start_values(course, 0),
+            object_states,
             visible_layers,
             layer_clocks,
             ..PlayerState::default()

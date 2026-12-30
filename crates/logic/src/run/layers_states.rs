@@ -5,7 +5,7 @@ use coursecraft_course::{Event, ObjectKind, OtherLayers, QuestionKind, RevisitMo
 use super::{Queue, object_in_timing_window, warn};
 use crate::{Clock, Effect, Player};
 
-pub(super) fn seed_slide_states(slide: &Slide, states: &mut BTreeMap<String, String>) {
+pub(crate) fn seed_slide_states(slide: &Slide, states: &mut BTreeMap<String, String>) {
     for obj in slide
         .objects
         .iter()

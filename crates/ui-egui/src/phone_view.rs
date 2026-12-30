@@ -30,11 +30,12 @@ pub struct PhoneViewState {
     scroll: PhoneScroll,
     scroll_scope: Option<(String, Option<String>)>,
     last_compute: Option<f64>,
-    dirty_last_frame: bool,
-    course_off: bool,
-    slide_off: bool,
-    /// Where the phone picture was drawn last frame.
+    /// Where the phone picture was drawn last frame (unclipped, for slide transforms).
     pub(crate) picture_rect: Option<Rect>,
+    /// The visible portion of the phone picture last frame (clipped to the panel).
+    picture_visible_rect: Option<Rect>,
+    /// The egui layer the phone picture was painted in (to ignore covered popups).
+    picture_layer_id: Option<egui::LayerId>,
     /// How many times the phone layout has been composed (tests and measurements).
     pub(crate) computed: u64,
 }
@@ -53,6 +54,7 @@ struct PhoneKey {
     slide: String,
     layer: Option<String>,
     revision: u64,
+    preview_seq: Option<u64>,
     width_bits: u32,
     theme: coursecraft_course::Theme,
     scroll: (u32, u32),
@@ -126,43 +128,65 @@ fn ensure_frame(
     } else {
         0
     };
-    let course = &editor.session.course;
-    let Some(slide) = course.slide(slide_id) else {
-        return;
-    };
     let revision = editor.session.revision;
-    let state = &mut editor.ui.phone_view;
-    let scope = (slide_id.to_owned(), layer.map(str::to_owned));
-    if state.scroll_scope.as_ref() != Some(&scope) {
-        state.scroll_scope = Some(scope);
-        state.scroll = PhoneScroll::default();
-    }
-    let scroll_bits = (state.scroll.column.to_bits(), state.scroll.sheet.to_bits());
-    let same = state.key.as_ref().is_some_and(|key| {
-        key.slide == slide_id
-            && key.layer.as_deref() == layer
-            && key.revision == revision
-            && key.width_bits == width_bits
-            && key.theme == course.theme
-            && key.scroll == scroll_bits
-    });
-    if same {
-        state.dirty_last_frame = false;
+    let preview_seq = editor.ui.drag_preview.seq_for(revision, slide_id);
+    if editor
+        .ui
+        .drag_preview
+        .slide_for(revision, slide_id)
+        .or_else(|| editor.session.course.play_slide(slide_id))
+        .is_none()
+    {
         return;
     }
-    let elapsed = state.last_compute.map_or(f64::INFINITY, |at| now - at);
-    if state.dirty_last_frame && elapsed < THROTTLE_SECS {
-        ctx.request_repaint_after(Duration::from_secs_f64(
-            (THROTTLE_SECS - elapsed).max(0.001),
-        ));
-        state.dirty_last_frame = true;
-        return;
-    }
+    let scroll = {
+        let course_theme = &editor.session.course.theme;
+        let state = &mut editor.ui.phone_view;
+        let scope = (slide_id.to_owned(), layer.map(str::to_owned));
+        if state.scroll_scope.as_ref() != Some(&scope) {
+            state.scroll_scope = Some(scope);
+            state.scroll = PhoneScroll::default();
+        }
+        let scroll_bits = (state.scroll.column.to_bits(), state.scroll.sheet.to_bits());
+        let same = state.key.as_ref().is_some_and(|key| {
+            key.slide == slide_id
+                && key.layer.as_deref() == layer
+                && key.revision == revision
+                && key.preview_seq == preview_seq
+                && key.width_bits == width_bits
+                && key.theme == *course_theme
+                && key.scroll == scroll_bits
+        });
+        if same {
+            return;
+        }
+        let same_scope_and_scroll = state.key.as_ref().is_some_and(|key| {
+            key.slide == slide_id && key.layer.as_deref() == layer && key.scroll == scroll_bits
+        });
+        let elapsed = state.last_compute.map_or(f64::INFINITY, |at| now - at);
+        if same_scope_and_scroll && state.frame.is_some() && elapsed < THROTTLE_SECS {
+            ctx.request_repaint_after(Duration::from_secs_f64(
+                (THROTTLE_SECS - elapsed).max(0.001),
+            ));
+            return;
+        }
+        state.scroll
+    };
     let layers: Vec<String> = layer.map(|id| vec![id.to_owned()]).unwrap_or_default();
-    let built = compose_phone_view(ctx, course, slide, &layers, state.scroll);
-    state.course_off = course.player.phone_layout != PhoneLayout::Column;
-    state.slide_off =
-        slide.player.as_ref().and_then(|player| player.phone_layout) == Some(PhoneLayout::Scale);
+    let built = {
+        let course = &editor.session.course;
+        let Some(slide) = editor
+            .ui
+            .drag_preview
+            .slide_for(revision, slide_id)
+            .or_else(|| course.play_slide(slide_id))
+        else {
+            return;
+        };
+        compose_phone_view(ctx, course, slide, &layers, scroll)
+    };
+    let theme = editor.session.course.theme.clone();
+    let state = &mut editor.ui.phone_view;
     if let Some(frame) = built {
         state.scroll = frame.scroll;
         state.frame = Some(frame);
@@ -174,16 +198,21 @@ fn ensure_frame(
         slide: slide_id.to_owned(),
         layer: layer.map(str::to_owned),
         revision,
+        preview_seq,
         width_bits,
-        theme: course.theme.clone(),
+        theme,
         scroll: scroll_bits,
     });
     state.last_compute = Some(now);
-    state.dirty_last_frame = true;
     state.computed = state.computed.saturating_add(1);
 }
 
 fn object_id_of(item: &DrawItem) -> Option<String> {
+    if item.hit != Hit::None
+        && let ItemOwner::Object(id) = &item.owner
+    {
+        return Some(id.clone());
+    }
     match &item.hit {
         Hit::Object(id) | Hit::DragItem(id) => Some(id.clone()),
         Hit::TextLink { object, .. } => Some(object.clone()),
@@ -223,56 +252,59 @@ fn pick_click(
 ) -> PhonePick {
     let layout = transform.to_slide_pos(pos);
     let scale = transform.scale();
-    let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
+    let Some(slide) = editor.session.course.play_slide(&editor.selection.slide) else {
         return PhonePick::Clear;
     };
-    let mut question_hit: Option<(&DrawItem, String)> = None;
-    if editor.selection.layer.is_none() && slide.question.is_some() {
-        for item in frame.items.iter().rev() {
-            if item.opacity <= 0.0 || !item_hit_test_scaled(item, layout, scale) {
-                continue;
-            }
-            if matches!(item.visual, Visual::ChoiceRow { .. })
-                && matches!(item.owner, ItemOwner::Object(_))
-            {
-                break;
-            }
-            if let Some(key) = question_key_of(item) {
-                question_hit = Some((item, key));
-                break;
-            }
-        }
-    }
-    let mut object_hit: Option<(&DrawItem, String)> = None;
-    for item in frame.items.iter().rev() {
-        if item.opacity <= 0.0 || matches!(item.visual, Visual::DialogScrim { .. }) {
+    let mut question_hit: Option<(usize, &DrawItem, String)> = None;
+    let mut object_hit: Option<(usize, &DrawItem, String, bool)> = None;
+    for (index, item) in frame.items.iter().enumerate().rev() {
+        if item.opacity <= 0.0 {
             continue;
+        }
+        if matches!(item.visual, Visual::DialogScrim { .. }) {
+            // A modal dialog sheet dims and blocks everything beneath it.
+            break;
         }
         if !item_hit_test_scaled(item, layout, scale) {
             continue;
         }
-        if matches!(item.visual, Visual::ChoiceRow { .. })
-            && let ItemOwner::Object(id) = &item.owner
-        {
-            object_hit = Some((item, id.clone()));
-            break;
+        if object_hit.is_none() {
+            if matches!(item.visual, Visual::ChoiceRow { .. })
+                && let ItemOwner::Object(id) = &item.owner
+                && let Some((_, layer)) = slide.object(id)
+            {
+                object_hit = Some((index, item, id.clone(), layer.is_some()));
+                continue;
+            }
+            if let Some(id) = object_id_of(item)
+                && let Some((_, layer)) = slide.object(&id)
+            {
+                object_hit = Some((index, item, id, layer.is_some()));
+                continue;
+            }
         }
-        if let Some(id) = object_id_of(item)
-            && slide.object(&id).is_some()
-        {
-            object_hit = Some((item, id));
-            break;
+        if question_hit.is_none() && slide.question.is_some() {
+            if matches!(item.visual, Visual::ChoiceRow { .. })
+                && matches!(item.owner, ItemOwner::Object(_))
+            {
+                continue;
+            }
+            if let Some(key) = question_key_of(item) {
+                question_hit = Some((index, item, key));
+            }
         }
     }
-    if let Some((item, key)) = question_hit {
+    if let Some((q_index, q_item, key)) = question_hit {
         let object_wins = object_hit
             .as_ref()
-            .is_some_and(|(object, _)| object.rect.area() < item.rect.area());
+            .is_some_and(|&(o_index, o_item, _, on_layer)| {
+                (on_layer && o_index > q_index) || o_item.rect.area() < q_item.rect.area()
+            });
         if !object_wins {
             return PhonePick::QuestionItem(key);
         }
     }
-    if let Some((_, id)) = object_hit {
+    if let Some((_, _, id, _)) = object_hit {
         return PhonePick::Object(id);
     }
     PhonePick::Clear
@@ -284,7 +316,7 @@ fn apply_pick(editor: &mut Editor, pick: PhonePick) {
             if let Some((object, layer)) = editor
                 .session
                 .course
-                .slide(&editor.selection.slide)
+                .play_slide(&editor.selection.slide)
                 .and_then(|slide| slide.object(&id))
                 .map(|(object, layer)| (object.id.clone(), layer.map(str::to_owned)))
             {
@@ -297,12 +329,11 @@ fn apply_pick(editor: &mut Editor, pick: PhonePick) {
             }
         }
         PhonePick::QuestionItem(key) => {
-            if editor.selection.layer.is_none() {
-                editor.selection.clear_objects();
-                editor.ui.group_focus = None;
-                editor.ui.question.item_slide = editor.selection.slide.clone();
-                editor.ui.question.selected_item = Some(key);
-            }
+            editor.selection.layer = None;
+            editor.selection.clear_objects();
+            editor.ui.group_focus = None;
+            editor.ui.question.item_slide = editor.selection.slide.clone();
+            editor.ui.question.selected_item = Some(key);
         }
         PhonePick::Clear => {
             editor.selection.clear_objects();
@@ -386,8 +417,11 @@ fn paint_picture(
     let frame = editor.ui.phone_view.frame.as_ref()?;
     let transform = SlideTransform::fit(picture_rect, frame.size)?;
     let course = &editor.session.course;
-    let slide_bg = course
-        .slide(slide_id)
+    let slide_bg = editor
+        .ui
+        .drag_preview
+        .slide_for(editor.session.revision, slide_id)
+        .or_else(|| course.play_slide(slide_id))
         .map(|slide| course.slide_background(slide));
     let source = crate::MemoryMediaSource::from_store(&editor.media);
     paint_with_clip(
@@ -426,7 +460,8 @@ fn paint_picture(
     click_at.map(|pos| pick_click(editor, frame, &transform, pos))
 }
 
-/// A wheel over the phone picture scrolls the column, not the panel.
+/// A wheel over the phone picture scrolls the column while it has room to move;
+/// otherwise the wheel stays with the outer panel scroll area.
 fn scroll_phone_with_wheel(
     editor: &mut Editor,
     ctx: &egui::Context,
@@ -437,16 +472,13 @@ fn scroll_phone_with_wheel(
     }
     let state = &editor.ui.phone_view;
     let frame = state.frame.as_ref()?;
-    if !frame.column || frame.stage.is_none() {
-        return None;
-    }
+    let stage = frame.stage.as_ref().filter(|_| frame.column)?;
     let rect = state.picture_rect?;
     let scale = (rect.width() / frame.size.w as f32).max(1.0e-6);
     let page = rect.height() * 0.9;
     let mut by = 0.0;
-    let mut consumed = false;
-    ctx.input_mut(|i| {
-        i.events.retain(|event| {
+    ctx.input(|i| {
+        for event in &i.events {
             if let Event::MouseWheel {
                 unit,
                 delta,
@@ -462,51 +494,93 @@ fn scroll_phone_with_wheel(
                     egui::MouseWheelUnit::Page => page,
                 };
                 by -= delta.y * step / scale;
-                consumed = true;
-                return false;
             }
-            true
-        });
-        if consumed {
-            i.smooth_scroll_delta = egui::Vec2::ZERO;
         }
     });
-    if consumed && by.is_finite() && by != 0.0 {
-        frame.stage.as_ref().map(|stage| stage.scrolled(by))
-    } else {
-        None
+    if !by.is_finite() || by == 0.0 {
+        return None;
     }
+    let next = stage.scrolled(by);
+    if next == state.scroll {
+        return None;
+    }
+    ctx.input_mut(|i| {
+        i.events.retain(|event| {
+            !matches!(
+                event,
+                Event::MouseWheel { modifiers, .. } if !modifiers.ctrl && !modifiers.command
+            )
+        });
+        i.smooth_scroll_delta = egui::Vec2::ZERO;
+    });
+    Some(next)
 }
 
 fn selected_controls(editor: &mut Editor, ui: &mut Ui, slide_id: &str) {
-    let Some(selected_id) = editor.selection.object.clone() else {
+    let selected_ids = editor.selection.ids();
+    if selected_ids.is_empty() {
         return;
-    };
-    let Some((phone, object_id)) = editor
+    }
+    let selected_objects: Vec<(String, PhoneObject)> = editor
         .session
         .course
-        .slide(slide_id)
-        .and_then(|slide| slide.object(&selected_id))
-        .map(|(object, _)| (object.phone.unwrap_or_default(), object.id.clone()))
-    else {
+        .play_slide(slide_id)
+        .map(|slide| {
+            selected_ids
+                .iter()
+                .filter_map(|id| {
+                    slide
+                        .object(id)
+                        .map(|(object, _)| (object.id.clone(), object.phone.unwrap_or_default()))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    if selected_objects.is_empty() {
         return;
-    };
-    let (can_up, can_down, column) = {
+    }
+    let single_block_selection = selected_objects.len() == 1 || editor.selection_is_one_group();
+    let (wanted, has_fallback, column, move_target, neighbors) = {
         let state = &editor.ui.phone_view;
         match state.frame.as_ref() {
             Some(frame) => {
-                let (up, down) = frame.block_neighbors(&object_id).unwrap_or((false, false));
-                (up, down, frame.column)
+                let target = if single_block_selection {
+                    selected_objects
+                        .iter()
+                        .find_map(|(id, _)| frame.block_neighbors(id).map(|nb| (id.clone(), nb)))
+                } else {
+                    None
+                };
+                let (move_id, nb) = match target {
+                    Some((id, nb)) => (Some(id), Some(nb)),
+                    None => (None, None),
+                };
+                (
+                    frame.wanted,
+                    frame.fallback.is_some(),
+                    frame.column,
+                    move_id,
+                    nb,
+                )
             }
-            None => (false, false, false),
+            None => (false, false, false, None, None),
         }
     };
+    let (can_up, can_down) = neighbors.unwrap_or((false, false));
+    let unhidden: Vec<(String, PhoneObject)> = selected_objects
+        .iter()
+        .filter(|(_, phone)| !phone.hide)
+        .cloned()
+        .collect();
     let mut hide = false;
     let mut move_direction: Option<&'static str> = None;
     ui.horizontal_wrapped(|ui| {
         let hide_button = ui
-            .add_enabled(!phone.hide, egui::Button::new(tl!("Hide on phones")))
-            .on_disabled_hover_text(tl!("This object is hidden on phones"));
+            .add_enabled(
+                !unhidden.is_empty(),
+                egui::Button::new(tl!("Hide on phones")),
+            )
+            .on_disabled_hover_text(tl!("Already hidden on phones"));
         if hide_button.clicked() {
             hide = true;
         }
@@ -515,29 +589,64 @@ fn selected_controls(editor: &mut Editor, ui: &mut Ui, slide_id: &str) {
                 .on_disabled_hover_text(tip)
                 .clicked()
         };
-        let reason = if !column {
-            tl!("Turn on Phone layout to move blocks")
-        } else {
-            tl!("Already at the end of the column")
+        let reason_for = |at_end_tip: &'static str| {
+            if !wanted {
+                tl!("Turn on Phone layout to move blocks")
+            } else if has_fallback || !column {
+                tl!("This slide shows whole on a phone")
+            } else if !single_block_selection {
+                tl!("Select one object to move it")
+            } else if neighbors.is_none() {
+                tl!("This object is not in the phone column")
+            } else {
+                at_end_tip
+            }
         };
-        if move_button(ui, tl!("Move up"), column && can_up, reason) {
+        if move_button(
+            ui,
+            tl!("Move up"),
+            column && can_up,
+            reason_for(tl!("Already at the top of the column")),
+        ) {
             move_direction = Some("up");
         }
-        if move_button(ui, tl!("Move down"), column && can_down, reason) {
+        if move_button(
+            ui,
+            tl!("Move down"),
+            column && can_down,
+            reason_for(tl!("Already at the bottom of the column")),
+        ) {
             move_direction = Some("down");
         }
     });
-    if hide {
-        let next = PhoneObject {
-            hide: true,
-            ..phone
-        };
-        editor.run(
-            "object.update",
-            json!({ "slide": slide_id, "object": object_id, "phone": phone_json(next) }),
-        );
+    if hide && !unhidden.is_empty() {
+        if let [(object_id, phone)] = unhidden.as_slice() {
+            let next = PhoneObject {
+                hide: true,
+                ..*phone
+            };
+            editor.run(
+                "object.update",
+                json!({ "slide": slide_id, "object": object_id, "phone": phone_json(next) }),
+            );
+        } else {
+            let steps: Vec<(String, Json)> = unhidden
+                .into_iter()
+                .map(|(object_id, phone)| {
+                    let next = PhoneObject {
+                        hide: true,
+                        ..phone
+                    };
+                    (
+                        "object.update".to_owned(),
+                        json!({ "slide": slide_id, "object": object_id, "phone": phone_json(next) }),
+                    )
+                })
+                .collect();
+            editor.run_batch(&steps);
+        }
     }
-    if let Some(direction) = move_direction {
+    if let (Some(direction), Some(object_id)) = (move_direction, move_target) {
         let mut params = json!({
             "slide": slide_id,
             "object": object_id,
@@ -558,10 +667,14 @@ fn show_why(editor: &mut Editor, ui: &mut Ui, slide_id: &str) {
             None => (false, None),
         }
     };
-    let (course_off, slide_off) = {
-        let state = &editor.ui.phone_view;
-        (state.course_off, state.slide_off)
-    };
+    let course_off = editor.session.course.player.phone_layout != PhoneLayout::Column;
+    let slide_off = editor
+        .session
+        .course
+        .play_slide(slide_id)
+        .and_then(|slide| slide.player.as_ref())
+        .and_then(|player| player.phone_layout)
+        == Some(PhoneLayout::Scale);
     if !wanted {
         ui.label(tl!(
             "Phone layout is off, so this slide shows whole on a phone."
@@ -592,7 +705,7 @@ fn show_why(editor: &mut Editor, ui: &mut Ui, slide_id: &str) {
 }
 
 fn hidden_objects(editor: &Editor, slide_id: &str) -> Vec<(String, String)> {
-    let Some(slide) = editor.session.course.slide(slide_id) else {
+    let Some(slide) = editor.session.course.play_slide(slide_id) else {
         return Vec::new();
     };
     slide
@@ -613,7 +726,13 @@ fn hidden_objects(editor: &Editor, slide_id: &str) -> Vec<(String, String)> {
 
 /// Draw the Phone view panel body.
 pub fn show(editor: &mut Editor, ui: &mut Ui) {
+    let clear_picture = |editor: &mut Editor| {
+        editor.ui.phone_view.picture_rect = None;
+        editor.ui.phone_view.picture_visible_rect = None;
+        editor.ui.phone_view.picture_layer_id = None;
+    };
     if editor.ui.master_view {
+        clear_picture(editor);
         panel_note(
             ui,
             tl!(
@@ -623,17 +742,49 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
         return;
     }
     let slide_id = editor.selection.slide.clone();
-    if editor.session.course.slide(&slide_id).is_none() {
+    if editor.ui.feedback_layouts_view || editor.session.course.is_feedback_layouts(&slide_id) {
+        clear_picture(editor);
+        panel_note(
+            ui,
+            tl!(
+                "Phone view shows slides, not feedback layouts. Leave Feedback Master to see a slide on a phone."
+            ),
+        );
+        return;
+    }
+    if editor.session.course.component(&slide_id).is_some() {
+        clear_picture(editor);
+        panel_note(
+            ui,
+            tl!("Phone view shows slides, not components. Select a slide to see it on a phone."),
+        );
+        return;
+    }
+    let Some(slide) = editor.session.course.play_slide(&slide_id) else {
+        clear_picture(editor);
         panel_note(ui, tl!("Select a slide to see it on a phone."));
+        return;
+    };
+    if slide.draw.is_some() {
+        clear_picture(editor);
+        panel_note(
+            ui,
+            tl!(
+                "This slide draws questions from a question bank. Select a slide in the bank to see it on a phone."
+            ),
+        );
         return;
     }
     let now = ui.input(|i| i.time);
     let hovered_phone = {
         let state = &editor.ui.phone_view;
-        ui.input(|i| {
+        ui.input(|i| i.pointer.hover_pos()).is_some_and(|pos| {
             state
-                .picture_rect
-                .is_some_and(|rect| i.pointer.hover_pos().is_some_and(|pos| rect.contains(pos)))
+                .picture_visible_rect
+                .is_some_and(|rect| rect.is_positive() && rect.contains(pos))
+                && state
+                    .picture_layer_id
+                    .is_none_or(|layer| ui.ctx().layer_id_at(pos) == Some(layer))
         })
     };
     if let Some(next) = scroll_phone_with_wheel(editor, ui.ctx(), hovered_phone) {
@@ -664,11 +815,13 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
                         Sense::click(),
                     );
                     editor.ui.phone_view.picture_rect = Some(picture_rect);
+                    editor.ui.phone_view.picture_visible_rect =
+                        Some(picture_rect.intersect(ui.clip_rect()));
+                    editor.ui.phone_view.picture_layer_id = Some(ui.layer_id());
                     let selected_objects = editor.selection.ids();
-                    let selected_item = editor
-                        .selection
-                        .object
-                        .is_none()
+                    let selected_item = (editor.selection.object.is_none()
+                        && editor.selection.layer.is_none()
+                        && editor.ui.question.item_slide == slide_id)
                         .then(|| editor.ui.question.selected_item.clone())
                         .flatten();
                     let pick = paint_picture(
@@ -700,7 +853,7 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
                             let phone = editor
                                 .session
                                 .course
-                                .slide(&slide_id)
+                                .play_slide(&slide_id)
                                 .and_then(|slide| slide.object(&id))
                                 .and_then(|(object, _)| object.phone)
                                 .unwrap_or_default();

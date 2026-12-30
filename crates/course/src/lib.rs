@@ -311,8 +311,8 @@ pub use phone_layout::{
     PHONE_WINDOW_POINTS, PhoneBlock, PhoneBlockKind, PhoneFallback, PhoneMetrics, PhonePlaced,
     PhonePlan, PhoneSheet, PhoneWhy, is_phone_window, phone_bad_orders, phone_beside_slide,
     phone_column_wanted, phone_fallback, phone_hidden_videos, phone_hidden_way_on, phone_plan,
-    phone_plan_at_rest, phone_plan_natural_at_rest, phone_small_text, phone_tight_labels,
-    place_blocks,
+    phone_plan_at_rest, phone_plan_natural_at_rest, phone_plan_prejoin_at_rest,
+    phone_plan_prejoin_natural_at_rest, phone_small_text, phone_tight_labels, place_blocks,
 };
 pub use player_labels::{player_label, player_label_language};
 pub use player_settings::{

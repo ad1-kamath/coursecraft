@@ -638,3 +638,415 @@ fn phone_view_measure_200_objects_in_a_300_slide_course() {
         "phone view 200 objects / 300 slides: compose {compose_ms:.3} ms (again {compose_ms_2:.3} ms), idle frame {idle_per_frame:.3} ms, edit + recompute frame {edit_frame:.3} ms"
     );
 }
+
+#[test]
+fn phone_view_interactive_group_respects_initial_state_and_click_selects_group() {
+    let mut visible_member = text("vg1", "Visible group", 80.0, 40.0, 400.0, 50.0);
+    visible_member["group"] = json!("g_vis");
+    let mut visible_member2 = text("vg2", "Visible group 2", 80.0, 100.0, 400.0, 50.0);
+    visible_member2["group"] = json!("g_vis");
+    let mut hidden_member = text("hg1", "Hidden group", 80.0, 220.0, 400.0, 50.0);
+    hidden_member["group"] = json!("g_hid");
+
+    let c = course_with(
+        json!({ "phone_layout": "column" }),
+        json!({
+            "groups": [
+                { "id": "g_vis", "name": "Visible Group", "interactive": true },
+                { "id": "g_hid", "name": "Hidden Group", "interactive": true, "initial_state": "hidden" }
+            ]
+        }),
+        json!([
+            visible_member,
+            visible_member2,
+            hidden_member,
+            text("other", "Other text", 80.0, 340.0, 400.0, 50.0)
+        ]),
+    );
+    let mut h = harness(c);
+    open_phone(&mut h);
+    let frame = h.editor.ui.phone_view.frame().expect("frame").clone();
+    assert!(
+        !frame
+            .items
+            .iter()
+            .any(|item| item.owner == ItemOwner::Object("hg1".to_owned()) && item.opacity > 0.0),
+        "an interactive group starting hidden must not draw in Phone view"
+    );
+    click_item(&mut h, |item| {
+        item.owner == ItemOwner::Object("vg1".to_owned()) && item.opacity > 0.0
+    });
+    assert_eq!(
+        h.editor.selection.object.as_deref(),
+        Some("vg1"),
+        "clicking an interactive group in Phone view must select it"
+    );
+    assert!(h.editor.selection.contains("vg2"));
+}
+
+#[test]
+fn phone_view_wheel_does_not_steal_outside_clipped_picture_and_scrolls_panel_at_limit() {
+    // Tall phone column in a short window so the phone picture is clipped at the bottom
+    // of the Phone view panel (above Slide Layers).
+    let mut objects = Vec::new();
+    for n in 0..8 {
+        let words = format!("Paragraph {n} with enough words to wrap on a narrow phone column. ")
+            .repeat(10);
+        objects.push(text(
+            &format!("p{n}"),
+            &words,
+            80.0,
+            20.0 + n as f32 * 85.0,
+            1000.0,
+            60.0,
+        ));
+    }
+    let mut h = TestHarness::new_with_size(phone_course(Value::Array(objects)), (1300.0, 680.0));
+    h.editor.ui.dock.enabled = true;
+    h.editor.ui.ribbon.visible = true;
+    h.editor.selection = crate::Selection::new("s1");
+    frames(&mut h, 3);
+    open_phone(&mut h);
+
+    let panel_rect = phone_rect(&h);
+    let picture = h.editor.ui.phone_view.picture_rect.expect("picture");
+    assert!(
+        picture.bottom() > panel_rect.bottom() + 10.0,
+        "test setup needs picture extending past panel bottom: picture {picture:?}, panel {panel_rect:?}"
+    );
+    let below_panel = egui::pos2(panel_rect.center().x, panel_rect.bottom() + 20.0);
+    assert!(picture.contains(below_panel));
+    h.frame(vec![Event::PointerMoved(below_panel)]);
+    h.idle_frame();
+    h.frame(vec![Event::MouseWheel {
+        unit: MouseWheelUnit::Line,
+        delta: vec2(0.0, -4.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: Modifiers::NONE,
+    }]);
+    h.idle_frame();
+    h.idle_frame();
+    let scroll_after = h.editor.ui.phone_view.frame().expect("frame").scroll.column;
+    assert_eq!(
+        scroll_after, 0.0,
+        "scrolling below the Phone view panel must not steal wheel events to scroll Phone view"
+    );
+
+    // On a short slide with a hidden object below the picture, scrolling down over the
+    // phone picture (when the column itself cannot scroll) must scroll the panel to reveal Show.
+    let mut hidden_b = text("b", "Hidden", 80.0, 140.0, 400.0, 50.0);
+    hidden_b["phone"] = json!({ "hide": true });
+    let mut h = TestHarness::new_with_size(
+        phone_course(json!([
+            text("a", "Short text", 80.0, 40.0, 400.0, 50.0),
+            hidden_b
+        ])),
+        (1300.0, 680.0),
+    );
+    h.editor.ui.dock.enabled = true;
+    h.editor.ui.ribbon.visible = true;
+    h.editor.selection = crate::Selection::new("s1");
+    frames(&mut h, 3);
+    open_phone(&mut h);
+    let panel_rect = phone_rect(&h);
+    let inside_visible_picture = egui::pos2(
+        panel_rect.center().x,
+        (panel_rect.top() + panel_rect.bottom()) * 0.5,
+    );
+    assert!(
+        h.find_text_in("Show", panel_rect).is_none(),
+        "Show starts scrolled below the fold"
+    );
+    for _ in 0..4 {
+        h.scroll_over(inside_visible_picture, -200.0);
+    }
+    frames(&mut h, 2);
+    assert!(
+        h.find_text_in("Show", panel_rect).is_some(),
+        "wheel over a non-scrolling phone picture must scroll the panel to reveal Show"
+    );
+}
+
+#[test]
+fn phone_view_hide_on_phones_hides_whole_selected_group_in_one_undo_step() {
+    let mut g1 = text("g1", "Group part 1", 80.0, 40.0, 400.0, 50.0);
+    g1["group"] = json!("grp");
+    let mut g2 = text("g2", "Group part 2", 80.0, 110.0, 400.0, 50.0);
+    g2["group"] = json!("grp");
+    let c = course_with(
+        json!({ "phone_layout": "column" }),
+        json!({ "groups": [{ "id": "grp", "name": "My Group" }] }),
+        json!([g1, g2, text("other", "Other", 80.0, 260.0, 400.0, 50.0)]),
+    );
+    let mut h = harness(c);
+    open_phone(&mut h);
+    click_item(&mut h, |item| {
+        item.owner == ItemOwner::Object("g1".to_owned()) && item.opacity > 0.0
+    });
+    assert!(h.editor.selection.contains("g1"));
+    assert!(h.editor.selection.contains("g2"));
+    click_phone_text(&mut h, "Hide on phones");
+    let hidden = |h: &TestHarness, id: &str| {
+        h.editor
+            .session
+            .course
+            .slide("s1")
+            .and_then(|slide| slide.object(id))
+            .and_then(|(object, _)| object.phone)
+            .is_some_and(|phone| phone.hide)
+    };
+    assert!(hidden(&h, "g1"), "g1 hidden");
+    assert!(hidden(&h, "g2"), "g2 in the same group must also be hidden");
+    assert!(h.editor.run("edit.undo", json!({})).is_some());
+    assert!(!hidden(&h, "g1"), "one undo restores g1");
+    assert!(!hidden(&h, "g2"), "one undo restores g2");
+}
+
+#[test]
+fn phone_view_handles_feedback_master_component_draw_slide_and_bank_slide() {
+    let c: Course = serde_json::from_value(json!({
+        "schema_version": 1,
+        "id": "phone-view-special",
+        "title": "Phone view special",
+        "slide_size": { "w": 1280, "h": 720 },
+        "player": { "phone_layout": "column" },
+        "scenes": [{
+            "id": "scene1",
+            "title": "Scene 1",
+            "slides": [
+                {
+                    "id": "s1",
+                    "title": "Slide 1",
+                    "duration_ms": 5000,
+                    "objects": [text("a", "Alpha", 80.0, 40.0, 400.0, 50.0)]
+                },
+                {
+                    "id": "s_draw",
+                    "title": "Draw",
+                    "duration_ms": 5000,
+                    "draw": { "bank": "bank1", "count": 1 }
+                }
+            ]
+        }],
+        "banks": [{
+            "id": "bank1",
+            "title": "Bank 1",
+            "slides": [{
+                "id": "bs1",
+                "title": "Bank Slide",
+                "duration_ms": 5000,
+                "objects": [
+                    text("ba", "Bank Alpha", 80.0, 40.0, 400.0, 50.0),
+                    text("bb", "Bank Beta", 80.0, 140.0, 400.0, 50.0)
+                ]
+            }]
+        }],
+        "feedback_layouts": {
+            "id": "fb1",
+            "title": "Feedback Master",
+            "duration_ms": 5000,
+            "objects": [text("fa", "Feedback", 80.0, 40.0, 400.0, 50.0)]
+        },
+        "components": [{
+            "id": "comp1",
+            "title": "Component 1",
+            "duration_ms": 5000,
+            "objects": [text("ca", "Component", 80.0, 40.0, 400.0, 50.0)]
+        }]
+    }))
+    .expect("valid course");
+
+    let mut h = harness(c);
+    // Feedback Master: nothing to show, zero recomputes.
+    h.editor.ui.feedback_layouts_view = true;
+    h.editor.selection = crate::Selection::new("fb1");
+    open_phone(&mut h);
+    assert_eq!(h.editor.ui.phone_view.computed, 0);
+    assert!(h.find_text_in("Hide on phones", phone_rect(&h)).is_none());
+
+    // Component: nothing to show, zero recomputes.
+    h.editor.ui.feedback_layouts_view = false;
+    h.editor.selection = crate::Selection::new("comp1");
+    frames(&mut h, 2);
+    assert_eq!(h.editor.ui.phone_view.computed, 0);
+
+    // Draw slide: explains it draws from a bank instead of claiming "nothing but a background".
+    h.editor.selection = crate::Selection::new("s_draw");
+    frames(&mut h, 2);
+    assert_eq!(h.editor.ui.phone_view.computed, 0);
+    assert!(h.find_text_containing("question bank").is_some());
+
+    // Bank slide: renders and works normally.
+    h.editor.selection = crate::Selection::new("bs1");
+    frames(&mut h, 2);
+    assert!(h.editor.ui.phone_view.computed >= 1);
+    assert!(h.editor.ui.phone_view.frame().expect("bank frame").column);
+}
+
+#[test]
+fn phone_view_throttles_alternating_frame_edits_and_updates_immediately_on_slide_switch() {
+    let c: Course = serde_json::from_value(json!({
+        "schema_version": 1,
+        "id": "phone-view-throttle",
+        "title": "Throttle",
+        "slide_size": { "w": 1280, "h": 720 },
+        "player": { "phone_layout": "column" },
+        "scenes": [{
+            "id": "scene1",
+            "title": "Scene 1",
+            "slides": [
+                {
+                    "id": "s1",
+                    "title": "Slide 1",
+                    "duration_ms": 5000,
+                    "objects": [text("a", "Slide one", 80.0, 40.0, 400.0, 50.0)]
+                },
+                {
+                    "id": "s2",
+                    "title": "Slide 2",
+                    "duration_ms": 5000,
+                    "objects": [text("b", "Slide two", 80.0, 40.0, 400.0, 50.0)]
+                }
+            ]
+        }]
+    }))
+    .expect("valid course");
+    let mut h = harness(c);
+    open_phone(&mut h);
+    h.advance_time(0.2);
+    frames(&mut h, 1);
+    let base = h.editor.ui.phone_view.computed;
+
+    // Alternating edit / idle frames (30Hz) within < 100ms must still be throttled.
+    for n in 0..3 {
+        h.editor
+            .run(
+                "object.update",
+                json!({ "slide": "s1", "object": "a", "name": format!("Alt {n}") }),
+            )
+            .expect("rename");
+        frames(&mut h, 1);
+        frames(&mut h, 1); // idle frame between edits
+    }
+    assert!(
+        h.editor.ui.phone_view.computed <= base + 1,
+        "alternating 30Hz edits must stay throttled: {} vs base {base}",
+        h.editor.ui.phone_view.computed
+    );
+
+    // Switching to another slide right after an edit must update immediately, not show Slide 1.
+    h.editor.selection = crate::Selection::new("s2");
+    frames(&mut h, 1);
+    let frame = h.editor.ui.phone_view.frame().expect("s2 frame");
+    assert!(
+        frame
+            .items
+            .iter()
+            .any(|item| item.owner == ItemOwner::Object("b".to_owned())),
+        "switching slides must immediately show the new slide's frame"
+    );
+}
+
+#[test]
+fn phone_view_clicks_question_with_non_hiding_layer_and_works_in_rtl_narrow_window() {
+    let q_course = course_with(
+        json!({ "phone_layout": "column" }),
+        json!({
+            "question": {
+                "kind": "multiple_choice",
+                "prompt": "Pick one",
+                "choices": [
+                    { "id": "c1", "text": "First answer", "correct": true },
+                    { "id": "c2", "text": "Second answer", "correct": false }
+                ]
+            },
+            "layers": [{
+                "id": "hint",
+                "name": "Hint",
+                "hide_base_objects": false,
+                "objects": [text("hint_text", "A small hint", 80.0, 620.0, 300.0, 40.0)]
+            }]
+        }),
+        json!([]),
+    );
+    let mut h = harness(q_course);
+    h.editor.selection.layer = Some("hint".to_owned());
+    open_phone(&mut h);
+    click_item(&mut h, |item| matches!(item.visual, Visual::Prompt { .. }));
+    assert_eq!(
+        h.editor.selection.layer, None,
+        "clicking visible question prompt switches to base layer"
+    );
+    assert_eq!(
+        h.editor.ui.question.selected_item.as_deref(),
+        Some("qi:prompt")
+    );
+
+    // RTL course in a narrow window.
+    let rtl_course: Course = serde_json::from_value(json!({
+        "schema_version": 1,
+        "id": "phone-view-rtl",
+        "title": "RTL",
+        "language": "ar",
+        "slide_size": { "w": 1280, "h": 720 },
+        "player": { "phone_layout": "column" },
+        "scenes": [{
+            "id": "scene1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "s1",
+                "title": "Slide 1",
+                "duration_ms": 5000,
+                "objects": [
+                    text("right_col", "العمود الأيمن", 700.0, 60.0, 480.0, 50.0),
+                    text("left_col", "العمود الأيسر", 80.0, 60.0, 480.0, 50.0)
+                ]
+            }]
+        }]
+    }))
+    .expect("rtl course");
+    let mut h = TestHarness::new_with_size(rtl_course, (960.0, 640.0));
+    h.editor.ui.dock.enabled = true;
+    h.editor.ui.ribbon.visible = true;
+    h.editor.selection = crate::Selection::new("s1");
+    frames(&mut h, 3);
+    open_phone(&mut h);
+    let frame = h.editor.ui.phone_view.frame().expect("rtl frame").clone();
+    assert!(frame.column);
+    let rect_of = |id: &str| {
+        frame
+            .items
+            .iter()
+            .find(|item| item.owner == ItemOwner::Object(id.to_owned()) && item.opacity > 0.0)
+            .expect(id)
+            .rect
+    };
+    assert!(
+        rect_of("right_col").top() < rect_of("left_col").top(),
+        "RTL puts the right column above the left column"
+    );
+    click_item(&mut h, |item| {
+        item.owner == ItemOwner::Object("left_col".to_owned()) && item.opacity > 0.0
+    });
+    assert_eq!(h.editor.selection.object.as_deref(), Some("left_col"));
+    click_phone_text(&mut h, "Move up");
+    let frame = h
+        .editor
+        .ui
+        .phone_view
+        .frame()
+        .expect("rtl frame after move");
+    let rect_of = |id: &str| {
+        frame
+            .items
+            .iter()
+            .find(|item| item.owner == ItemOwner::Object(id.to_owned()) && item.opacity > 0.0)
+            .expect(id)
+            .rect
+    };
+    assert!(
+        rect_of("left_col").top() < rect_of("right_col").top(),
+        "Move up swaps them in RTL too"
+    );
+}

@@ -21,6 +21,7 @@ mod tracking;
 mod video_watch;
 mod visited_objects;
 
+pub(crate) use layers_states::seed_slide_states;
 pub use menu::{MenuRow, MenuTarget};
 
 pub use follow_ups::watches_media_time;

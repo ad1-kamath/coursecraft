@@ -327,6 +327,8 @@ struct Maker<'a> {
     linked: HashMap<usize, PhoneWhy>,
     /// Whether the author's places on phones move blocks.
     respect_orders: bool,
+    /// Whether `keep_with_next` joins adjacent blocks into one.
+    join_kept: bool,
 }
 
 /// The plain text sizes of an object, the smallest of them.
@@ -458,7 +460,7 @@ fn reach(object: &Object) -> Option<Area> {
 /// reader.
 #[must_use]
 pub fn phone_beside_slide(course: &Course, object: &Object) -> bool {
-    let maker = Maker::new(course, true);
+    let maker = Maker::new(course, true, true);
     let window = Area {
         x0: 0.0,
         y0: 0.0,
@@ -496,7 +498,7 @@ impl Groups {
 }
 
 impl<'a> Maker<'a> {
-    fn new(course: &Course, respect_orders: bool) -> Self {
+    fn new(course: &Course, respect_orders: bool, join_kept: bool) -> Self {
         let size = course.slide_size;
         Self {
             slide_size: (size.w.max(1) as f32, size.h.max(1) as f32),
@@ -509,6 +511,7 @@ impl<'a> Maker<'a> {
             links: Vec::new(),
             linked: HashMap::new(),
             respect_orders,
+            join_kept,
         }
     }
 
@@ -845,6 +848,10 @@ impl<'a> Maker<'a> {
             blocks
         };
 
+        if !self.join_kept {
+            return blocks.into_iter().map(|(block, _)| block).collect();
+        }
+
         let mut out: Vec<PhoneBlock> = Vec::with_capacity(blocks.len());
         let mut keep = false;
         for (block, keys) in blocks {
@@ -1044,19 +1051,84 @@ pub fn phone_plan(
     layers: &[&str],
     shown: &dyn Fn(&Object) -> bool,
 ) -> PhonePlan {
-    phone_plan_with_orders(course, slide, layers, shown, true)
+    phone_plan_with_orders(course, slide, layers, shown, true, true)
 }
 
-/// [`phone_plan`] for a slide at its first state: the objects that start hidden take no room.
+/// Whether `object` shows on `slide` at rest when `layers` are open, matching `takes_room`
+/// in `Player::at_rest`: objects (or their interactive group) starting hidden, and base
+/// objects hidden by an open layer, take no room.
+fn shows_at_rest(slide: &Slide, layers: &[&str], object: &Object) -> bool {
+    if !shows_at_start(slide, object) {
+        return false;
+    }
+    if slide.objects.iter().any(|base| base.id == object.id)
+        && layers.iter().any(|id| {
+            slide
+                .layer(id)
+                .is_some_and(|layer| layer.hides_base_object(&object.id))
+        })
+    {
+        return false;
+    }
+    true
+}
+
+/// [`phone_plan`] for a slide at its first state: the objects that start hidden, and base
+/// objects hidden by an open layer, take no room.
 #[must_use]
 pub fn phone_plan_at_rest(course: &Course, slide: &Slide, layers: &[&str]) -> PhonePlan {
-    phone_plan_with_orders(course, slide, layers, &|o| shows_at_start(slide, o), true)
+    phone_plan_with_orders(
+        course,
+        slide,
+        layers,
+        &|o| shows_at_rest(slide, layers, o),
+        true,
+        true,
+    )
 }
 
 /// The blocks of [`phone_plan_at_rest`] before the author's places on phones move them.
 #[must_use]
 pub fn phone_plan_natural_at_rest(course: &Course, slide: &Slide, layers: &[&str]) -> PhonePlan {
-    phone_plan_with_orders(course, slide, layers, &|o| shows_at_start(slide, o), false)
+    phone_plan_with_orders(
+        course,
+        slide,
+        layers,
+        &|o| shows_at_rest(slide, layers, o),
+        false,
+        true,
+    )
+}
+
+/// The blocks of [`phone_plan_at_rest`] before `keep_with_next` joins adjacent blocks.
+#[must_use]
+pub fn phone_plan_prejoin_at_rest(course: &Course, slide: &Slide, layers: &[&str]) -> PhonePlan {
+    phone_plan_with_orders(
+        course,
+        slide,
+        layers,
+        &|o| shows_at_rest(slide, layers, o),
+        true,
+        false,
+    )
+}
+
+/// The blocks of [`phone_plan_at_rest`] before places on phones move them and before
+/// `keep_with_next` joins adjacent blocks.
+#[must_use]
+pub fn phone_plan_prejoin_natural_at_rest(
+    course: &Course,
+    slide: &Slide,
+    layers: &[&str],
+) -> PhonePlan {
+    phone_plan_with_orders(
+        course,
+        slide,
+        layers,
+        &|o| shows_at_rest(slide, layers, o),
+        false,
+        false,
+    )
 }
 
 fn phone_plan_with_orders(
@@ -1065,8 +1137,9 @@ fn phone_plan_with_orders(
     layers: &[&str],
     shown: &dyn Fn(&Object) -> bool,
     respect_orders: bool,
+    join_kept: bool,
 ) -> PhonePlan {
-    let mut maker = Maker::new(course, respect_orders);
+    let mut maker = Maker::new(course, respect_orders, join_kept);
     let size = maker.slide_size;
     let shows =
         |o: &&Object| !o.is_placeholder() && !o.phone.is_some_and(|phone| phone.hide) && shown(o);
