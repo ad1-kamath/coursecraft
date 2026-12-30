@@ -637,3 +637,231 @@ fn stagger_caps_hostile_numbers_and_a_no_op_keeps_no_undo_step() {
     assert_eq!(start_of(&result, "b"), 500);
     assert_eq!(quiet.undo_len(), history, "already in place: no undo step");
 }
+
+#[test]
+fn stagger_works_on_slide_masters_and_question_bank_slides_in_one_undo_step() {
+    let mut s = Session::blank("MasterAndBank");
+    let master_id = ok(&mut s, "master.add", json!({ "title": "Main Master" }))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": master_id, "id": "m1",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+            "frame": { "x": 10.0, "y": 10.0, "w": 80.0, "h": 40.0 },
+            "timing": { "start_ms": 0, "end_ms": 500 }
+        }),
+    );
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": master_id, "id": "m2",
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#445566" },
+            "frame": { "x": 100.0, "y": 10.0, "w": 80.0, "h": 40.0 },
+            "timing": { "start_ms": 0, "end_ms": 500 }
+        }),
+    );
+    let before_master = s.course.clone();
+    let history = s.undo_len();
+    let result = ok(
+        &mut s,
+        "timing.stagger",
+        json!({ "slide": master_id, "objects": ["m1", "m2"], "gap_ms": 600 }),
+    );
+    assert_eq!(start_of(&result, "m1"), 0);
+    assert_eq!(start_of(&result, "m2"), 600);
+    assert_eq!(s.undo_len(), history + 1);
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.course, before_master);
+
+    // Question bank slide.
+    let bank_id = ok(&mut s, "bank.create", json!({ "title": "Bank" }))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let bank_slide = ok(
+        &mut s,
+        "bank.add_question",
+        json!({ "bank": bank_id, "title": "Q1" }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for id in ["b1", "b2"] {
+        ok(
+            &mut s,
+            "object.add",
+            json!({
+                "slide": bank_slide, "id": id,
+                "kind": { "type": "shape", "shape": "rectangle", "fill": "#223344" },
+                "frame": { "x": 10.0, "y": 10.0, "w": 80.0, "h": 40.0 },
+                "timing": { "start_ms": 100, "end_ms": 600 }
+            }),
+        );
+    }
+    let before_bank = s.course.clone();
+    let history = s.undo_len();
+    let result = ok(
+        &mut s,
+        "timing.stagger",
+        json!({ "slide": bank_slide, "objects": ["b2", "b1"], "gap_ms": 400 }),
+    );
+    assert_eq!(start_of(&result, "b2"), 100);
+    assert_eq!(start_of(&result, "b1"), 500);
+    assert_eq!(s.undo_len(), history + 1);
+    ok(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.course, before_bank);
+}
+
+#[test]
+fn stagger_skips_group_with_locked_member_and_moves_hidden_objects() {
+    let mut s = Session::blank("LockedGroupAndHidden");
+    add(
+        &mut s,
+        "g1",
+        0.0,
+        0.0,
+        json!({ "start_ms": 0, "end_ms": 400 }),
+    );
+    add(
+        &mut s,
+        "g2",
+        80.0,
+        0.0,
+        json!({ "start_ms": 100, "end_ms": 500 }),
+    );
+    add(
+        &mut s,
+        "hid",
+        160.0,
+        0.0,
+        json!({ "start_ms": 0, "end_ms": 400 }),
+    );
+    add(
+        &mut s,
+        "vis",
+        240.0,
+        0.0,
+        json!({ "start_ms": 0, "end_ms": 400 }),
+    );
+    ok(
+        &mut s,
+        "object.group",
+        json!({ "slide": "slide1", "objects": ["g1", "g2"] }),
+    );
+    ok(
+        &mut s,
+        "object.lock",
+        json!({ "slide": "slide1", "object": "g2", "locked": true }),
+    );
+    ok(
+        &mut s,
+        "object.hide_in_editor",
+        json!({ "slide": "slide1", "object": "hid", "hidden": true }),
+    );
+
+    // Passing only the unlocked member g1 still leaves the whole group out and reports both.
+    let result = ok(
+        &mut s,
+        "timing.stagger",
+        json!({ "slide": "slide1", "objects": ["g1", "hid", "vis"], "gap_ms": 500 }),
+    );
+    assert_eq!(start_of(&result, "hid"), 0);
+    assert_eq!(start_of(&result, "vis"), 500);
+    assert_eq!(
+        result["left_out"],
+        json!([
+            { "object": "g1", "reason": "group has a locked object" },
+            { "object": "g2", "reason": "locked" }
+        ])
+    );
+    assert_eq!(timing(&s, "g1").start_ms, 0);
+    assert_eq!(timing(&s, "g2").start_ms, 100);
+    assert_eq!(timing(&s, "hid").start_ms, 0);
+    assert_eq!(timing(&s, "vis").start_ms, 500);
+}
+
+#[test]
+fn stagger_shifts_group_emphasis_on_a_layer_and_keeps_audio_clip_settings() {
+    let mut s = Session::blank("LayerGroupAndAudio");
+    let layer_id = ok(
+        &mut s,
+        "layer.add",
+        json!({ "slide": "slide1", "name": "Layer" }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for (id, start, end) in [("lg1", 0, 500), ("lg2", 200, 700)] {
+        let mut p = shape(id, 0.0, 0.0);
+        p["layer"] = json!(layer_id);
+        p["timing"] = json!({ "start_ms": start, "end_ms": end });
+        ok(&mut s, "object.add", p);
+    }
+    ok(
+        &mut s,
+        "object.add",
+        json!({
+            "slide": "slide1",
+            "layer": layer_id,
+            "id": "aud",
+            "kind": {
+                "type": "audio",
+                "src": "voice.mp3",
+                "trim": { "start_ms": 100, "end_ms": 2100 },
+                "rate": 1.25
+            },
+            "frame": { "x": 0.0, "y": 0.0, "w": 48.0, "h": 48.0 },
+            "timing": { "start_ms": 0, "end_ms": 1600 }
+        }),
+    );
+    let gid = ok(
+        &mut s,
+        "object.group",
+        json!({ "slide": "slide1", "objects": ["lg1", "lg2"] }),
+    )["group"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(
+        &mut s,
+        "object.add_emphasis",
+        json!({ "slide": "slide1", "object": gid, "effect": "pulse", "start_ms": 100, "duration_ms": 200 }),
+    );
+    let result = ok(
+        &mut s,
+        "timing.stagger",
+        json!({
+            "slide": "slide1",
+            "layer": layer_id,
+            "objects": ["aud", "lg1"],
+            "gap_ms": 1000
+        }),
+    );
+    assert_eq!(start_of(&result, "aud"), 0);
+    assert_eq!(start_of(&result, "lg1"), 1000);
+    assert_eq!(start_of(&result, "lg2"), 1200);
+    let layer = s.course.slide("slide1").unwrap().layer(&layer_id).unwrap();
+    let group = layer.groups.iter().find(|g| g.id == gid).unwrap();
+    assert_eq!(group.emphasis[0].start_ms, 1100);
+    let aud = layer.objects.iter().find(|o| o.id == "aud").unwrap();
+    assert_eq!(
+        aud.timing,
+        Timing {
+            start_ms: 0,
+            end_ms: Some(1600)
+        }
+    );
+    match &aud.kind {
+        ObjectKind::Audio { trim, rate, .. } => {
+            assert_eq!(trim.unwrap().start_ms, 100);
+            assert_eq!(trim.unwrap().end_ms, Some(2100));
+            assert!((rate - 1.25).abs() < 0.001);
+        }
+        other => panic!("not audio: {other:?}"),
+    }
+}

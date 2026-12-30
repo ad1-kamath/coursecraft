@@ -2,7 +2,7 @@
 
 use serde_json::{Value as Json, json};
 
-use super::{bad, find_object_mut, keep_valid, layer_mut, opt, req, slide_mut};
+use super::{bad, keep_valid, layer_mut, opt, req, slide_mut};
 use crate::timing::{StaggerOrder, StaggerPlan, plan_stagger};
 use crate::{EngineError, Result, Session};
 
@@ -66,10 +66,21 @@ pub(super) fn timing_stagger(s: &mut Session, p: &Json) -> Result<Json> {
     let moving: Vec<String> = plan.changes.iter().map(|(id, _)| id.clone()).collect();
     let slide = slide_mut(s, &sid)?;
     let anchors = super::object::group_emphasis_anchors(slide, &moving);
-    for (id, timing) in &plan.changes {
-        let object = find_object_mut(slide, id)?;
-        super::object::shift_effects_with_start(object, timing.start_ms);
-        object.timing = *timing;
+    {
+        let owner_objects = match layer.as_deref() {
+            Some(id) => &mut layer_mut(slide, id)?.objects,
+            None => &mut slide.objects,
+        };
+        for (id, timing) in &plan.changes {
+            let object = owner_objects
+                .iter_mut()
+                .find(|object| object.id == *id)
+                .ok_or_else(|| {
+                    EngineError::NotFound(format!("object {id:?} is not on slide {sid:?}"))
+                })?;
+            super::object::shift_effects_with_start(object, timing.start_ms);
+            object.timing = *timing;
+        }
     }
     super::object::shift_group_emphasis(slide, &anchors)?;
     if let Some(ms) = plan.owner_ms {

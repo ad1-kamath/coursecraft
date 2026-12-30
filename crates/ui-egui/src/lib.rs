@@ -5466,7 +5466,7 @@ impl Editor {
         self.ui.group_focus = None;
     }
 
-    /// Add or remove `id`'s whole group, keeping `id` as the primary.
+    /// Add or remove `id`'s whole group, preserving selection click order.
     pub fn toggle_object_group(&mut self, id: &str) {
         let members = self.selection.group_members(&self.session.course, id);
         if members.len() <= 1 {
@@ -5480,12 +5480,7 @@ impl Editor {
             self.ui.group_focus = None;
             return;
         }
-        let mut ids = vec![id.to_owned()];
-        for existing in self.selection.ids() {
-            if existing != id && !members.contains(&existing) && !ids.contains(&existing) {
-                ids.push(existing);
-            }
-        }
+        let mut ids = self.selection.ids();
         for member in members {
             if !ids.contains(&member) {
                 ids.push(member);

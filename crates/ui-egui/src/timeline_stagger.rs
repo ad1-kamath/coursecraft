@@ -7,6 +7,17 @@ use coursecraft_course::Slide;
 use coursecraft_engine::timing::{StaggerItem, StaggerOrder, StaggerPlan, plan_stagger};
 use serde_json::{Value as Json, json};
 
+/// Cached preview for [`StaggerDialog`] so idle frames do not re-plan or re-scan names.
+#[derive(Debug, Clone, PartialEq)]
+struct PreviewCache {
+    revision: u64,
+    gap: String,
+    order: StaggerOrder,
+    language: String,
+    preview: Option<(StaggerPlan, Vec<String>)>,
+    error: Option<String>,
+}
+
 /// The open One after another dialog.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StaggerDialog {
@@ -19,6 +30,7 @@ pub struct StaggerDialog {
     /// Give every item that has no entrance a Fade entrance in the same undo step.
     pub add_fade: bool,
     initial: (String, StaggerOrder, bool),
+    cache: Option<PreviewCache>,
 }
 
 impl StaggerDialog {
@@ -43,15 +55,15 @@ pub(crate) fn available(editor: &Editor) -> Result<(), &'static str> {
         return Err(crate::ribbon::STATE);
     }
     let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
-        return Err("Select an object first");
+        return Err("Select two or more objects first");
     };
     let ids = editor.selection.ids();
     if ids.is_empty() {
-        return Err("Select an object first");
+        return Err("Select two or more objects first");
     }
     let layer = current_layer(editor, slide);
     let count = coursecraft_engine::timing::stagger_item_count(slide, layer.as_deref(), &ids)
-        .map_err(|_| "Select an object first")?;
+        .map_err(|_| "Select two or more objects first")?;
     if count < 2 {
         Err("Select two or more objects first")
     } else {
@@ -77,18 +89,57 @@ pub fn open_stagger_dialog(editor: &mut Editor) {
         gap,
         order: StaggerOrder::Given,
         add_fade: false,
+        cache: None,
     });
 }
 
-fn has_entrance(slide: &Slide, item: &StaggerItem) -> bool {
+fn item_name(slide: &Slide, layer: Option<&str>, item: &StaggerItem) -> String {
     if item.is_group {
-        slide
-            .group(&item.id)
-            .is_some_and(|(group, _)| group.entrance.is_some())
+        let groups = match layer {
+            Some(lid) => slide.layer(lid).map(|l| l.groups.as_slice()).unwrap_or(&[]),
+            None => slide.groups.as_slice(),
+        };
+        if let Some(name) = groups
+            .iter()
+            .find(|group| group.id == item.id)
+            .map(|group| group.name.trim())
+            .filter(|name| !name.is_empty())
+        {
+            return name.to_owned();
+        }
+        if let Some(name) = crate::object_names::group_display_name(slide, &item.id) {
+            return name;
+        }
+        return craft_i18n::fmt(
+            tl!("Group ({count})"),
+            &[("count", &item.objects.len().to_string())],
+        );
+    }
+    crate::triggers::object_name(slide, &item.id)
+}
+
+fn has_entrance(slide: &Slide, layer: Option<&str>, item: &StaggerItem) -> bool {
+    if item.is_group {
+        let groups = match layer {
+            Some(lid) => slide.layer(lid).map(|l| l.groups.as_slice()).unwrap_or(&[]),
+            None => slide.groups.as_slice(),
+        };
+        groups
+            .iter()
+            .find(|group| group.id == item.id)
+            .is_some_and(|group| group.entrance.is_some())
     } else {
-        slide
-            .object(&item.id)
-            .is_some_and(|(object, _)| object.entrance.is_some())
+        let objects = match layer {
+            Some(lid) => slide
+                .layer(lid)
+                .map(|l| l.objects.as_slice())
+                .unwrap_or(&[]),
+            None => slide.objects.as_slice(),
+        };
+        objects
+            .iter()
+            .find(|object| object.id == item.id)
+            .is_some_and(|object| object.entrance.is_some())
     }
 }
 
@@ -134,7 +185,7 @@ pub fn apply_stagger_dialog(editor: &mut Editor) -> bool {
         let fade_targets: Vec<String> = if dialog.add_fade {
             plan.items
                 .iter()
-                .filter(|item| !has_entrance(slide, item))
+                .filter(|item| !has_entrance(slide, dialog.layer.as_deref(), item))
                 .map(|item| item.id.clone())
                 .collect()
         } else {
@@ -142,7 +193,10 @@ pub fn apply_stagger_dialog(editor: &mut Editor) -> bool {
         };
         (plan, fade_targets)
     };
-    if plan.changes.is_empty() && fade_targets.is_empty() {
+    if plan.items.is_empty() {
+        return false;
+    }
+    if plan.changes.is_empty() && plan.owner_ms.is_none() && fade_targets.is_empty() {
         editor.ui.timeline.stagger_dialog = None;
         return true;
     }
@@ -168,25 +222,14 @@ pub fn apply_stagger_dialog(editor: &mut Editor) -> bool {
     changed
 }
 
-/// Draw the One after another dialog while it is open.
-pub fn show_stagger_dialog(editor: &mut Editor, ctx: &egui::Context) {
-    let Some(mut dialog) = editor.ui.timeline.stagger_dialog.clone() else {
-        return;
-    };
-    if editor.session.course.slide(&dialog.slide).is_none() {
-        editor.ui.timeline.stagger_dialog = None;
-        return;
-    }
+fn build_preview(editor: &Editor, dialog: &StaggerDialog) -> PreviewCache {
     let gap_ms = match parse_seconds_field(&dialog.gap) {
         Ok(Some(ms)) => Some(ms),
         _ => None,
     };
-    let (preview, error): (Option<(StaggerPlan, Vec<String>)>, Option<String>) = match gap_ms {
-        Some(ms) => {
-            let Some(slide) = editor.session.course.slide(&dialog.slide) else {
-                return;
-            };
-            match plan_stagger(
+    let (preview, error) = match gap_ms {
+        Some(ms) => match editor.session.course.slide(&dialog.slide) {
+            Some(slide) => match plan_stagger(
                 &editor.session.course,
                 slide,
                 dialog.layer.as_deref(),
@@ -199,19 +242,59 @@ pub fn show_stagger_dialog(editor: &mut Editor, ctx: &egui::Context) {
                     let names = plan
                         .items
                         .iter()
-                        .map(|item| crate::triggers::object_name(slide, &item.id))
+                        .map(|item| item_name(slide, dialog.layer.as_deref(), item))
                         .collect();
                     (Some((plan, names)), None)
                 }
-                Err(message) => (None, Some(message)),
-            }
-        }
+                Err(message) => (None, Some(crate::i18n::t_msg(&message))),
+            },
+            None => (None, None),
+        },
         None => (
             None,
             Some(tl!("Type a number of seconds for the time between objects").to_owned()),
         ),
     };
-    let valid = preview.is_some();
+    PreviewCache {
+        revision: editor.session.revision,
+        gap: dialog.gap.clone(),
+        order: dialog.order,
+        language: editor.language.clone(),
+        preview,
+        error,
+    }
+}
+
+/// Draw the One after another dialog while it is open.
+pub fn show_stagger_dialog(editor: &mut Editor, ctx: &egui::Context) {
+    let Some(mut dialog) = editor.ui.timeline.stagger_dialog.take() else {
+        return;
+    };
+    if editor.session.course.slide(&dialog.slide).is_none() {
+        return;
+    }
+    let cache_fresh = dialog.cache.as_ref().is_some_and(|cached| {
+        cached.revision == editor.session.revision
+            && cached.gap == dialog.gap
+            && cached.order == dialog.order
+            && cached.language == editor.language
+    });
+    let cache = if cache_fresh {
+        dialog
+            .cache
+            .take()
+            .unwrap_or_else(|| build_preview(editor, &dialog))
+    } else {
+        build_preview(editor, &dialog)
+    };
+    let can_apply = cache
+        .preview
+        .as_ref()
+        .is_some_and(|(plan, _)| !plan.items.is_empty());
+    let disabled_reason = cache
+        .error
+        .as_deref()
+        .unwrap_or_else(|| tl!("No objects can move."));
     let mut open = true;
     let mut apply = false;
     let mut cancel = false;
@@ -251,29 +334,32 @@ pub fn show_stagger_dialog(editor: &mut Editor, ctx: &egui::Context) {
                 tl!("Give those without one an entrance: Fade"),
             );
             ui.separator();
-            if let Some(message) = &error {
-                ui.colored_label(coursecraft_render::palette(ui.ctx()).danger, tl!(message));
+            if let Some(message) = &cache.error {
+                ui.colored_label(coursecraft_render::palette(ui.ctx()).danger, message);
             }
-            if let Some((plan, names)) = &preview {
+            if let Some((plan, names)) = &cache.preview {
                 ui.label(tl!("Order and start times"));
                 if plan.items.is_empty() {
                     ui.label(tl!("No objects can move."));
                 } else {
                     egui::ScrollArea::vertical()
                         .max_height(240.0)
+                        .auto_shrink([false, true])
                         .show(ui, |ui| {
+                            let row_h = ui.text_style_height(&egui::TextStyle::Body) + 4.0;
                             for (item, name) in plan.items.iter().zip(names) {
-                                ui.horizontal(|ui| {
-                                    ui.label(name);
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(egui::Align::Center),
-                                        |ui| {
-                                            ui.label(crate::timeline::format_timeline_ms(
-                                                item.start_ms,
-                                            ));
-                                        },
-                                    );
-                                });
+                                ui.allocate_ui_with_layout(
+                                    egui::vec2(ui.available_width(), row_h),
+                                    crate::i18n::trailing_layout(),
+                                    |ui| {
+                                        ui.label(crate::timeline::format_timeline_ms(
+                                            item.start_ms,
+                                        ));
+                                        ui.with_layout(crate::i18n::row_layout(), |ui| {
+                                            ui.add(egui::Label::new(name).truncate());
+                                        });
+                                    },
+                                );
                             }
                         });
                     if !plan.left_out.is_empty() {
@@ -284,8 +370,8 @@ pub fn show_stagger_dialog(editor: &mut Editor, ctx: &egui::Context) {
         });
         match frame.actions(Actions::new().cancel(tl!("Cancel")).primary_enabled(
             tl!("Apply"),
-            valid,
-            tl!("Type a number of seconds for the time between objects"),
+            can_apply,
+            disabled_reason,
         )) {
             Some(Action::Primary) => apply = true,
             Some(_) => cancel = true,
@@ -293,9 +379,9 @@ pub fn show_stagger_dialog(editor: &mut Editor, ctx: &egui::Context) {
         }
     });
     if cancel || !open {
-        editor.ui.timeline.stagger_dialog = None;
         return;
     }
+    dialog.cache = Some(cache);
     editor.ui.timeline.stagger_dialog = Some(dialog);
     if apply {
         apply_stagger_dialog(editor);
