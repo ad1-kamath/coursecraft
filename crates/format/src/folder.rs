@@ -787,13 +787,14 @@ impl Writer<'_, '_> {
         Ok(())
     }
 
-    /// Remove `checks.json` when no accepted findings remain. Only removes a
-    /// regular file (never follows a symlink outside the folder).
+    /// Remove `checks.json` when no accepted findings remain. Removes a
+    /// regular file or a symlink itself (never follows a symlink or touches
+    /// its target).
     fn remove_checks_file(&mut self) {
         let path = self.dir.join(CHECKS_FILE);
         self.record.files.remove(CHECKS_FILE);
         if let Ok(meta) = std::fs::symlink_metadata(&path)
-            && meta.file_type().is_file()
+            && (meta.file_type().is_file() || meta.file_type().is_symlink())
             && std::fs::remove_file(&path).is_ok()
         {
             self.report.deleted.push(CHECKS_FILE.to_owned());

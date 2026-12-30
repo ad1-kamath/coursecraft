@@ -808,10 +808,11 @@ fn case_only_media_rename_leaves_one_file() {
 
 #[test]
 fn folder_checks_json_round_trips_removes_when_empty_and_ignores_hostile() {
-    use coursecraft_course::{AcceptedCheck, CHECKS_FILE, MAX_CHECKS_BYTES};
+    use coursecraft_course::{CHECKS_FILE, MAX_CHECKS_BYTES};
 
     let dir = scratch("checks_json");
     let mut course = hello();
+    course.scenes[0].slides[0].title.clear();
     let slide_id = course.scenes[0].slides[0].id.clone();
     let mut record = FolderRecord::new();
 
@@ -819,13 +820,15 @@ fn folder_checks_json_round_trips_removes_when_empty_and_ignores_hostile() {
     assert!(!dir.join(CHECKS_FILE).exists());
     let base_course_json = std::fs::read(dir.join(COURSE_FILE)).expect("course.json");
 
-    course.accepted_checks.push(AcceptedCheck {
-        check: "slide-title".to_owned(),
-        slide: Some(slide_id),
-        object: None,
-        objects: Vec::new(),
-        fingerprint: "0123456789abcdef0123456789abcdef".to_owned(),
-    });
+    let finding = course
+        .audit()
+        .findings
+        .into_iter()
+        .find(|f| f.check == "slide-title" && f.slide.as_deref() == Some(slide_id.as_str()))
+        .expect("slide-title finding");
+    course
+        .accepted_checks
+        .push(coursecraft_course::accepted_check_for(&course, &finding));
     save(&dir, &course, &[], &mut record);
     assert!(dir.join(CHECKS_FILE).is_file());
     assert_eq!(

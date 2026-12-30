@@ -35,7 +35,7 @@ Some fixes run one at a time, so you can check each slide as you go: **Make the 
 
 Buttons like **Add alt text…**, **Add captions…**, **Add description**, **Fix colours…**, **Go to slide**, and **Go to question** open the window or field where you fix it yourself. Lines that need your judgement have no button.
 
-If a finding is right for the checker but wrong for your course, choose **This is fine** beside the fix button. That takes it off the list, out of **Fix all**, and out of the count at the bottom of the window. Accepted findings are kept under a folded **Accepted** section at the end of the list, where **Undo** puts one back. If you later change the part the finding is about — for example, replace a picture or edit the words, size, or colour of text — CourseCraft brings the finding back automatically. Accepted findings stay in your project only and are never included when you publish or export your course.
+If a finding is right for the checker but wrong for your course, choose **This is fine** beside the fix button. That takes it off the list, out of **Fix all**, and out of the count at the bottom of the window. Accepted findings are kept under a folded **Accepted** section at the end of the list, where **Undo** puts one back. If you later change the part the finding is about — for example, replace a picture or edit the words, size, or colour of text — CourseCraft brings the finding back automatically. Accepted findings are kept in **.ccraft** files and folder projects only, and are never included when you publish or export your course.
 
 ![The Accessibility page of Check course. A red line says that a picture has no alt text, another that a slide title is empty](images/check-window.webp)
 

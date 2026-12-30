@@ -1129,6 +1129,13 @@ pub fn tc<'a>(context: &str, source: &'a str) -> &'a str {
     with_rtl_mark_str(I18N.tc(lang, context, source))
 }
 
+/// `message` without the ` (2 of 3)` at its end, and the two numbers.
+fn split_numbered(message: &str) -> Option<(&str, u32, u32)> {
+    let (base, tail) = message.strip_suffix(')')?.rsplit_once(" (")?;
+    let (number, total) = tail.split_once(" of ")?;
+    Some((base, number.parse().ok()?, total.parse().ok()?))
+}
+
 /// Translate a dynamic engine error or status message using exact match first,
 /// then `@msg` template matching (e.g. `slide "{id}" does not exist`).
 #[must_use]
@@ -1153,6 +1160,13 @@ pub fn t_msg(message: &str) -> String {
     }
     if let Some(exact) = I18N.get(lang, "@msg", message) {
         return with_rtl_mark_owned(exact.to_owned());
+    }
+    // The accessibility check numbers findings that read the same: "… (1 of 2)".
+    if let Some((base, number, total)) = split_numbered(message) {
+        let translated = t_msg(base);
+        if translated != base {
+            return format!("{translated} {}", ltr(&format!("({number}/{total})")));
+        }
     }
     let code = I18N.code(lang);
     if let Ok(map) = RUNTIME_CATALOGS.read()

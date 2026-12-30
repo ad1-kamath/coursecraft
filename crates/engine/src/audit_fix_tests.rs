@@ -721,3 +721,82 @@ fn accept_finding_command_undo_fix_all_report_and_duplicate() {
             .any(|f| f.check == "alt-text" && f.slide.as_deref() == Some(new_id.as_str()))
     );
 }
+
+#[test]
+fn fix_slide_title_skips_hidden_popup_and_decorative_text() {
+    let mut s = session_from(json!({
+        "schema_version": 1, "id": "c", "title": "C",
+        "scenes": [{ "id": "sc", "title": "S", "slides": [{
+            "id": "s1", "title": "",
+            "objects": [
+                {
+                    "id": "popup",
+                    "initial_state": "hidden",
+                    "kind": { "type": "text", "text": "Wrong answer! Try again." },
+                    "frame": { "x": 10, "y": 10, "w": 300, "h": 60 }
+                },
+                {
+                    "id": "watermark",
+                    "decorative": true,
+                    "kind": { "type": "text", "text": "DRAFT" },
+                    "frame": { "x": 10, "y": 80, "w": 200, "h": 40 }
+                }
+            ]
+        }] }]
+    }));
+    let out = run(&mut s, "course.fix_accessibility", json!({}));
+    assert_eq!(out["fixed"], 0);
+    assert_eq!(s.course.slide("s1").expect("s1").title, "");
+    let finding = s
+        .course
+        .audit()
+        .findings
+        .into_iter()
+        .find(|f| f.check == "slide-title")
+        .expect("slide-title finding");
+    assert!(matches!(
+        coursecraft_course::suggest_audit_fix(&s.course, &finding),
+        Some(coursecraft_course::AuditFix::GoTo(
+            coursecraft_course::AuditTarget::SlideTitle { .. }
+        ))
+    ));
+}
+
+#[test]
+fn stale_accepted_entries_do_not_block_accepting_new_findings() {
+    let mut s = session_from(json!({
+        "schema_version": 1, "id": "c", "title": "C",
+        "scenes": [{ "id": "sc", "title": "S", "slides": [{
+            "id": "s1", "title": "One",
+            "objects": [{
+                "id": "img1",
+                "kind": { "type": "image", "src": "a.png", "alt": "" },
+                "frame": { "x": 10, "y": 10, "w": 100, "h": 100 }
+            }]
+        }] }]
+    }));
+    for i in 0..coursecraft_course::MAX_ACCEPTED_CHECKS {
+        s.course
+            .accepted_checks
+            .push(coursecraft_course::AcceptedCheck {
+                check: "alt-text".to_owned(),
+                slide: Some("gone".to_owned()),
+                object: Some(format!("o{i}")),
+                objects: Vec::new(),
+                fingerprint: "0123456789abcdef0123456789abcdef".to_owned(),
+            });
+    }
+    let out = run(
+        &mut s,
+        "course.accept_finding",
+        json!({ "check": "alt-text", "slide": "s1", "object": "img1", "accept": true }),
+    );
+    assert_eq!(out["changed"], 1);
+    assert_eq!(out["accepted"], 1);
+    assert_eq!(s.course.accepted_checks.len(), 1);
+    s.undo().expect("undo");
+    assert_eq!(
+        s.course.accepted_checks.len(),
+        coursecraft_course::MAX_ACCEPTED_CHECKS
+    );
+}

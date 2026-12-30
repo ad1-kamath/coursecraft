@@ -10,7 +10,9 @@ use std::collections::{BTreeSet, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::audit::{AuditFinding, Rgba, resolved_runs};
+use crate::audit::{
+    AuditFinding, Frame, Rgba, has_opaque_ground, master_graphics, resolved_runs, visual_bounds,
+};
 use crate::{Course, Object, ObjectKind, Slide, TextStyle, Theme};
 
 /// File name of the accepted-checks sidecar beside `course.json`.
@@ -194,7 +196,16 @@ pub fn finding_fingerprint(course: &Course, finding: &AuditFinding) -> String {
     let mut h = StableHasher::new();
     h.tag("cc-check-v1");
     h.str(finding.check);
-    h.str(&finding.message);
+    let message_for_hash = finding
+        .slide
+        .as_deref()
+        .and_then(|id| course.master(id))
+        .and_then(|master| {
+            let prefix = format!("Master {:?}: ", master.title);
+            finding.message.strip_prefix(&prefix)
+        })
+        .unwrap_or(finding.message.as_str());
+    h.str(message_for_hash);
     h.opt_str(finding.slide.as_deref());
     h.opt_str(finding.object.as_deref());
     let objects = canonical_check_objects(&finding.objects);
@@ -206,7 +217,7 @@ pub fn finding_fingerprint(course: &Course, finding: &AuditFinding) -> String {
     let slide = finding.slide.as_deref().and_then(|id| course.slide(id));
     let single_obj = slide
         .zip(finding.object.as_deref())
-        .and_then(|(sl, id)| sl.object(id).map(|(o, _)| o));
+        .and_then(|(sl, id)| find_slide_object(course, sl, id));
 
     match finding.check {
         "course-title" => {
@@ -323,6 +334,9 @@ fn hash_content_check(
                 h.f32(obj.opacity);
                 hash_text_and_colors(h, obj, &course.theme);
                 hash_object_fill_and_outline(h, obj);
+                if let Some(sl) = slide {
+                    hash_backdrop_objects(h, course, sl, obj);
+                }
             } else if let Some(sl) = slide
                 && let Some(q) = &sl.question
             {
@@ -340,6 +354,14 @@ fn hash_content_check(
                     h.str(&pair.right);
                 }
                 h.str(&q.word_bank_text);
+                let masters: Vec<&Object> = master_graphics(course, sl)
+                    .into_iter()
+                    .filter(|bg| !bg.editor_hidden)
+                    .collect();
+                h.u32(masters.len() as u32);
+                for bg in masters {
+                    hash_backdrop_object(h, bg);
+                }
             }
         }
     }
@@ -458,7 +480,7 @@ fn hash_structure_check(
             h.u32(course.slide_size.w);
             h.u32(course.slide_size.h);
             if let Some(sl) = slide {
-                hash_listed_objects(h, sl, finding, true, |h, o| {
+                hash_listed_objects(h, course, sl, finding, true, |h, o| {
                     h.f32(o.frame.x);
                     h.f32(o.frame.y);
                     h.f32(o.frame.w);
@@ -481,7 +503,7 @@ fn hash_phone_check(
         "phone-order" => {
             h.tag("phone-order");
             if let Some(sl) = slide {
-                hash_listed_objects(h, sl, finding, false, |h, o| {
+                hash_listed_objects(h, course, sl, finding, false, |h, o| {
                     match o.phone.as_ref().and_then(|p| p.order) {
                         Some(n) => {
                             h.byte(1);
@@ -511,7 +533,7 @@ fn hash_phone_check(
         "phone-hidden-way-on" => {
             h.tag("phone-hidden-way-on");
             if let Some(sl) = slide {
-                hash_listed_objects(h, sl, finding, false, |h, o| {
+                hash_listed_objects(h, course, sl, finding, false, |h, o| {
                     h.str(crate::object_words::kind_name(&o.kind));
                     h.bool(o.phone.as_ref().is_some_and(|p| p.hide));
                 });
@@ -521,7 +543,7 @@ fn hash_phone_check(
         "phone-text-size" | "phone-label-room" => {
             h.tag(finding.check);
             if let Some(sl) = slide {
-                hash_listed_objects(h, sl, finding, false, |h, o| {
+                hash_listed_objects(h, course, sl, finding, false, |h, o| {
                     h.bool(o.phone.as_ref().is_some_and(|p| p.hide));
                     h.f32(o.frame.w);
                     h.f32(o.frame.h);
@@ -532,18 +554,31 @@ fn hash_phone_check(
         _ => {
             h.tag("phone-hidden-video");
             if let Some(sl) = slide {
-                hash_listed_objects(h, sl, finding, false, |h, o| {
+                hash_listed_objects(h, course, sl, finding, false, |h, o| {
                     h.bool(o.phone.as_ref().is_some_and(|p| p.hide));
                     hash_media_source(h, o);
                 });
-                h.str(&format!("{:?}", sl.player));
+                h.str(&format!("{:?}", course.player_for(sl)));
             }
         }
     }
 }
 
+fn find_slide_object<'a>(course: &'a Course, slide: &'a Slide, id: &str) -> Option<&'a Object> {
+    if let Some((obj, _)) = slide.object(id) {
+        return Some(obj);
+    }
+    for (master, hidden) in course.master_layers(slide) {
+        if !hidden && let Some((obj, _)) = master.object(id) {
+            return Some(obj);
+        }
+    }
+    None
+}
+
 fn hash_listed_objects(
     h: &mut StableHasher,
+    course: &Course,
     slide: &Slide,
     finding: &AuditFinding,
     include_count: bool,
@@ -561,12 +596,144 @@ fn hash_listed_objects(
     }
     for id in ids {
         h.str(&id);
-        if let Some((obj, _)) = slide.object(&id) {
+        if let Some(obj) = find_slide_object(course, slide, &id) {
             h.byte(1);
             f(h, obj);
+        } else if let Some((group, _)) = slide.group(&id) {
+            h.byte(2);
+            h.str(&group.id);
+            h.str(&group.name);
+            h.opt_str(group.description.as_deref());
+            h.bool(group.interactive);
+            let members = slide.group_members(&id);
+            h.u32(members.len() as u32);
+            for member in members {
+                h.str(&member.id);
+                f(h, member);
+            }
         } else {
             h.byte(0);
         }
+    }
+}
+
+fn obj_has_opaque_self_ground(obj: &Object, theme: &Theme) -> bool {
+    if !obj.opacity.is_finite() || obj.opacity < 1.0 {
+        return false;
+    }
+    let has_fill_style = matches!(
+        &obj.kind,
+        ObjectKind::Shape {
+            fill_style: Some(_),
+            ..
+        } | ObjectKind::Button {
+            fill_style: Some(_),
+            ..
+        }
+    );
+    !has_fill_style && has_opaque_ground(obj, theme)
+}
+
+fn hash_backdrop_objects(h: &mut StableHasher, course: &Course, slide: &Slide, obj: &Object) {
+    if obj_has_opaque_self_ground(obj, &course.theme) {
+        h.byte(0);
+        return;
+    }
+    let Some(frame) = Frame::from_rect(&obj.frame) else {
+        h.byte(0);
+        return;
+    };
+    let mut below: Vec<&Object> = master_graphics(course, slide);
+    let mut layer_presentation = None;
+    if let Some(idx) = slide.objects.iter().position(|o| o.id == obj.id) {
+        below.extend(slide.objects.iter().take(idx));
+    } else if let Some((layer, idx)) = slide.layers.iter().find_map(|layer| {
+        layer
+            .objects
+            .iter()
+            .position(|o| o.id == obj.id)
+            .map(|i| (layer, i))
+    }) {
+        layer_presentation = Some(layer.presentation);
+        below.extend(
+            slide
+                .objects
+                .iter()
+                .filter(|o| !layer.hides_base_object(&o.id)),
+        );
+        below.extend(layer.objects.iter().take(idx));
+    } else {
+        h.byte(0);
+        return;
+    }
+    h.byte(1);
+    h.str(&format!("{layer_presentation:?}"));
+    let overlapping: Vec<&Object> = below
+        .into_iter()
+        .filter(|bg| {
+            !bg.is_placeholder()
+                && !bg.editor_hidden
+                && visual_bounds(bg).is_some_and(|bounds| bounds.overlaps(frame))
+        })
+        .collect();
+    h.u32(overlapping.len() as u32);
+    for bg in overlapping {
+        hash_backdrop_object(h, bg);
+    }
+}
+
+fn hash_backdrop_object(h: &mut StableHasher, bg: &Object) {
+    h.str(&bg.id);
+    h.str(crate::object_words::kind_name(&bg.kind));
+    h.str(bg.start_state());
+    h.f32(bg.opacity);
+    h.f32(bg.rotation);
+    h.str(&format!("{:?}", bg.backdrop));
+    h.f32(bg.frame.x);
+    h.f32(bg.frame.y);
+    h.f32(bg.frame.w);
+    h.f32(bg.frame.h);
+    match &bg.kind {
+        ObjectKind::Image { src, .. } => h.str(src),
+        ObjectKind::Video { src, poster, .. } => {
+            h.str(src);
+            h.opt_str(poster.as_deref());
+        }
+        ObjectKind::Shape {
+            shape,
+            adjust,
+            fill,
+            fill_style,
+            ..
+        } => {
+            h.str(&format!("{shape:?}"));
+            h.u32(adjust.len() as u32);
+            for &a in adjust {
+                h.f32(a);
+            }
+            h.str(&fill.0);
+            hash_fill_style(h, fill_style.as_ref());
+        }
+        ObjectKind::Text { fill, .. } => h.opt_str(fill.as_ref().map(|c| c.0.as_str())),
+        ObjectKind::Button {
+            fill, fill_style, ..
+        } => {
+            h.str(&fill.0);
+            hash_fill_style(h, fill_style.as_ref());
+        }
+        ObjectKind::Path { path } => {
+            h.bool(path.closed);
+            h.opt_str(path.fill.as_ref().map(|c| c.0.as_str()));
+            hash_fill_style(h, path.fill_style.as_ref());
+        }
+        ObjectKind::Chart { background, .. } => {
+            h.opt_str(background.as_ref().map(|c| c.0.as_str()));
+        }
+        ObjectKind::Icon { name, fill, .. } => {
+            h.str(name);
+            h.str(&fill.0);
+        }
+        _ => {}
     }
 }
 
@@ -832,48 +999,34 @@ fn hash_slide_triggers(h: &mut StableHasher, slide: &Slide) {
     }
 }
 
-/// Remove accepted entries whose slide or object no longer exists, canonicalize
-/// `objects`, deduplicate, and cap at [`MAX_ACCEPTED_CHECKS`].
+/// Keep only accepted entries that match a current audit finding on `course`,
+/// canonicalize `objects`, deduplicate, and cap at [`MAX_ACCEPTED_CHECKS`].
+/// Returns immediately without auditing when `course.accepted_checks` is empty.
 #[must_use]
 pub fn prune_accepted_checks(course: &Course) -> Vec<AcceptedCheck> {
+    if course.accepted_checks.is_empty() {
+        return Vec::new();
+    }
+    let report = course.audit();
     let mut seen = HashSet::new();
     let mut out = Vec::new();
-    for entry in &course.accepted_checks {
+    for finding in &report.accepted {
         if out.len() >= MAX_ACCEPTED_CHECKS {
             break;
         }
-        if let Some(slide_id) = entry.slide.as_deref() {
-            let Some(slide) = course.slide(slide_id) else {
-                continue;
-            };
-            if let Some(obj_id) = entry.object.as_deref()
-                && slide.object(obj_id).is_none()
-            {
-                continue;
-            }
-            if entry.objects.iter().any(|id| slide.object(id).is_none()) {
-                continue;
-            }
-        } else if entry.object.is_some() || !entry.objects.is_empty() {
-            continue;
-        }
-        let cleaned = AcceptedCheck {
-            check: entry.check.clone(),
-            slide: entry.slide.clone(),
-            object: entry.object.clone(),
-            objects: canonical_check_objects(&entry.objects),
-            fingerprint: entry.fingerprint.clone(),
-        };
-        if seen.insert(cleaned.clone()) {
-            out.push(cleaned);
+        let entry = accepted_check_for(course, finding);
+        if seen.insert(entry.clone()) {
+            out.push(entry);
         }
     }
     out
 }
 
 /// Serialize the course's live accepted checks for `checks.json`.
-/// Returns `None` when none remain after pruning dead slides/objects, so no
-/// `checks.json` file is written.
+/// Returns `None` when none remain after pruning, so no `checks.json` file is
+/// written. Uses pretty JSON while it fits in [`MAX_CHECKS_BYTES`], and falls
+/// back to compact JSON bounded to [`MAX_CHECKS_BYTES`] rather than silently
+/// dropping all entries.
 #[must_use]
 pub fn serialize_accepted_checks(course: &Course) -> Option<Vec<u8>> {
     if course.accepted_checks.is_empty() {
@@ -883,10 +1036,13 @@ pub fn serialize_accepted_checks(course: &Course) -> Option<Vec<u8>> {
     if accepted.is_empty() {
         return None;
     }
-    let file = ChecksFile {
-        schema_version: CHECKS_SCHEMA_VERSION,
-        accepted,
-    };
+    serialize_accepted_list(&accepted)
+}
+
+fn serialize_accepted_list(accepted: &[AcceptedCheck]) -> Option<Vec<u8>> {
+    if accepted.is_empty() {
+        return None;
+    }
     struct Bounded(Vec<u8>);
     impl std::io::Write for Bounded {
         fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
@@ -900,10 +1056,47 @@ pub fn serialize_accepted_checks(course: &Course) -> Option<Vec<u8>> {
             Ok(())
         }
     }
+    let file = ChecksFile {
+        schema_version: CHECKS_SCHEMA_VERSION,
+        accepted: accepted.to_vec(),
+    };
     let mut out = Bounded(Vec::new());
-    serde_json::to_writer_pretty(&mut out, &file).ok()?;
-    out.0.push(b'\n');
-    Some(out.0)
+    if serde_json::to_writer_pretty(&mut out, &file).is_ok() {
+        out.0.push(b'\n');
+        return Some(out.0);
+    }
+    let prefix = format!(r#"{{"schema_version":{CHECKS_SCHEMA_VERSION},"accepted":["#);
+    const SUFFIX: &[u8] = b"]}\n";
+    let mut buf = Vec::with_capacity(MAX_CHECKS_BYTES.min(64 * 1024));
+    buf.extend_from_slice(prefix.as_bytes());
+    let mut count = 0usize;
+    for entry in accepted {
+        let Ok(item) = serde_json::to_vec(entry) else {
+            continue;
+        };
+        let comma = usize::from(count > 0);
+        let needed = buf
+            .len()
+            .saturating_add(comma)
+            .saturating_add(item.len())
+            .saturating_add(SUFFIX.len());
+        if needed > MAX_CHECKS_BYTES {
+            if count > 0 {
+                break;
+            }
+            continue;
+        }
+        if count > 0 {
+            buf.push(b',');
+        }
+        buf.extend_from_slice(&item);
+        count = count.saturating_add(1);
+    }
+    if count == 0 {
+        return None;
+    }
+    buf.extend_from_slice(SUFFIX);
+    Some(buf)
 }
 
 fn is_safe_ref(s: &str, max_bytes: usize) -> bool {
@@ -1153,13 +1346,16 @@ mod tests {
         });
         assert!(serialize_accepted_checks(&course).is_none());
 
-        course.accepted_checks.push(AcceptedCheck {
-            check: "slide-title".to_owned(),
-            slide: Some(slide_id),
-            object: None,
-            objects: Vec::new(),
-            fingerprint: "abcd".to_owned(),
-        });
+        course.scenes[0].slides[0].title.clear();
+        let finding = course
+            .audit()
+            .findings
+            .into_iter()
+            .find(|f| f.check == "slide-title" && f.slide.as_deref() == Some(slide_id.as_str()))
+            .expect("slide-title finding");
+        course
+            .accepted_checks
+            .push(accepted_check_for(&course, &finding));
         let bytes = serialize_accepted_checks(&course).expect("some checks");
         let parsed = parse_accepted_checks(&bytes);
         assert_eq!(parsed.len(), 1);
@@ -1390,5 +1586,73 @@ mod tests {
                 .any(|f| f.check == "hotspot-alternative" && f.message.contains("outside")),
             "moving the hotspot image must bring hotspot-alternative back"
         );
+    }
+
+    #[test]
+    fn renaming_a_master_keeps_accepted_findings_on_it() {
+        let mut course: Course = serde_json::from_str(
+            r#"{
+                "schema_version": 1, "id": "c", "title": "Course",
+                "masters": [{
+                    "id": "m1", "title": "Old Master",
+                    "objects": [{
+                        "id": "logo",
+                        "kind": { "type": "image", "src": "logo.png", "alt": "" },
+                        "frame": { "x": 10, "y": 10, "w": 80, "h": 40 }
+                    }]
+                }],
+                "scenes": [{ "id": "sc", "title": "S", "slides": [{
+                    "id": "s1", "title": "One", "master": "m1"
+                }] }]
+            }"#,
+        )
+        .expect("course");
+        let finding = course
+            .audit()
+            .findings
+            .into_iter()
+            .find(|f| f.check == "alt-text" && f.slide.as_deref() == Some("m1"))
+            .expect("master alt-text finding");
+        course
+            .accepted_checks
+            .push(accepted_check_for(&course, &finding));
+        assert_eq!(course.audit().accepted.len(), 1);
+
+        // Retitling the master must NOT reopen the accepted finding.
+        course.masters[0].title = "Brand Layout".to_owned();
+        let after_rename = course.audit();
+        assert_eq!(after_rename.accepted.len(), 1);
+        assert!(
+            !after_rename
+                .findings
+                .iter()
+                .any(|f| f.check == "alt-text" && f.slide.as_deref() == Some("m1"))
+        );
+
+        // Changing the image itself on the master DOES bring the finding back.
+        if let ObjectKind::Image { src, .. } = &mut course.masters[0].objects[0].kind {
+            *src = "logo2.png".to_owned();
+        }
+        let after_replace = course.audit();
+        assert!(after_replace.accepted.is_empty());
+        assert!(
+            after_replace
+                .findings
+                .iter()
+                .any(|f| f.check == "alt-text" && f.slide.as_deref() == Some("m1"))
+        );
+    }
+
+    #[test]
+    fn empty_accepted_checks_short_circuits_on_large_course() {
+        let mut course = hello();
+        let template = course.scenes[0].slides[0].clone();
+        for i in 1..2_000usize {
+            let mut s = template.clone();
+            s.id = format!("s{i}");
+            course.scenes[0].slides.push(s);
+        }
+        assert!(prune_accepted_checks(&course).is_empty());
+        assert!(serialize_accepted_checks(&course).is_none());
     }
 }

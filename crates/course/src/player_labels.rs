@@ -97,15 +97,16 @@ fn catalog(language: &str) -> Option<&'static Catalog> {
         return exact;
     }
     let base = parts.clone().next()?;
+    // Extension and private-use subtags start with a single-character singleton
+    // (such as `x` or `u`); nothing from that point on is a script or region.
+    let subtags = parts.clone().skip(1).take_while(|part| part.len() > 1);
     let has = |names: &[&str]| {
-        parts
+        subtags
             .clone()
-            .skip(1)
             .any(|part| names.iter().any(|name| part.eq_ignore_ascii_case(name)))
     };
-    let written = parts
+    let written = subtags
         .clone()
-        .skip(1)
         .find(|part| part.len() == 4 && part.bytes().all(|b| b.is_ascii_alphabetic()))
         // Taiwan, Hong Kong and Macao write Chinese in the traditional script, and
         // Pakistan writes Punjabi in the Arabic one, unless the tag says otherwise.
@@ -215,6 +216,12 @@ mod tests {
             ("ur-PK", "ur"),
             ("ru-RU", "ru"),
             ("de-Latn-DE", "de"),
+            ("fr-CA-x-test", "fr"),
+            ("fr-u-ca-gregory", "fr"),
+            ("ar-x-Latn", "ar"),
+            ("zh-TW-x-Hans", "zh-Hant"),
+            ("zh-x-TW", "zh-Hans"),
+            ("pa-x-PK", "pa"),
             ("en-GB", "en"),
             ("xx", "en"),
             ("i", "en"),

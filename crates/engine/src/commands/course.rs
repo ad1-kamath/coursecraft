@@ -90,14 +90,39 @@ pub(super) fn course_accept_finding(s: &mut Session, p: &Json) -> Result<Json> {
                 "no accessibility finding matches check {check:?}"
             )));
         }
+        // Drop stale entries (deleted slides/objects or fixed findings) before
+        // checking the limit so old entries never block new acceptances.
+        let live: HashSet<coursecraft_course::AcceptedCheck> = report
+            .accepted
+            .iter()
+            .map(|f| coursecraft_course::accepted_check_for(&s.course, f))
+            .collect();
+        let mut next: Vec<coursecraft_course::AcceptedCheck> =
+            Vec::with_capacity(live.len().saturating_add(to_accept.len()));
+        let mut seen: HashSet<coursecraft_course::AcceptedCheck> = HashSet::new();
+        for entry in &s.course.accepted_checks {
+            let canonical = coursecraft_course::AcceptedCheck {
+                check: entry.check.clone(),
+                slide: entry.slide.clone(),
+                object: entry.object.clone(),
+                objects: coursecraft_course::canonical_check_objects(&entry.objects),
+                fingerprint: entry.fingerprint.clone(),
+            };
+            if live.contains(&canonical) && seen.insert(canonical.clone()) {
+                next.push(canonical);
+            }
+        }
         for entry in to_accept {
-            if !s.course.accepted_checks.contains(&entry) {
-                if s.course.accepted_checks.len() >= coursecraft_course::MAX_ACCEPTED_CHECKS {
+            if seen.insert(entry.clone()) {
+                if next.len() >= coursecraft_course::MAX_ACCEPTED_CHECKS {
                     return Err(bad(C, "too many accepted findings"));
                 }
-                s.course.accepted_checks.push(entry);
+                next.push(entry);
                 changed = changed.saturating_add(1);
             }
+        }
+        if changed > 0 {
+            s.course.accepted_checks = next;
         }
     } else {
         let fps: std::collections::HashSet<coursecraft_course::AcceptedCheck> = report

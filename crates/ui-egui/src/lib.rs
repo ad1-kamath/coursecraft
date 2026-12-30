@@ -64,6 +64,8 @@ mod design_gallery;
 pub mod dialog;
 pub mod dialog_form;
 pub mod document;
+#[cfg(test)]
+mod hunt_m116_a_tests;
 mod phone_view;
 
 /// Thread-local counters used by tests to verify that unsaved-work checks stay

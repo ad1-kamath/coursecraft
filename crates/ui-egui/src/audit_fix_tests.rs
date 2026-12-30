@@ -58,6 +58,30 @@ fn fix_all_button_runs_safe_fixes_and_sets_status_message() {
             .0
             .decorative
     );
+    let b1_order = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .unwrap()
+        .object("b1")
+        .unwrap()
+        .0
+        .focus_order;
+    let b2_order = h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .unwrap()
+        .object("b2")
+        .unwrap()
+        .0
+        .focus_order;
+    assert_ne!(
+        b1_order, b2_order,
+        "Fix all must also fix the focus-order duplicate it unlocked"
+    );
     let msg = h
         .editor
         .ui
@@ -65,7 +89,7 @@ fn fix_all_button_runs_safe_fixes_and_sets_status_message() {
         .as_ref()
         .map(|(m, _)| m.as_str())
         .unwrap_or("");
-    assert!(msg.starts_with("Fixed 2 things."), "got status: {msg:?}");
+    assert!(msg.starts_with("Fixed 3 things."), "got status: {msg:?}");
 }
 
 #[test]

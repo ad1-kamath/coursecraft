@@ -272,6 +272,51 @@ impl Audit<'_> {
                 self.check_slide(slide);
             }
         }
+        self.disambiguate_duplicate_findings();
+    }
+
+    /// When two findings share the same check, slide, object(s), and message
+    /// (for example two identical small-text runs in one text box), append
+    /// ` (1 of N)` .. ` (N of N)` so each finding can be accepted and undone
+    /// independently.
+    fn disambiguate_duplicate_findings(&mut self) {
+        use std::collections::HashMap;
+        type FindingKey<'a> = (
+            &'static str,
+            Option<&'a str>,
+            Option<&'a str>,
+            &'a [String],
+            &'a str,
+        );
+        let mut groups: HashMap<FindingKey<'_>, Vec<usize>> = HashMap::new();
+        for (index, finding) in self.findings.iter().enumerate() {
+            groups
+                .entry((
+                    finding.check,
+                    finding.slide.as_deref(),
+                    finding.object.as_deref(),
+                    finding.objects.as_slice(),
+                    finding.message.as_str(),
+                ))
+                .or_default()
+                .push(index);
+        }
+        let updates: Vec<(usize, usize, usize)> = groups
+            .into_values()
+            .filter(|indices| indices.len() > 1)
+            .flat_map(|indices| {
+                let total = indices.len();
+                indices
+                    .into_iter()
+                    .enumerate()
+                    .map(move |(pos, idx)| (idx, pos.saturating_add(1), total))
+            })
+            .collect();
+        for (idx, pos, total) in updates {
+            if let Some(finding) = self.findings.get_mut(idx) {
+                finding.message.push_str(&format!(" ({pos} of {total})"));
+            }
+        }
     }
 
     /// Course-wide contrast checks for the theme's second text/background pair
@@ -2098,7 +2143,7 @@ fn object_fill(object: &Object, theme: &Theme) -> Option<Rgba> {
 
 /// Whether nothing behind the object can show through under its text. A shape whose text can
 /// lie off its filled body, as in the hole of a ring, does not count.
-fn has_opaque_ground(object: &Object, theme: &Theme) -> bool {
+pub(crate) fn has_opaque_ground(object: &Object, theme: &Theme) -> bool {
     if let ObjectKind::Shape { shape, adjust, .. } = &object.kind
         && !crate::shape_text_on_fill(*shape, adjust)
     {
@@ -2229,7 +2274,7 @@ fn is_unrotated(rotation: f32) -> bool {
     rem < 1e-4 || (360.0 - rem) < 1e-4
 }
 
-fn visual_bounds(object: &Object) -> Option<Frame> {
+pub(crate) fn visual_bounds(object: &Object) -> Option<Frame> {
     let f = Frame::from_rect(&object.frame)?;
     if is_unrotated(object.rotation) {
         return Some(f);
@@ -2631,7 +2676,7 @@ fn evaluate_contrast_samples(samples: &[ContrastSample]) -> Option<ContrastCheck
 }
 
 /// What the slide's masters draw under it, bottom first.
-fn master_graphics<'a>(course: &'a Course, slide: &Slide) -> Vec<&'a Object> {
+pub(crate) fn master_graphics<'a>(course: &'a Course, slide: &Slide) -> Vec<&'a Object> {
     course
         .slide_masters(slide)
         .into_iter()

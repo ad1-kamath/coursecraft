@@ -521,10 +521,21 @@ pub fn fix_accessibility(
 ) -> AuditFixOutcome {
     let mut outcome = AuditFixOutcome::default();
     let Some(requests) = fixes else {
-        let safe = safe_audit_fixes(course);
-        for (_, repair) in safe {
-            if apply_repair(course, &repair) {
-                outcome.fixed = outcome.fixed.saturating_add(1);
+        const MAX_SAFE_PASSES: usize = 8;
+        for _ in 0..MAX_SAFE_PASSES {
+            let safe = safe_audit_fixes(course);
+            if safe.is_empty() {
+                break;
+            }
+            let mut pass_fixed = 0usize;
+            for (_, repair) in safe {
+                if apply_repair(course, &repair) {
+                    pass_fixed = pass_fixed.saturating_add(1);
+                }
+            }
+            outcome.fixed = outcome.fixed.saturating_add(pass_fixed);
+            if pass_fixed == 0 {
+                break;
             }
         }
         return outcome;
@@ -1117,7 +1128,14 @@ fn object_title_candidate(object: &Object) -> Option<String> {
 }
 
 fn first_slide_text(course: &Course, slide: &Slide) -> Option<String> {
-    if let Some(title) = course.slide_title_box_text(slide) {
+    let hidden = hidden_groups(slide);
+    if let Some(obj) = course.slide_title_object(slide)
+        && !obj.editor_hidden
+        && !obj.decorative
+        && obj.start_state() != "hidden"
+        && !in_groups(obj, &hidden)
+        && let Some(title) = object_title_candidate(obj)
+    {
         return Some(title);
     }
     if let Some(question) = slide.question.as_ref()
@@ -1125,25 +1143,20 @@ fn first_slide_text(course: &Course, slide: &Slide) -> Option<String> {
     {
         return Some(prompt);
     }
-    let hidden = hidden_groups(slide);
-    let mut fallback: Option<String> = None;
     for object in &slide.objects {
-        if object.is_placeholder() || object.editor_hidden {
+        if object.is_placeholder()
+            || object.editor_hidden
+            || object.decorative
+            || object.start_state() == "hidden"
+            || in_groups(object, &hidden)
+        {
             continue;
         }
-        let Some(title) = object_title_candidate(object) else {
-            continue;
-        };
-        let visible_meaningful =
-            !object.decorative && object.start_state() != "hidden" && !in_groups(object, &hidden);
-        if visible_meaningful {
+        if let Some(title) = object_title_candidate(object) {
             return Some(title);
         }
-        if fallback.is_none() {
-            fallback = Some(title);
-        }
     }
-    fallback
+    None
 }
 
 // ------------------------------------------------------------------ text size

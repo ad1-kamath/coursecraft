@@ -1447,13 +1447,27 @@ fn checks_json_round_trips_keeps_course_json_identical_and_ignores_hostile() {
         .expect("read course.json");
 
     // With one live accepted check and one dead one (missing object).
-    plain.accepted_checks.push(AcceptedCheck {
-        check: "slide-title".to_owned(),
-        slide: Some(slide_id.clone()),
-        object: None,
-        objects: Vec::new(),
-        fingerprint: "0123456789abcdef0123456789abcdef".to_owned(),
-    });
+    plain.scenes[0].slides[0].title.clear();
+    let bytes_plain = save_project(&plain, &media).expect("save plain");
+    let mut zip_plain = zip::ZipArchive::new(std::io::Cursor::new(&bytes_plain)).expect("zip");
+    plain_course_json.clear();
+    zip_plain
+        .by_name("course.json")
+        .expect("course.json")
+        .read_to_string(&mut plain_course_json)
+        .expect("read course.json");
+    let title_finding = plain
+        .audit()
+        .findings
+        .into_iter()
+        .find(|f| f.check == "slide-title" && f.slide.as_deref() == Some(slide_id.as_str()))
+        .expect("slide-title finding");
+    plain
+        .accepted_checks
+        .push(coursecraft_course::accepted_check_for(
+            &plain,
+            &title_finding,
+        ));
     plain.accepted_checks.push(AcceptedCheck {
         check: "alt-text".to_owned(),
         slide: Some(slide_id),
@@ -1575,4 +1589,34 @@ fn bloated_checks_json_never_consumes_course_budget_or_blocks_open() {
     let opened = open_project_with_limits(&bytes, limits)
         .expect("bloated checks.json must not block opening a valid course");
     assert!(opened.course.accepted_checks.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn clearing_checks_beside_bare_course_json_removes_checks_symlink() {
+    use coursecraft_course::CHECKS_FILE;
+    let dir = std::env::temp_dir().join(format!(
+        "cc_bare_checks_symlink_{}_{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos())
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("dir");
+    let course_path = dir.join("course.json");
+    let course = Course::from_json(HELLO_COURSE_JSON).expect("hello");
+    let real = dir.join("real-checks.json");
+    std::fs::write(
+        &real,
+        br#"{"schema_version":1,"accepted":[{"check":"slide-title","slide":"s1","fingerprint":"abcd"}]}"#,
+    )
+    .expect("real");
+    std::os::unix::fs::symlink("real-checks.json", dir.join(CHECKS_FILE)).expect("symlink");
+
+    assert_eq!(crate::read_sibling_checks(&course_path).len(), 1);
+    crate::write_sibling_checks(&course_path, &course).expect("clear sibling checks");
+    assert!(crate::read_sibling_checks(&course_path).is_empty());
+    assert!(real.is_file(), "target of symlink must not be deleted");
+    let _ = std::fs::remove_dir_all(&dir);
 }

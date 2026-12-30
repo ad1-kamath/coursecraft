@@ -33,6 +33,8 @@ mod diff;
 pub mod effects;
 mod feedback_layouts;
 mod fonts_used;
+#[cfg(test)]
+mod hunt_m116_a_tests;
 pub mod issue_path;
 mod language_media;
 mod language_names;

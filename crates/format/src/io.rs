@@ -273,7 +273,7 @@ pub fn write_sibling_checks(target: &Path, course: &Course) -> Result<(), Format
         }
         None => {
             if let Ok(meta) = std::fs::symlink_metadata(&checks_path)
-                && meta.file_type().is_file()
+                && (meta.file_type().is_file() || meta.file_type().is_symlink())
             {
                 let _ = std::fs::remove_file(&checks_path);
             }
