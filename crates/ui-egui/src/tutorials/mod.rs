@@ -19,7 +19,7 @@ mod tests;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use coursecraft_course::{Course, ObjectKind, Slide};
+use coursecraft_course::{Course, ObjectKind, Question, Slide};
 use coursecraft_render::SlideTransform;
 use egui::{Context, Id, Rect};
 
@@ -38,6 +38,8 @@ pub enum ObjectMatcher {
     FirstText,
     /// The first shape or picture on the current slide.
     FirstShapeOrImage,
+    /// The first button on the current slide.
+    FirstButton,
 }
 
 /// Where a tutorial step points inside the editor.
@@ -61,6 +63,8 @@ pub enum Target {
     SlideInList(usize),
     /// A top bar or tab-strip button (e.g. `"strip.preview"`, `"ribbon.more_tabs"`).
     TopBarButton(&'static str),
+    /// A status bar button (e.g. `"status.check_course"`).
+    StatusButton(&'static str),
 }
 
 /// One step of a guided lesson.
@@ -71,6 +75,8 @@ pub struct Step {
     pub text: fn() -> String,
     /// Which control to point at.
     pub target: fn(&Editor) -> Target,
+    /// Every target `target` can return, checked by tests against the ribbon spec and UI.
+    pub spec_targets: &'static [Target],
     /// If the step asks the user to open a dialog/window (such as `"preview"`),
     /// name it here so the card never covers it and does not wait for it.
     pub expected_dialog: Option<&'static str>,
@@ -106,6 +112,12 @@ pub struct ActiveLesson {
     pub last_announced: Option<String>,
     /// Initial `(x, y)` positions recorded when objects are first seen on a slide.
     pub initial_frames: HashMap<String, (f32, f32)>,
+    /// Initial set of `correct` choice ids recorded when a question slide is first seen.
+    pub initial_correct_choices: HashMap<String, BTreeSet<String>>,
+    /// `(slide_id, layer_id)` pairs selected by the user during this run.
+    pub viewed_layers: BTreeSet<(String, String)>,
+    /// True once the Check course window has been observed open during this run.
+    pub visited_validation: bool,
     /// True once all steps are done or skipped and the completion card is shown.
     pub finished: bool,
     /// Last rendered card rect (for tests and overlap checks).
@@ -124,6 +136,9 @@ impl ActiveLesson {
             last_first_unfulfilled: None,
             last_announced: None,
             initial_frames: HashMap::new(),
+            initial_correct_choices: HashMap::new(),
+            viewed_layers: BTreeSet::new(),
+            visited_validation: false,
             finished: false,
             last_card_rect: None,
             last_target_rect: None,
@@ -139,6 +154,33 @@ impl ActiveLesson {
         let dx = current_x - init_x;
         let dy = current_y - init_y;
         dx.is_finite() && dy.is_finite() && dx.hypot(dy) >= MOVE_THRESHOLD_PX
+    }
+
+    /// True if `question` on `slide_id` has at least one right answer and the chosen right
+    /// answer(s) differ from when the question was first seen.
+    #[must_use]
+    pub fn has_changed_correct_choice(&self, slide_id: &str, question: &Question) -> bool {
+        let current: BTreeSet<&str> = question
+            .choices
+            .iter()
+            .filter(|c| c.correct)
+            .map(|c| c.id.as_str())
+            .collect();
+        if current.is_empty() {
+            return false;
+        }
+        let Some(initial) = self.initial_correct_choices.get(slide_id) else {
+            return false;
+        };
+        initial.len() != current.len() || initial.iter().any(|id| !current.contains(id.as_str()))
+    }
+
+    /// True if `layer_id` on `slide_id` has been selected during this lesson run.
+    #[must_use]
+    pub fn has_viewed_layer(&self, slide_id: &str, layer_id: &str) -> bool {
+        self.viewed_layers
+            .iter()
+            .any(|(s, l)| s == slide_id && l == layer_id)
     }
 }
 
@@ -190,6 +232,7 @@ pub(crate) struct TargetRects {
     pub panels: BTreeMap<String, Rect>,
     pub slides: BTreeMap<String, Rect>,
     pub top_bar: BTreeMap<String, Rect>,
+    pub status: BTreeMap<String, Rect>,
     pub dialogs: Vec<(Id, Rect)>,
     pub preview_rect: Option<Rect>,
 }
@@ -298,6 +341,15 @@ pub(crate) fn record_top_bar(ctx: &Context, id: &str, rect: Rect) {
     }
 }
 
+/// Record the screen rect of a status bar button.
+pub(crate) fn record_status(ctx: &Context, id: &str, rect: Rect) {
+    if let Some(r) = valid_rect(rect) {
+        with_rects(ctx, |rects| {
+            rects.status.insert(id.to_owned(), r);
+        });
+    }
+}
+
 /// Record the screen rect of an open dialog window.
 pub(crate) fn record_dialog(ctx: &Context, id: Id, rect: Rect) {
     if let Some(r) = valid_rect(rect) {
@@ -339,19 +391,27 @@ fn panel_key(panel: dock::Panel) -> &'static str {
     }
 }
 
-/// Find the owning main tab id for a ribbon item id.
+/// Find the owning tab id (main, master, feedback, or contextual) for a ribbon item id.
 #[must_use]
 pub fn tab_of_item(item_id: &str) -> Option<&'static str> {
     ribbon::spec::TABS
         .iter()
+        .chain(std::iter::once(&ribbon::spec::MASTER_TAB))
+        .chain(std::iter::once(&ribbon::spec::FEEDBACK_TAB))
+        .chain(ribbon::spec::CONTEXT_TABS.iter().map(|c| &c.tab))
         .find(|tab| ribbon::spec::tab_has_item(tab, item_id))
         .map(|tab| tab.id)
 }
 
-/// Find the owning group id for a ribbon item id.
+/// Find the owning group id (in main, master, feedback, or contextual tabs) for a ribbon item id.
 #[must_use]
 pub fn group_of_item(item_id: &str) -> Option<&'static str> {
-    for tab in ribbon::spec::TABS {
+    for tab in ribbon::spec::TABS
+        .iter()
+        .chain(std::iter::once(&ribbon::spec::MASTER_TAB))
+        .chain(std::iter::once(&ribbon::spec::FEEDBACK_TAB))
+        .chain(ribbon::spec::CONTEXT_TABS.iter().map(|c| &c.tab))
+    {
         for group in tab.groups {
             if group.items.iter().any(|item| item.id == item_id) {
                 return Some(group.id);
@@ -381,17 +441,7 @@ pub fn current_slide(editor: &Editor) -> Option<&Slide> {
 /// Compute a fresh practice course for a tutorial lesson.
 #[must_use]
 pub fn practice_course(lesson: &Lesson) -> Course {
-    let mut course =
-        crate::welcome::template_course(crate::TemplateId::Blank).unwrap_or_else(|_| {
-            coursecraft_engine::Session::new_course_with_size(
-                "Practice Course",
-                coursecraft_course::Size { w: 1280, h: 720 },
-            )
-            .course
-        });
-    course.title =
-        crate::i18n::translate_with("Practice: {lesson}", &[("lesson", tl!(lesson.title))]);
-    course
+    lessons::build_practice_course(lesson)
 }
 
 /// Start `lesson_id` in a fresh practice course. Returns `false` if unknown.
@@ -402,6 +452,7 @@ pub fn start_lesson(editor: &mut Editor, lesson_id: &str) -> bool {
     let course = practice_course(lesson);
     editor.replace_course(course);
     editor.set_media(Vec::new());
+    editor.refresh_validation();
     editor.ui.show_welcome = false;
     editor.ui.file_page.open = false;
     editor.ui.has_loaded_course = true;
@@ -418,25 +469,56 @@ pub fn leave_lesson(editor: &mut Editor) {
     editor.ui.tutorials.active = None;
 }
 
-/// Snapshot initial positions for shapes and pictures on the current slide so
-/// moving an object can be detected purely from course state.
-/// Entries are kept for the run (keyed by `object_id`) so undoing a delete
-/// remembers where the object started instead of treating its restored spot as
-/// unmoved; newly inserted objects always receive fresh ids.
-fn observe_initial_frames(editor: &Editor, active: &mut ActiveLesson) {
-    let Some(slide) = current_slide(editor) else {
-        return;
-    };
-    for obj in &slide.objects {
-        if matches!(
-            obj.kind,
-            ObjectKind::Shape { .. } | ObjectKind::Image { .. }
-        ) {
-            active
-                .initial_frames
-                .entry(obj.id.clone())
-                .or_insert((obj.frame.x, obj.frame.y));
+/// Snapshot baseline state for predicates that compare live state against where the
+/// object or question started, or remember that a layer/dialog was visited during
+/// this run (no click counts).
+fn observe_state(editor: &Editor, active: &mut ActiveLesson) {
+    if let Some(slide) = current_slide(editor) {
+        for obj in &slide.objects {
+            if matches!(
+                obj.kind,
+                ObjectKind::Shape { .. } | ObjectKind::Image { .. }
+            ) {
+                active
+                    .initial_frames
+                    .entry(obj.id.clone())
+                    .or_insert((obj.frame.x, obj.frame.y));
+            }
         }
+        if let Some(layer_id) = editor.selection.layer.as_deref()
+            && slide.layer(layer_id).is_some()
+        {
+            active
+                .viewed_layers
+                .insert((slide.id.clone(), layer_id.to_owned()));
+        }
+    }
+
+    // Track initial correct choice ids for every question slide currently in the course.
+    active.initial_correct_choices.retain(|slide_id, _| {
+        editor
+            .session
+            .course
+            .slide(slide_id)
+            .is_some_and(|s| s.question.is_some())
+    });
+    for slide in editor.session.course.slides() {
+        if let Some(q) = slide.question.as_ref() {
+            active
+                .initial_correct_choices
+                .entry(slide.id.clone())
+                .or_insert_with(|| {
+                    q.choices
+                        .iter()
+                        .filter(|c| c.correct)
+                        .map(|c| c.id.clone())
+                        .collect()
+                });
+        }
+    }
+
+    if editor.ui.show_validation_window {
+        active.visited_validation = true;
     }
 }
 
@@ -557,6 +639,7 @@ fn resolve_target(
             .get(id)
             .copied()
             .or_else(|| rects.tabs.get(id).copied()),
+        Target::StatusButton(id) => rects.status.get(id).copied(),
     };
     raw.and_then(|r| {
         let screen = ctx.content_rect();
@@ -580,6 +663,7 @@ fn canvas_object_rect(editor: &Editor, matcher: ObjectMatcher) -> Option<Rect> {
         ObjectMatcher::FirstShapeOrImage => {
             matches!(o.kind, ObjectKind::Shape { .. } | ObjectKind::Image { .. })
         }
+        ObjectMatcher::FirstButton => matches!(o.kind, ObjectKind::Button { .. }),
     })?;
     let r = t.to_screen_rect(Rect::from_min_size(
         egui::pos2(obj.frame.x, obj.frame.y),
@@ -603,7 +687,7 @@ pub fn update_and_show(editor: &mut Editor, ctx: &Context, _requests: &mut Vec<E
         let Some(mut active) = editor.ui.tutorials.active.take() else {
             return;
         };
-        observe_initial_frames(editor, &mut active);
+        observe_state(editor, &mut active);
         let first = first_unfulfilled_step(editor, lesson, &active);
 
         // If undo/delete/edits changed which step is unfulfilled, drop any Back override
