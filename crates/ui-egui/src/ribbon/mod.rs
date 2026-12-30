@@ -1061,8 +1061,8 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         UiAction::Effect(op) => gallery::effect_available(editor, op),
         UiAction::Hyperlink => text_link::available(editor),
         UiAction::Open(menu) => style_menus::available(editor, menu),
-        // The Comments panel also floats when docking is off, like a Tools panel.
-        UiAction::Panel(crate::dock::Panel::Comments) => Ok(()),
+        // The Comments and Phone view panels also float when docking is off, like a Tools panel.
+        UiAction::Panel(crate::dock::Panel::Comments | crate::dock::Panel::Phone) => Ok(()),
         UiAction::Panel(panel) if crate::panels::family(panel).floats_undocked() => Ok(()),
         UiAction::MorePanels => Ok(()),
         UiAction::Panel(_) | UiAction::ResetPanels => {
@@ -4817,8 +4817,12 @@ fn more_panels_menu(editor: &mut Editor, ui: &mut Ui) {
                 continue;
             }
             let mut open = crate::panels::is_shown(editor, panel);
-            let usable =
-                docked || family.floats_undocked() || panel == crate::dock::Panel::Comments;
+            let usable = docked
+                || family.floats_undocked()
+                || matches!(
+                    panel,
+                    crate::dock::Panel::Comments | crate::dock::Panel::Phone
+                );
             let resp = crate::widgets::checkbox_enabled(
                 ui,
                 usable,

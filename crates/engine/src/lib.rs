@@ -1479,6 +1479,8 @@ mod outline_tests;
 #[cfg(test)]
 mod phone_layout_tests;
 #[cfg(test)]
+mod phone_move_tests;
+#[cfg(test)]
 mod question_design_tests;
 #[cfg(test)]
 mod question_kinds_tests;

@@ -53,7 +53,7 @@ From left to right in the bar at the top. Point at one to read its name.
 
 Can you read every text? Can you touch each button without hitting the next one? If not, make them larger, or look at the phone layout in [Layout and colours](/docs/player/look).
 
-The preview shows the size, not the phone itself. Try the published course once on a real one.
+The preview shows the size, not the phone itself. Try the published course once on a real one. To see a phone view beside the slide while you edit, choose **View > Panels > Phone view**.
 
 ## Find out why something doesn’t happen
 

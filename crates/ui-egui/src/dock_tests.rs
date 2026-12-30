@@ -14,7 +14,10 @@ const HELLO_COURSE: &str = include_str!("../../../examples/hello-course/course.j
 fn laid_out() -> impl Iterator<Item = Panel> {
     Panel::ALL.into_iter().filter(|p| {
         !crate::panels::family(*p).floats_undocked()
-            && !matches!(p, Panel::Variables | Panel::Question | Panel::Comments)
+            && !matches!(
+                p,
+                Panel::Variables | Panel::Question | Panel::Comments | Panel::Phone
+            )
     })
 }
 

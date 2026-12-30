@@ -2507,6 +2507,16 @@ const VIEW: &[Group] = &[
             ),
             helped(
                 item(
+                    "view.panel_phone",
+                    "Phone view",
+                    Icon::FrameCorners,
+                    Small,
+                    Ui(UiAction::Panel(crate::dock::Panel::Phone)),
+                ),
+                "The current slide as a phone shows it, beside the slide.",
+            ),
+            helped(
+                item(
                     "view.panel_text",
                     "Text",
                     Icon::TextT,

@@ -420,6 +420,11 @@ struct Shown {
 pub(crate) struct Plans(Option<(Shown, Arc<Planned>)>);
 
 impl Plans {
+    /// The plan last made, kept for questions about where its blocks stand.
+    pub(crate) fn latest(&self) -> Option<&Planned> {
+        self.0.as_ref().map(|(_, planned)| planned.as_ref())
+    }
+
     /// The plan of what the player shows, made anew only when it changed.
     pub(crate) fn get(&mut self, player: &Player<'_>) -> Option<Arc<Planned>> {
         let slide = player.current_slide()?;

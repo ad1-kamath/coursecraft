@@ -4,7 +4,9 @@
 
 use std::sync::Arc;
 
-use coursecraft_course::{Layer, PhoneMetrics, Size};
+use coursecraft_course::{
+    Course, Layer, PhoneMetrics, Size, Slide, phone_column_wanted, phone_fallback,
+};
 use coursecraft_logic::Player;
 use egui::{Event, Key, Modifiers, Pos2, Rect, TouchPhase, Ui, vec2};
 
@@ -353,4 +355,93 @@ pub(crate) const fn is_press_event(event: &Event) -> bool {
 /// The rect of the whole window, for what drags inside it.
 pub(crate) fn window_rect(size: Size) -> Rect {
     Rect::from_min_size(Pos2::ZERO, vec2(size.w as f32, size.h as f32))
+}
+
+/// The editor's Phone view of one slide at rest: the learner's column when Phone layout
+/// is on and the slide does not fall back, else the whole slide as the phone shows it.
+#[derive(Debug, Clone)]
+pub struct PhoneViewFrame {
+    /// What to draw, in the coordinate space of `size`.
+    pub items: Vec<DrawItem>,
+    /// The column, when the slide shows as one.
+    pub stage: Option<PhoneStage>,
+    /// The space the frame is drawn in: the column's window, or the whole slide's size.
+    pub size: Size,
+    /// Where the column is scrolled.
+    pub scroll: PhoneScroll,
+    /// Whether the slide shows as the learner's phone column.
+    pub column: bool,
+    /// Whether the slide asks for the phone column (course or slide setting).
+    pub wanted: bool,
+    /// Why the slide falls back to the whole slide, if it does.
+    pub fallback: Option<coursecraft_course::PhoneFallback>,
+}
+
+impl PhoneViewFrame {
+    /// Whether the block of `object` has a block above and below it in the column.
+    #[must_use]
+    pub fn block_neighbors(&self, object: &str) -> Option<(bool, bool)> {
+        self.stage.as_ref()?.block_neighbors(object)
+    }
+}
+
+/// Lay out `slide` as Phone view shows it: at the slide's first state, with `layers` open.
+/// The column uses the learner's [`PhoneStage`] and [`PHONE_VIEWPORT`](crate::PHONE_VIEWPORT);
+/// a slide whose Phone layout is off or that falls back is drawn whole.
+#[must_use]
+pub fn compose_phone_view(
+    ctx: &egui::Context,
+    course: &Course,
+    slide: &Slide,
+    layers: &[String],
+    scroll: PhoneScroll,
+) -> Option<PhoneViewFrame> {
+    let wanted = phone_column_wanted(course, slide);
+    let fallback = phone_fallback(course, slide);
+    let column = wanted && fallback.is_none();
+    let player = Player::at_rest(course, slide, layers);
+    if column {
+        let (viewport_w, viewport_h) = crate::PHONE_VIEWPORT;
+        let metrics = PhoneMetrics::new(course.slide_size.w as f32, viewport_w as f32);
+        let shown_w = (viewport_w as f32 * metrics.unit).ceil();
+        let shown_h = (viewport_h as f32 * metrics.unit).ceil();
+        if !shown_w.is_finite() || !shown_h.is_finite() || shown_w < 1.0 || shown_h < 1.0 {
+            return None;
+        }
+        let size = Size {
+            w: shown_w.min(1.0e6) as u32,
+            h: shown_h.min(1.0e6) as u32,
+        };
+        let mut plans = Plans::default();
+        let stage = PhoneStage::lay_out(ctx, &player, &mut plans, size, metrics, scroll)?;
+        let mut items = crate::compose::compose_at_rest(&player);
+        crate::text_layout::fill_item_links(ctx, &mut items);
+        stage.reflow(ctx, &mut items);
+        crate::fill_marker_card_rects(ctx, &mut items, stage.size());
+        let scroll = stage.scroll();
+        Some(PhoneViewFrame {
+            items,
+            stage: Some(stage),
+            size,
+            scroll,
+            column: true,
+            wanted,
+            fallback,
+        })
+    } else {
+        let size = course.slide_size;
+        let mut items = crate::compose::compose_at_rest(&player);
+        crate::text_layout::fill_item_links(ctx, &mut items);
+        crate::fill_marker_card_rects(ctx, &mut items, size);
+        crate::adjust_question_prompt_layout(ctx, &mut items, slide, Some(&course.theme), size);
+        Some(PhoneViewFrame {
+            items,
+            stage: None,
+            size,
+            scroll: PhoneScroll::default(),
+            column: false,
+            wanted,
+            fallback,
+        })
+    }
 }

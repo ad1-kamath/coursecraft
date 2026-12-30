@@ -48,10 +48,12 @@ pub enum Panel {
     Ai,
     /// The review Comments panel (View › Comments).
     Comments,
+    /// The Phone view panel (View › Panels › Phone view).
+    Phone,
 }
 
 impl Panel {
-    pub const ALL: [Panel; 13] = [
+    pub const ALL: [Panel; 14] = [
         Panel::Slides,
         Panel::Canvas,
         Panel::Timeline,
@@ -65,6 +67,7 @@ impl Panel {
         Panel::GridGuides,
         Panel::Ai,
         Panel::Comments,
+        Panel::Phone,
     ];
 
     /// The panels that open in the bottom group, in their tab order (Notes
@@ -95,7 +98,8 @@ impl Panel {
             | Panel::Notes
             | Panel::GridGuides
             | Panel::Ai
-            | Panel::Comments => None,
+            | Panel::Comments
+            | Panel::Phone => None,
         }
     }
 
@@ -128,6 +132,7 @@ impl Panel {
             Panel::GridGuides => "Grid and Guides",
             Panel::Ai => "AI",
             Panel::Comments => "Comments",
+            Panel::Phone => "Phone view",
         }
     }
 
@@ -151,7 +156,8 @@ impl Panel {
             | Panel::Notes
             | Panel::GridGuides
             | Panel::Ai
-            | Panel::Comments => Permissions::default(),
+            | Panel::Comments
+            | Panel::Phone => Permissions::default(),
         }
     }
 
@@ -170,7 +176,8 @@ impl Panel {
             | Panel::Question
             | Panel::GridGuides
             | Panel::Ai
-            | Panel::Comments => vec2(260.0, 200.0),
+            | Panel::Comments
+            | Panel::Phone => vec2(260.0, 200.0),
         };
         PanelLimits {
             min,
@@ -684,12 +691,13 @@ fn node_shows(node: &Node<Panel>, panel: Panel) -> bool {
 
 const BOTTOM_EDGE_PANELS: [Panel; 3] = [Panel::Timeline, Panel::States, Panel::Notes];
 
-const RIGHT_EDGE_PANELS: [Panel; 6] = [
+const RIGHT_EDGE_PANELS: [Panel; 7] = [
     Panel::Properties,
     Panel::Triggers,
     Panel::Question,
     Panel::Variables,
     Panel::Comments,
+    Panel::Phone,
     Panel::Layers,
 ];
 
@@ -717,6 +725,7 @@ fn edge_for_panel(panel: Panel) -> Option<CollapseEdge> {
         Panel::Slides => Some(CollapseEdge::Left),
         Panel::Properties
         | Panel::Comments
+        | Panel::Phone
         | Panel::Triggers
         | Panel::Variables
         | Panel::Question
@@ -882,7 +891,7 @@ fn default_anchor(editor: &Editor, panel: Panel) -> Option<Panel> {
         Panel::Triggers | Panel::Question | Panel::Variables => {
             &[Panel::Triggers, Panel::Properties, Panel::Question]
         }
-        Panel::Properties | Panel::Comments | Panel::GridGuides | Panel::Ai => {
+        Panel::Properties | Panel::Comments | Panel::Phone | Panel::GridGuides | Panel::Ai => {
             &[Panel::Properties, Panel::Triggers, Panel::Question]
         }
         // No anchor: the canvas accepts no tabs, so naming it would refuse the
@@ -1097,6 +1106,7 @@ impl DockContent<Panel> for Content<'_> {
             }
             Panel::Notes => crate::properties::show_notes_panel(self.editor, ui),
             Panel::Comments => crate::comments_panel::show(self.editor, ui),
+            Panel::Phone => crate::phone_view::show(self.editor, ui),
             Panel::States => {
                 if let Some(tab) = panel.bottom_tab(true) {
                     self.editor.bottom_tab_body(ui, tab);

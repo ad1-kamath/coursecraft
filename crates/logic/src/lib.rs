@@ -2252,6 +2252,73 @@ impl<'c> Player<'c> {
         Ok(p)
     }
 
+    /// A player showing `slide` at rest, with the first state of everything and only
+    /// `layers` open, for authoring views such as Phone view. It has no learner progress,
+    /// does not validate the course or build the play order, and is not meant for play.
+    #[must_use]
+    pub fn at_rest(course: &'c Course, slide: &'c Slide, layers: &[String]) -> Self {
+        let visible_layers: Vec<String> = slide
+            .layers
+            .iter()
+            .filter(|layer| layers.iter().any(|id| id == &layer.id))
+            .map(|layer| layer.id.clone())
+            .collect();
+        let layer_clocks = visible_layers
+            .iter()
+            .map(|id| (id.clone(), Clock::default()))
+            .collect();
+        let mut object_states = BTreeMap::new();
+        let mut slide_states = BTreeMap::new();
+        run::seed_slide_states(slide, &mut slide_states);
+        object_states.insert(slide.id.clone(), slide_states);
+        let st = PlayerState {
+            slide: 0,
+            variables: start_values::start_values(course, 0),
+            object_states,
+            visible_layers,
+            layer_clocks,
+            ..PlayerState::default()
+        };
+        let mut p = Self {
+            course,
+            report: course,
+            slides: vec![slide],
+            drawn: draw::Drawn::default(),
+            st,
+            entered: false,
+            slide_cache: SlideCache::default(),
+            reach_buf: Vec::new(),
+            preview_subset: None,
+            preview_start_slide: None,
+            preview_boundary_hit: false,
+            reduced_motion: AtomicBool::new(false),
+            learner_look: learner_look::LearnerLook::default(),
+            actions_left: MAX_ACTIONS_PER_INPUT,
+            actions_warned: false,
+            events_left: MAX_EVENTS_PER_INPUT,
+            events_warned: false,
+            click_reached: false,
+            input_by_learner: false,
+            seeking_timeline: false,
+            hover_restores: BTreeMap::new(),
+            suppress_next_double_click: None,
+            leaving: false,
+            media_running: BTreeSet::new(),
+            pending_seeks: Vec::new(),
+            focus_request: None,
+            player_button_replaced: false,
+            graded_press: None,
+            auto_advance_entry: None,
+            auto_advance_waits: false,
+            menu_requests: 0,
+            rule_closed_question: false,
+            reporting_quiz_submitted: false,
+            background_level: 1.0,
+        };
+        p.refresh_slide_cache();
+        p
+    }
+
     /// Test helper to create a player without running course validation.
     #[cfg(test)]
     #[must_use]

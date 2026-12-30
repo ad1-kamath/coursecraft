@@ -269,7 +269,7 @@ pub use compose::{
     ResolvedCellText, ResolvedChart, ResolvedLinkRect, ResolvedOutline, ResolvedPath,
     ResolvedShapeText, ResolvedTable, ResolvedTableCell, ResolvedTableRow, ResolvedTextRun,
     ReviewMark, Visual, adjust_question_prompt_layout, apply_sample_to_items, chart_drawn_colors,
-    chart_ground, compose, compose_authoring, compose_authoring_layers,
+    chart_ground, compose, compose_at_rest, compose_authoring, compose_authoring_layers,
     compose_authoring_layers_opts, compose_authoring_layers_with_override, compose_object,
     compose_object_items, compose_object_with_theme, compose_object_with_value,
     compose_with_pointer, flip_point, item_bounds, item_corners, item_hit_test,
@@ -354,7 +354,8 @@ pub use path_geometry::{
     flatten as flatten_path, line_end_size, path_closest, path_contains, path_distance, path_mesh,
     route_connector,
 };
-pub use phone_view::PhoneWindow;
+pub use phone::{PhoneScroll, PhoneStage};
+pub use phone_view::{PhoneViewFrame, PhoneWindow, compose_phone_view};
 pub use player_frame::{
     CAPTION_LANGUAGE_HEADER_KEY, CaptionMenuView, ChromePalette, FrameOutput, FrameOverlays,
     LanguageChoice, LanguagePicker, PlayerFrame, caption_menu_choice_keys,

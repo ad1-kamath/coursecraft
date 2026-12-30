@@ -445,6 +445,34 @@ impl PhoneStage {
         self.places.get(object).map(|place| place.to)
     }
 
+    /// Whether the block of `object` has a block above it and one below it in the
+    /// column as laid out. `None` when `object` is not in the column.
+    #[must_use]
+    pub fn block_neighbors(&self, object: &str) -> Option<(bool, bool)> {
+        fn find(blocks: &[PhoneBlock], object: &str) -> Option<(bool, bool)> {
+            for (index, block) in blocks.iter().enumerate() {
+                if block.objects.iter().any(|id| id == object) {
+                    return Some((index > 0, index + 1 < blocks.len()));
+                }
+            }
+            for block in blocks {
+                if let Some(found) = find(&block.inner, object) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        let planned = self.plans.latest()?;
+        if let Some(found) = find(&planned.plan.blocks, object) {
+            return Some(found);
+        }
+        planned
+            .plan
+            .sheets
+            .iter()
+            .find_map(|sheet| find(&sheet.blocks, object))
+    }
+
     /// Where the master's object stands whose node in the access tree has `key`.
     pub(crate) fn master_rect(&self, key: &str) -> Option<Rect> {
         let is = |id: &str| key.strip_suffix(id).is_some_and(|rest| rest.ends_with(':'));

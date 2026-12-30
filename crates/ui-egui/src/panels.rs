@@ -311,7 +311,8 @@ pub fn family(panel: Panel) -> Family {
         | Panel::Question
         | Panel::Layers
         | Panel::Notes
-        | Panel::Comments => Family::Workspace,
+        | Panel::Comments
+        | Panel::Phone => Family::Workspace,
         Panel::Properties => Family::Inspectors,
         Panel::GridGuides | Panel::Ai => Family::Tools,
     }
@@ -334,7 +335,8 @@ pub fn sections(panel: Panel) -> &'static [Section] {
         | Panel::Question
         | Panel::Layers
         | Panel::Notes
-        | Panel::Comments => &[],
+        | Panel::Comments
+        | Panel::Phone => &[],
     }
 }
 
@@ -439,7 +441,10 @@ fn reveal_at(editor: &mut Editor, panel: Panel, section: Option<Section>, launch
 
 /// Whether [`body`] draws `panel`, so that it can open as a floating window.
 fn has_floating_body(panel: Panel) -> bool {
-    matches!(panel, Panel::GridGuides | Panel::Ai | Panel::Comments)
+    matches!(
+        panel,
+        Panel::GridGuides | Panel::Ai | Panel::Comments | Panel::Phone
+    )
 }
 
 /// Close `panel` (View › Panels, a floating window's ×).
@@ -501,6 +506,7 @@ pub fn body(editor: &mut Editor, ui: &mut egui::Ui, panel: Panel) {
         Panel::GridGuides => crate::grid_panel::show(editor, ui),
         Panel::Ai => crate::ai_panel::show(editor, ui),
         Panel::Comments => crate::comments_panel::show(editor, ui),
+        Panel::Phone => crate::phone_view::show(editor, ui),
         Panel::Slides
         | Panel::Canvas
         | Panel::Timeline

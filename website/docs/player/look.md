@@ -93,6 +93,8 @@ The button beside the list turns the phone on its side. A tablet, and a phone on
 
 Go through your slides one by one. A slide with a precise arrangement, such as a map with labels, may be better whole. For those, choose **Properties > Slide > Player overrides > Phone layout > Whole slide**.
 
+To see a slide as a phone shows it while you work, choose **View > Panels > Phone view**. The panel opens beside the slide and changes as you edit. Click an object in it to select that object on the slide. Above the picture you can choose **Hide on phones**, or **Move up** / **Move down** to move the object one block at a time in the column. Objects you hide are listed under the picture, with **Show** to bring them back. If the slide shows whole, the panel says why; when Phone layout is simply off, choose **Turn on Phone layout** there. In **Slide Master** view the panel says it has nothing to show.
+
 ## Choose how captions look
 
 In the Player window, open **Captions**. The tab **Captions** above the preview shows the result.
