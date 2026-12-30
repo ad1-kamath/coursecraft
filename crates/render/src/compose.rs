@@ -5957,6 +5957,7 @@ fn push_master_items(
     theme: Option<&coursecraft_course::Theme>,
     authoring: bool,
     dimmed: bool,
+    rest: bool,
     items: &mut Vec<DrawItem>,
     mut filled: Option<&mut Vec<std::ops::Range<usize>>>,
 ) {
@@ -5976,6 +5977,7 @@ fn push_master_items(
             theme,
             authoring,
             dimmed,
+            rest,
             items,
             filled.as_deref_mut(),
         );
@@ -5990,6 +5992,7 @@ fn push_one_master_items(
     theme: Option<&coursecraft_course::Theme>,
     authoring: bool,
     dimmed: bool,
+    rest: bool,
     items: &mut Vec<DrawItem>,
     mut filled: Option<&mut Vec<std::ops::Range<usize>>>,
 ) {
@@ -6015,6 +6018,38 @@ fn push_one_master_items(
             item.hit = Hit::None;
             item.dimmed = dimmed || obj.initial_state == "hidden";
             items.push(item);
+        }
+        return;
+    }
+    if rest && let Some(player) = player {
+        for obj in &master.objects {
+            if obj.is_placeholder() || obj.start_state() == "hidden" {
+                continue;
+            }
+            let Some(mut item) = compose_object_with_runtime(
+                obj,
+                &obj.initial_state,
+                theme,
+                player_input_value(player, obj),
+                false,
+            ) else {
+                continue;
+            };
+            if matches!(item.visual, Visual::Audio { .. }) {
+                continue;
+            }
+            fill_item_variables(player, &mut item);
+            stamp_authoring_chart_context(course, &mut item);
+            item.hit = Hit::None;
+            item.dimmed = dimmed;
+            set_owner(
+                std::slice::from_mut(&mut item),
+                &ItemOwner::Master(obj.id.clone()),
+            );
+            items.push(item);
+            if let Some(filled_vec) = filled.as_deref_mut() {
+                filled_vec.push(items.len() - 1..items.len());
+            }
         }
         return;
     }
@@ -6301,6 +6336,43 @@ fn sample_base_object_parts(
     )
 }
 
+/// Compose an object at rest for authoring views such as Phone view.
+fn push_rest_object_items(
+    player: &Player<'_>,
+    obj: &Object,
+    current_state: &str,
+    theme: Option<&coursecraft_course::Theme>,
+    items: &mut Vec<DrawItem>,
+    filled: &mut Vec<std::ops::Range<usize>>,
+) {
+    let mut obj_items = compose_object_items_opts(
+        obj,
+        current_state,
+        theme,
+        player_input_value(player, obj),
+        ComposeOpts {
+            marker_open: false,
+            marker_pulse: false,
+            authoring: false,
+            timer_remaining_ms: None,
+            pointer: PointerState::None,
+            tween: None,
+            visited_links: None,
+        },
+    );
+    if obj_items
+        .first()
+        .is_some_and(|item| !matches!(item.visual, Visual::Audio { .. }))
+    {
+        for item in &mut obj_items {
+            fill_item_variables(player, item);
+        }
+        set_owner(&mut obj_items, &ItemOwner::Object(obj.id.clone()));
+        filled.push(items.len()..items.len() + obj_items.len());
+        items.extend(obj_items);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn push_base_items(
     player: &Player<'_>,
@@ -6310,6 +6382,7 @@ fn push_base_items(
     hovered: Option<&str>,
     pressed: Option<&str>,
     tween: Option<TweenCtx<'_>>,
+    rest: bool,
     items: &mut Vec<DrawItem>,
     filled: &mut Vec<std::ops::Range<usize>>,
     group_cache: &mut std::collections::HashMap<String, Option<Option<std::sync::Arc<GroupAnim>>>>,
@@ -6337,6 +6410,10 @@ fn push_base_items(
         }
         let current_state = drawn_state(player, obj);
         if current_state == "hidden" {
+            continue;
+        }
+        if rest {
+            push_rest_object_items(player, obj, current_state, theme, items, filled);
             continue;
         }
         if !is_visible_at(&obj.timing, base_clock_ms) {
@@ -6411,6 +6488,7 @@ fn push_layer_items(
     hovered: Option<&str>,
     pressed: Option<&str>,
     tween: Option<TweenCtx<'_>>,
+    rest: bool,
     items: &mut Vec<DrawItem>,
     filled: &mut Vec<std::ops::Range<usize>>,
     group_cache: &mut std::collections::HashMap<String, Option<Option<std::sync::Arc<GroupAnim>>>>,
@@ -6482,7 +6560,14 @@ fn push_layer_items(
                 continue;
             }
             let current_state = drawn_state(player, obj);
-            if current_state == "hidden" || !is_visible_at(&obj.timing, layer_clock_ms) {
+            if current_state == "hidden" {
+                continue;
+            }
+            if rest {
+                push_rest_object_items(player, obj, current_state, theme, items, filled);
+                continue;
+            }
+            if !is_visible_at(&obj.timing, layer_clock_ms) {
                 continue;
             }
             let ga = match active_group_anim(player, slide, obj, false, group_cache) {
@@ -6640,6 +6725,7 @@ fn push_question_items(
     player: &Player<'_>,
     slide: &Slide,
     base_hidden: bool,
+    rest: bool,
     items: &mut Vec<DrawItem>,
 ) {
     let Some(question) = slide.question.as_ref() else {
@@ -6648,8 +6734,13 @@ fn push_question_items(
     if base_hidden {
         return;
     }
-    let Some(sample) = player.sample_question() else {
-        return;
+    let sample = if rest {
+        coursecraft_logic::ObjectSample::IDENTITY
+    } else {
+        let Some(sample) = player.sample_question() else {
+            return;
+        };
+        sample
     };
     let first = items.len();
     push_resting_question_items(player, slide, question, items);
@@ -6825,6 +6916,13 @@ pub fn compose(player: &Player<'_>) -> Vec<DrawItem> {
     compose_with_layers(player, None)
 }
 
+/// Compose the current slide at rest, with every object in its first state and no
+/// timeline or learner state applied. Used by authoring views such as Phone view.
+#[must_use]
+pub fn compose_at_rest(player: &Player<'_>) -> Vec<DrawItem> {
+    compose_inner(player, None, None, None, None, true)
+}
+
 /// Compose the draw items for the current slide of `player` in bottom-to-top
 /// order, optionally overriding which layers are rendered.
 #[must_use]
@@ -6832,7 +6930,7 @@ pub(crate) fn compose_with_layers(
     player: &Player<'_>,
     forced_layers: Option<&[String]>,
 ) -> Vec<DrawItem> {
-    compose_inner(player, None, None, None, forced_layers)
+    compose_inner(player, None, None, None, forced_layers, false)
 }
 
 /// Compose the draw items for the current slide of `player` in bottom-to-top
@@ -6844,7 +6942,7 @@ pub fn compose_with_pointer(
     hovered: Option<&str>,
     pressed: Option<&str>,
 ) -> Vec<DrawItem> {
-    compose_inner(player, hovered, pressed, None, None)
+    compose_inner(player, hovered, pressed, None, None, false)
 }
 
 /// Like [`compose_with_pointer`], easing the objects that set a `state_transition_ms` between
@@ -6856,7 +6954,7 @@ pub fn compose_with_pointer_tween(
     pressed: Option<&str>,
     tween: TweenCtx<'_>,
 ) -> Vec<DrawItem> {
-    compose_inner(player, hovered, pressed, Some(tween), None)
+    compose_inner(player, hovered, pressed, Some(tween), None, false)
 }
 
 /// The veil of spotlight `obj` at the player's clock, over the whole slide,
@@ -6940,6 +7038,7 @@ fn compose_inner(
     pressed: Option<&str>,
     tween: Option<TweenCtx<'_>>,
     forced_layers: Option<&[String]>,
+    rest: bool,
 ) -> Vec<DrawItem> {
     crate::font::note_course_fonts(player.course());
     let Some(slide) = player.current_slide() else {
@@ -6979,6 +7078,7 @@ fn compose_inner(
         theme,
         false,
         false,
+        rest,
         &mut items,
         Some(&mut filled),
     );
@@ -6993,6 +7093,7 @@ fn compose_inner(
         hovered,
         pressed,
         tween,
+        rest,
         &mut items,
         &mut filled,
         &mut group_cache,
@@ -7112,7 +7213,7 @@ fn compose_inner(
     }
 
     // 2. Question prompt + response rows
-    push_question_items(player, slide, base_hidden, &mut items);
+    push_question_items(player, slide, base_hidden, rest, &mut items);
 
     // 3. Visible layers in order (or only the requested layers when forced)
     let mut layers_start = items.len();
@@ -7123,6 +7224,7 @@ fn compose_inner(
         hovered,
         pressed,
         tween,
+        rest,
         &mut items,
         &mut filled,
         &mut group_cache,
@@ -7997,7 +8099,7 @@ pub fn compose_authoring_layers_with_override(
             items.push(item);
         }
         push_master_items(
-            course, None, slide, ov.master, theme, true, dim_base, &mut items, None,
+            course, None, slide, ov.master, theme, true, dim_base, false, &mut items, None,
         );
     }
 

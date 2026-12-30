@@ -1830,6 +1830,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
             json!({ "slide": "slide1", "object": "obj_shape", "index": 2 }),
         ),
         (
+            "object.phone_move",
+            json!({ "slide": "slide1", "object": "obj_shape2", "direction": "down" }),
+        ),
+        (
             "object.align",
             json!({ "slide": "slide1", "objects": ["obj_shape", "obj_shape2"], "edge": "bottom" }),
         ),

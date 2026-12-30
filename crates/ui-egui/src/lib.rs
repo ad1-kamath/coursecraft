@@ -62,6 +62,7 @@ mod design_gallery;
 pub mod dialog;
 pub mod dialog_form;
 pub mod document;
+mod phone_view;
 
 /// Thread-local counters used by tests to verify that unsaved-work checks stay
 /// lazy on desktop frames and cached across unchanged frames on the web.
@@ -7639,6 +7640,8 @@ mod m115_dialogs_tests;
 mod m115_media_tests;
 #[cfg(test)]
 mod m115_properties_tests;
+#[cfg(test)]
+mod m116_d3_phone_view_tests;
 #[cfg(test)]
 mod ui_polish_map_tests;
 #[cfg(test)]

@@ -325,6 +325,8 @@ struct Maker<'a> {
     links: Vec<(usize, usize, PhoneWhy)>,
     /// The nodes with a link, and the strongest reason of their links.
     linked: HashMap<usize, PhoneWhy>,
+    /// Whether the author's places on phones move blocks.
+    respect_orders: bool,
 }
 
 /// The plain text sizes of an object, the smallest of them.
@@ -456,7 +458,7 @@ fn reach(object: &Object) -> Option<Area> {
 /// reader.
 #[must_use]
 pub fn phone_beside_slide(course: &Course, object: &Object) -> bool {
-    let maker = Maker::new(course);
+    let maker = Maker::new(course, true);
     let window = Area {
         x0: 0.0,
         y0: 0.0,
@@ -494,7 +496,7 @@ impl Groups {
 }
 
 impl<'a> Maker<'a> {
-    fn new(course: &Course) -> Self {
+    fn new(course: &Course, respect_orders: bool) -> Self {
         let size = course.slide_size;
         Self {
             slide_size: (size.w.max(1) as f32, size.h.max(1) as f32),
@@ -506,6 +508,7 @@ impl<'a> Maker<'a> {
             nodes: Vec::new(),
             links: Vec::new(),
             linked: HashMap::new(),
+            respect_orders,
         }
     }
 
@@ -828,14 +831,19 @@ impl<'a> Maker<'a> {
         }
 
         // The author's own places last, so that nothing moves them.
-        let (mut placed, mut blocks): (Vec<_>, Vec<_>) = blocks
-            .into_iter()
-            .partition(|(_, keys)| keys.order.is_some());
-        placed.sort_by_key(|(_, keys)| keys.order);
-        for block in placed {
-            let place = usize::from(block.1.order.unwrap_or(1)).saturating_sub(1);
-            blocks.insert(place.min(blocks.len()), block);
-        }
+        let blocks = if self.respect_orders {
+            let (mut placed, mut blocks): (Vec<_>, Vec<_>) = blocks
+                .into_iter()
+                .partition(|(_, keys)| keys.order.is_some());
+            placed.sort_by_key(|(_, keys)| keys.order);
+            for block in placed {
+                let place = usize::from(block.1.order.unwrap_or(1)).saturating_sub(1);
+                blocks.insert(place.min(blocks.len()), block);
+            }
+            blocks
+        } else {
+            blocks
+        };
 
         let mut out: Vec<PhoneBlock> = Vec::with_capacity(blocks.len());
         let mut keep = false;
@@ -1036,7 +1044,29 @@ pub fn phone_plan(
     layers: &[&str],
     shown: &dyn Fn(&Object) -> bool,
 ) -> PhonePlan {
-    let mut maker = Maker::new(course);
+    phone_plan_with_orders(course, slide, layers, shown, true)
+}
+
+/// [`phone_plan`] for a slide at its first state: the objects that start hidden take no room.
+#[must_use]
+pub fn phone_plan_at_rest(course: &Course, slide: &Slide, layers: &[&str]) -> PhonePlan {
+    phone_plan_with_orders(course, slide, layers, &|o| shows_at_start(slide, o), true)
+}
+
+/// The blocks of [`phone_plan_at_rest`] before the author's places on phones move them.
+#[must_use]
+pub fn phone_plan_natural_at_rest(course: &Course, slide: &Slide, layers: &[&str]) -> PhonePlan {
+    phone_plan_with_orders(course, slide, layers, &|o| shows_at_start(slide, o), false)
+}
+
+fn phone_plan_with_orders(
+    course: &Course,
+    slide: &Slide,
+    layers: &[&str],
+    shown: &dyn Fn(&Object) -> bool,
+    respect_orders: bool,
+) -> PhonePlan {
+    let mut maker = Maker::new(course, respect_orders);
     let size = maker.slide_size;
     let shows =
         |o: &&Object| !o.is_placeholder() && !o.phone.is_some_and(|phone| phone.hide) && shown(o);

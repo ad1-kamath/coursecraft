@@ -197,6 +197,7 @@ heading per family (`panels.rs`, `family()`).
 | | Timeline, States, Notes | bottom group, tabs in that order |
 | | Slide Layers | right column, under the tabs, at a modest height |
 | | Comments (M105) | closed; opens in the right column (View › Comments); floats when docking is off |
+| | Phone view | closed; opens in the right column (View › Panels › Phone view); floats when docking is off; shows the current slide as a phone shows it, follows edits, selects objects and question items, and offers Hide on phones, Move up / Move down and Show |
 | **Properties** (`Family::Inspectors` in code until renamed) | Properties | right column, first tab |
 | **Tools** (new family) | Grid and Guides | closed; opens beside Properties (View › Show ↘) |
 | | AI | closed; opens beside Properties (AI › AI Panel) |
@@ -344,6 +345,7 @@ come later, on top of this model. In order:
 ## Code
 
 - `crates/ui-egui/src/panels.rs`: the `Panel` registry, families, sections; `panels::wanted`.
+- `crates/ui-egui/src/phone_view.rs`: the Phone view panel, its cache and controls (`m116_d3_phone_view_tests.rs`).
 - `crates/ui-egui/src/workspaces.rs`: the Course Map workspace and the Question tab that follows the
   slide (tests: `workspace_tests.rs`).
 - `crates/ui-egui/src/properties/`: one function per section, `fn show(editor, ui, mode:

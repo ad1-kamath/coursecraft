@@ -1386,6 +1386,17 @@ static REGISTRY: &[Command] = &[
         run: object::object_reorder,
     },
     Command {
+        id: "object.phone_move",
+        label: "Move block on phones",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slide": id, "object": id, "direction": "up"|"down", "layer"?: id}"#,
+        mutates: true,
+        scope: UndoScope::SingleSlide,
+        slide_validation: true,
+        run: object::object_phone_move,
+    },
+    Command {
         id: "object.align",
         label: "Align objects",
         menu: "",

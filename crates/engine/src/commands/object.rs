@@ -867,6 +867,404 @@ fn checked_spotlight_kind(
     Ok(kind)
 }
 
+/// One block of the phone column by the objects it holds.
+type PhoneBlockKey = Vec<String>;
+
+fn phone_block_key(block: &coursecraft_course::PhoneBlock) -> PhoneBlockKey {
+    if block.objects.is_empty() {
+        return vec![format!(
+            "@question:{:?}",
+            (
+                block.frame.x.to_bits(),
+                block.frame.y.to_bits(),
+                block.frame.w.to_bits(),
+                block.frame.h.to_bits()
+            )
+        )];
+    }
+    let mut key = block.objects.clone();
+    key.sort();
+    key
+}
+
+fn phone_locate(
+    blocks: &[coursecraft_course::PhoneBlock],
+    object: &str,
+) -> Option<(Vec<usize>, PhoneBlockKey)> {
+    for (index, block) in blocks.iter().enumerate() {
+        if block.objects.iter().any(|id| id == object) {
+            return Some((vec![index], phone_block_key(block)));
+        }
+        if let Some((mut path, key)) = phone_locate(&block.inner, object) {
+            path.insert(0, index);
+            return Some((path, key));
+        }
+    }
+    None
+}
+
+fn phone_slice<'a>(
+    plan: &'a coursecraft_course::PhonePlan,
+    sheet: Option<&str>,
+    parent: &[usize],
+) -> Option<&'a [coursecraft_course::PhoneBlock]> {
+    let mut blocks = match sheet {
+        Some(layer) => {
+            &plan
+                .sheets
+                .iter()
+                .find(|sheet| sheet.layer == layer)?
+                .blocks
+        }
+        None => &plan.blocks,
+    };
+    for &index in parent {
+        blocks = &blocks.get(index)?.inner;
+    }
+    Some(blocks)
+}
+
+fn phone_subtree_ids(block: &coursecraft_course::PhoneBlock, out: &mut Vec<String>) {
+    out.extend(block.objects.iter().cloned());
+    for inner in &block.inner {
+        phone_subtree_ids(inner, out);
+    }
+}
+
+fn phone_effective_order(ids: &[String], order_of: &dyn Fn(&str) -> Option<u16>) -> Option<u16> {
+    ids.iter().filter_map(|id| order_of(id)).min()
+}
+
+fn phone_simulate_orders(
+    natural: &[PhoneBlockKey],
+    orders: &std::collections::HashMap<PhoneBlockKey, Option<u16>>,
+) -> Vec<PhoneBlockKey> {
+    let mut placed: Vec<(u16, usize, &PhoneBlockKey)> = Vec::new();
+    let mut out: Vec<PhoneBlockKey> = Vec::new();
+    for (index, key) in natural.iter().enumerate() {
+        match orders.get(key).copied().flatten() {
+            Some(order) => placed.push((order, index, key)),
+            None => out.push(key.clone()),
+        }
+    }
+    placed.sort_by_key(|&(order, index, _)| (order, index));
+    for (order, _, key) in placed {
+        let at = usize::from(order).saturating_sub(1).min(out.len());
+        out.insert(at, key.clone());
+    }
+    out
+}
+
+fn phone_order_changes(
+    ids: &[String],
+    selected: &str,
+    old_order: &dyn Fn(&str) -> Option<u16>,
+    new_effective: Option<u16>,
+) -> Vec<(String, Option<u16>)> {
+    if ids.is_empty() {
+        return Vec::new();
+    }
+    let mut desired: Vec<(&str, Option<u16>)> =
+        ids.iter().map(|id| (id.as_str(), old_order(id))).collect();
+    if let Some(order) = new_effective {
+        let primary = if ids.iter().any(|id| id == selected) {
+            selected
+        } else {
+            ids.first().map(String::as_str).unwrap_or(selected)
+        };
+        for (id, value) in &mut desired {
+            if *id == primary {
+                *value = Some(order);
+            } else if matches!(*value, Some(old) if old < order) {
+                *value = None;
+            }
+        }
+    } else {
+        for (_, value) in &mut desired {
+            *value = None;
+        }
+    }
+    desired
+        .into_iter()
+        .filter(|&(id, value)| old_order(id) != value)
+        .map(|(id, value)| (id.to_owned(), value))
+        .collect()
+}
+
+fn phone_apply_order_changes(slide: &mut Slide, changes: &[(String, Option<u16>)]) -> bool {
+    let mut applied = true;
+    for (id, order) in changes {
+        let object = slide
+            .objects
+            .iter_mut()
+            .find(|object| &object.id == id)
+            .or_else(|| {
+                slide
+                    .layers
+                    .iter_mut()
+                    .flat_map(|layer| layer.objects.iter_mut())
+                    .find(|object| &object.id == id)
+            });
+        let Some(object) = object else {
+            applied = false;
+            continue;
+        };
+        let mut phone = object.phone.unwrap_or_default();
+        phone.order = *order;
+        object.phone = if phone.is_empty() { None } else { Some(phone) };
+    }
+    applied
+}
+
+/// The longest common subsequence of the block keys, in natural order.
+fn phone_lcs(natural: &[PhoneBlockKey], target: &[PhoneBlockKey]) -> Vec<PhoneBlockKey> {
+    let (n, m) = (natural.len(), target.len());
+    let mut lengths = vec![vec![0usize; m + 1]; n + 1];
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            lengths[i][j] = if natural[i] == target[j] {
+                lengths[i + 1][j + 1] + 1
+            } else {
+                lengths[i + 1][j].max(lengths[i][j + 1])
+            };
+        }
+    }
+    let (mut i, mut j) = (0, 0);
+    let mut out = Vec::new();
+    while i < n && j < m {
+        if natural[i] == target[j] {
+            out.push(natural[i].clone());
+            i += 1;
+            j += 1;
+        } else if lengths[i + 1][j] >= lengths[i][j + 1] {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    out
+}
+
+pub(super) fn object_phone_move(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "object.phone_move";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let oid: String = req(C, p, "object")?;
+    let direction: String = req(C, p, "direction")?;
+    if direction != "up" && direction != "down" {
+        return Err(bad(C, "`direction` must be \"up\" or \"down\""));
+    }
+    let layer: Option<String> = opt(C, p, "layer")?;
+    if s.course.master(&sid).is_some() {
+        return Err(bad(C, "a slide master has no phone column"));
+    }
+    let slide = s
+        .course
+        .slide(&sid)
+        .ok_or_else(|| EngineError::NotFound(format!("slide {sid:?} not found")))?;
+    if let Some(layer) = layer.as_deref()
+        && slide.layer(layer).is_none()
+    {
+        return Err(EngineError::NotFound(format!(
+            "layer {layer:?} is not on slide {sid:?}"
+        )));
+    }
+    if slide.object(&oid).is_none() {
+        return Err(EngineError::NotFound(format!(
+            "object {oid:?} is not on slide {sid:?}"
+        )));
+    }
+    let layers: Vec<&str> = layer.iter().map(String::as_str).collect();
+    let current = coursecraft_course::phone_plan_at_rest(&s.course, slide, &layers);
+    let natural = coursecraft_course::phone_plan_natural_at_rest(&s.course, slide, &layers);
+    let locate = |plan: &coursecraft_course::PhonePlan, object: &str| {
+        if let Some((path, key)) = phone_locate(&plan.blocks, object) {
+            Some((None, path, key))
+        } else {
+            plan.sheets.iter().find_map(|sheet| {
+                phone_locate(&sheet.blocks, object)
+                    .map(|(path, key)| (Some(sheet.layer.clone()), path, key))
+            })
+        }
+    };
+    let (sheet, current_path, selected_key) =
+        locate(&current, &oid).ok_or_else(|| bad(C, "the object is not in the phone column"))?;
+    let (_, natural_path, _) =
+        locate(&natural, &oid).ok_or_else(|| bad(C, "the object is not in the phone column"))?;
+    let current_parent = current_path
+        .split_last()
+        .map(|(_, parent)| parent)
+        .unwrap_or(&[]);
+    let natural_parent = natural_path
+        .split_last()
+        .map(|(_, parent)| parent)
+        .unwrap_or(&[]);
+    let current_siblings = phone_slice(&current, sheet.as_deref(), current_parent)
+        .ok_or_else(|| bad(C, "the object's phone block is missing"))?;
+    let natural_siblings = phone_slice(&natural, sheet.as_deref(), natural_parent)
+        .ok_or_else(|| bad(C, "the object's phone block is missing"))?;
+
+    let current_keys: Vec<PhoneBlockKey> = current_siblings.iter().map(phone_block_key).collect();
+    let natural_keys: Vec<PhoneBlockKey> = natural_siblings.iter().map(phone_block_key).collect();
+    let mut sorted_current = current_keys.clone();
+    let mut sorted_natural = natural_keys.clone();
+    sorted_current.sort();
+    sorted_natural.sort();
+    if sorted_current != sorted_natural {
+        return Err(bad(C, "the object's phone blocks cannot be ordered here"));
+    }
+    let selected_at = current_keys
+        .iter()
+        .position(|key| key == &selected_key)
+        .ok_or_else(|| bad(C, "the object is not in the phone column"))?;
+    let neighbor_at = match direction.as_str() {
+        "up" if selected_at > 0 => selected_at - 1,
+        "up" => {
+            return Err(bad(
+                C,
+                "the object's block is already at the top of the column",
+            ));
+        }
+        "down" if selected_at + 1 < current_keys.len() => selected_at + 1,
+        _ => {
+            return Err(bad(
+                C,
+                "the object's block is already at the bottom of the column",
+            ));
+        }
+    };
+    let mut target_keys = current_keys.clone();
+    target_keys.swap(selected_at, neighbor_at);
+
+    let mut subtrees: std::collections::HashMap<PhoneBlockKey, Vec<String>> =
+        std::collections::HashMap::new();
+    for (block, key) in current_siblings.iter().zip(&current_keys) {
+        let mut ids = Vec::new();
+        phone_subtree_ids(block, &mut ids);
+        subtrees.insert(key.clone(), ids);
+    }
+    let order_of = |id: &str| {
+        slide
+            .object(id)
+            .and_then(|(object, _)| object.phone)
+            .and_then(|phone| phone.order)
+    };
+    let mut old_orders: std::collections::HashMap<PhoneBlockKey, Option<u16>> =
+        std::collections::HashMap::new();
+    for key in &current_keys {
+        let ids = subtrees.get(key).map(Vec::as_slice).unwrap_or(&[]);
+        old_orders.insert(key.clone(), phone_effective_order(ids, &order_of));
+    }
+    if phone_simulate_orders(&natural_keys, &old_orders) != current_keys {
+        return Err(bad(C, "the object's phone blocks cannot be ordered here"));
+    }
+
+    type PhoneChanges = Vec<(String, Option<u16>)>;
+    type PhoneBest = Option<(usize, PhoneChanges)>;
+    let verify = |changes: &PhoneChanges| -> bool {
+        if changes.is_empty() {
+            return false;
+        }
+        let mut probe = slide.clone();
+        if !phone_apply_order_changes(&mut probe, changes) {
+            return false;
+        }
+        let probed = coursecraft_course::phone_plan_at_rest(&s.course, &probe, &layers);
+        let expected: Vec<PhoneBlockKey> = phone_slice(&probed, sheet.as_deref(), current_parent)
+            .map(|blocks| blocks.iter().map(phone_block_key).collect())
+            .unwrap_or_default();
+        expected == target_keys
+    };
+    let mut best: PhoneBest = None;
+    let consider = |key: &PhoneBlockKey, value: Option<u16>, best: &mut PhoneBest| {
+        let mut orders = old_orders.clone();
+        orders.insert(key.clone(), value);
+        if phone_simulate_orders(&natural_keys, &orders) != target_keys {
+            return;
+        }
+        let mut changes = Vec::new();
+        for (block_key, new_effective) in &orders {
+            if old_orders.get(block_key) == Some(new_effective) {
+                continue;
+            }
+            if let Some(ids) = subtrees.get(block_key) {
+                changes.extend(phone_order_changes(ids, &oid, &order_of, *new_effective));
+            }
+        }
+        let cost = changes.len();
+        if cost > 0 && best.as_ref().is_none_or(|(known, _)| cost < *known) && verify(&changes) {
+            *best = Some((cost, changes));
+        }
+    };
+    let max_order = current_keys
+        .len()
+        .min(usize::from(coursecraft_course::MAX_PHONE_ORDER));
+    let candidates: Vec<Option<u16>> = std::iter::once(None)
+        .chain((1..=max_order).filter_map(|value| u16::try_from(value).ok().map(Some)))
+        .collect();
+    let selected_key_ref = &current_keys[selected_at];
+    for value in &candidates {
+        consider(selected_key_ref, *value, &mut best);
+    }
+    if best.is_none() {
+        let neighbor_key = &current_keys[neighbor_at];
+        for value in &candidates {
+            consider(neighbor_key, *value, &mut best);
+        }
+    }
+    if best.is_none() {
+        for key in &current_keys {
+            if key == selected_key_ref || key == &current_keys[neighbor_at] {
+                continue;
+            }
+            for value in &candidates {
+                consider(key, *value, &mut best);
+            }
+        }
+    }
+    if best.is_none() {
+        // No single block change reaches the target: place the blocks that keep
+        // their natural order leave unplaced, and give the rest their target places.
+        let keeping = phone_lcs(&natural_keys, &target_keys);
+        let mut orders = old_orders.clone();
+        for (index, key) in target_keys.iter().enumerate() {
+            if keeping.contains(key) {
+                orders.insert(key.clone(), None);
+            } else {
+                let order = u16::try_from(index.saturating_add(1))
+                    .ok()
+                    .filter(|order| *order <= coursecraft_course::MAX_PHONE_ORDER)
+                    .ok_or_else(|| bad(C, "the phone column has too many blocks to order"))?;
+                orders.insert(key.clone(), Some(order));
+            }
+        }
+        let mut changes = Vec::new();
+        for key in &natural_keys {
+            let new_effective = orders.get(key).copied().flatten();
+            if old_orders.get(key) == Some(&new_effective) {
+                continue;
+            }
+            if let Some(ids) = subtrees.get(key) {
+                changes.extend(phone_order_changes(ids, &oid, &order_of, new_effective));
+            }
+        }
+        if changes.is_empty()
+            || phone_simulate_orders(&natural_keys, &orders) != target_keys
+            || !verify(&changes)
+        {
+            return Err(bad(C, "the object's block cannot be moved on phones"));
+        }
+        best = Some((changes.len(), changes));
+    }
+    let (_, changes) =
+        best.ok_or_else(|| bad(C, "the object's block cannot be moved on phones"))?;
+
+    let slide = slide_mut(s, &sid)?;
+    phone_apply_order_changes(slide, &changes);
+    keep_valid(s, was_valid)?;
+    Ok(Json::Null)
+}
+
 pub(super) fn object_reorder(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "object.reorder";
     let was_valid = s.is_playable();
