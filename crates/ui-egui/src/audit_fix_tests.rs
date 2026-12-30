@@ -478,3 +478,28 @@ fn this_is_fine_works_on_masters_and_banks_and_undoes_via_edit_undo() {
     assert_eq!(h.editor.ui.audit_findings.len(), 1);
     assert_eq!(h.editor.ui.audit_accepted.len(), 1);
 }
+
+#[test]
+fn a_hotspot_finding_opens_the_question_panel() {
+    let course = Course::from_json(
+        &json!({
+            "schema_version": 1, "id": "c", "title": "Course",
+            "scenes": [{ "id": "sc", "title": "S", "slides": [{
+                "id": "q1", "title": "Quiz",
+                "question": {
+                    "kind": "hotspot",
+                    "prompt": "Pick the door", "choices": [],
+                    "regions": [{ "id": "a", "shape": "rect", "x": 10, "y": 10, "w": 90, "h": 90, "correct": true }]
+                }
+            }] }]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let mut h = open_accessibility(course);
+    let p = h.find_text("Go to question").expect("Go to question");
+    h.click_at(p);
+    h.idle_frame();
+    assert!(!h.editor.ui.show_validation_window);
+    assert_eq!(h.editor.ui.bottom_tab, crate::BottomTab::Question);
+}

@@ -843,6 +843,7 @@ fn audit_fix_button_label(fix: &AuditFix) -> &'static str {
         AuditFix::GoTo(AuditTarget::ControlName { .. }) => tl!("Add description"),
         AuditFix::GoTo(AuditTarget::Contrast { .. }) => tl!("Fix colours…"),
         AuditFix::GoTo(AuditTarget::SlideTitle { .. }) => tl!("Go to slide"),
+        AuditFix::GoTo(AuditTarget::Question { .. }) => tl!("Go to question"),
     }
 }
 
@@ -972,7 +973,7 @@ fn accessibility_tab(
                 if let Some(fix) = fix {
                     let button_label = audit_fix_button_label(fix);
                     ui.push_id(("audit_fix", idx), |ui| {
-                        if ui.small_button(button_label).clicked() {
+                        if ui.button(button_label).clicked() {
                             match fix {
                                 AuditFix::Safe(_) | AuditFix::OneAtATime(_) => {
                                     picked.fix_one = Some(AuditFixRequest {
@@ -990,13 +991,7 @@ fn accessibility_tab(
                 }
                 ui.push_id(("audit_accept", idx), |ui| {
                     if ui
-                        .add(
-                            egui::Button::new(
-                                coursecraft_render::small(tl!("This is fine"))
-                                    .color(p.text_secondary),
-                            )
-                            .frame(false),
-                        )
+                        .button(tl!("This is fine"))
                         .on_hover_text(tl!(
                             "Takes this off the list. It comes back if you change what it is about."
                         ))
@@ -1428,10 +1423,13 @@ fn go_to_audit_target(editor: &mut Editor, target: AuditTarget) {
                 go_to_finding(editor, &slide, Some(&object));
                 editor.open_alt_text_dialog();
             } else {
-                go_to_finding(editor, &slide, None);
-                editor.ui.show_validation_window = false;
-                crate::panels::open_at(editor, crate::dock::Panel::Question, None);
+                go_to_audit_target(editor, AuditTarget::Question { slide });
             }
+        }
+        AuditTarget::Question { slide } => {
+            go_to_finding(editor, &slide, None);
+            editor.ui.show_validation_window = false;
+            crate::panels::open_at(editor, crate::dock::Panel::Question, None);
         }
         AuditTarget::Captions { slide, object } => {
             go_to_finding(editor, &slide, Some(&object));

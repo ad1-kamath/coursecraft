@@ -463,7 +463,55 @@ pub const WINDOWS: &[WindowSpec] = &[
         e.ui.pending_delete_scene = id;
     }),
     window!("focus-order", "Focus Order", |e| e.open_focus_order()),
+    window!("check-accessibility", "Check course", |e| {
+        e.refresh_audit_now();
+        e.ui.check_tab = crate::status::CheckTab::Accessibility;
+        e.ui.check_shown = true;
+        e.ui.show_validation_window = true;
+    }),
+    window!("one-after-another", "One after another", |e| {
+        select_whole_slide(e);
+        crate::timeline_stagger::open_stagger_dialog(e);
+    }),
+    window!("many-questions", "questions selected", |e| {
+        select_question_slides(e);
+        crate::panels::open_at(e, crate::dock::Panel::Question, None);
+    }),
 ];
+
+/// Select every object of the open slide.
+fn select_whole_slide(editor: &mut Editor) {
+    let ids: Vec<String> = editor
+        .session
+        .course
+        .slide(&editor.selection.slide)
+        .map(|slide| slide.objects.iter().map(|o| o.id.clone()).collect())
+        .unwrap_or_default();
+    editor.selection.clear_objects();
+    for id in ids {
+        editor.selection.toggle(&id);
+    }
+}
+
+/// Select every slide with a question.
+fn select_question_slides(editor: &mut Editor) {
+    let ids: Vec<String> = editor
+        .session
+        .course
+        .scenes
+        .iter()
+        .flat_map(|scene| &scene.slides)
+        .filter(|slide| slide.question.is_some())
+        .map(|slide| slide.id.clone())
+        .collect();
+    let mut ids = ids.into_iter();
+    if let Some(first) = ids.next() {
+        editor.selection = crate::Selection::new(first);
+    }
+    for id in ids {
+        editor.selection.toggle_slide(&id);
+    }
+}
 
 /// The names `--window` accepts, in table order.
 pub fn window_names() -> impl Iterator<Item = &'static str> {

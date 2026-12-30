@@ -348,6 +348,8 @@ fn layout_sweep_sees_dialogs_as_windows() {
                 | "slide-designs"
                 // The opened Themes list is a popup, not a dialog window.
                 | "themes-list"
+                // The Question panel for several slides.
+                | "many-questions"
                 | "coach-1"
                 | "coach-2"
                 | "coach-3"

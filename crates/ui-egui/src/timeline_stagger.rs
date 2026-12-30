@@ -342,26 +342,24 @@ pub fn show_stagger_dialog(editor: &mut Editor, ctx: &egui::Context) {
                 if plan.items.is_empty() {
                     ui.label(tl!("No objects can move."));
                 } else {
-                    egui::ScrollArea::vertical()
-                        .max_height(240.0)
-                        .auto_shrink([false, true])
-                        .show(ui, |ui| {
-                            let row_h = ui.text_style_height(&egui::TextStyle::Body) + 4.0;
-                            for (item, name) in plan.items.iter().zip(names) {
-                                ui.allocate_ui_with_layout(
-                                    egui::vec2(ui.available_width(), row_h),
-                                    crate::i18n::trailing_layout(),
-                                    |ui| {
-                                        ui.label(crate::timeline::format_timeline_ms(
-                                            item.start_ms,
-                                        ));
-                                        ui.with_layout(crate::i18n::row_layout(), |ui| {
-                                            ui.add(egui::Label::new(name).truncate());
-                                        });
-                                    },
-                                );
-                            }
-                        });
+                    // The body of the dialog scrolls; a list inside must not scroll again.
+                    ui.scope(|ui| {
+                        let row_h = ui.text_style_height(&egui::TextStyle::Body) + 4.0;
+                        for (item, name) in plan.items.iter().zip(names) {
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(ui.available_width(), row_h),
+                                crate::i18n::trailing_layout(),
+                                |ui| {
+                                    // The scroll bar floats over the end of the row.
+                                    ui.add_space(coursecraft_render::SPACE_LG);
+                                    ui.label(crate::timeline::format_timeline_ms(item.start_ms));
+                                    ui.with_layout(crate::i18n::row_layout(), |ui| {
+                                        ui.add(egui::Label::new(name).truncate());
+                                    });
+                                },
+                            );
+                        }
+                    });
                     if !plan.left_out.is_empty() {
                         ui.label(tl!("Locked objects stay where they are."));
                     }

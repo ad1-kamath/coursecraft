@@ -46,6 +46,8 @@ pub enum AuditTarget {
     },
     /// Go to the slide so the author can write a title.
     SlideTitle { slide: String },
+    /// Open the Question panel of this slide.
+    Question { slide: String },
 }
 
 /// A concrete repair that modifies the course.
@@ -323,6 +325,11 @@ fn suggest_with_contrast(
         "phone-hidden-video" => suggest_phone_hidden_video(course, slide, object_id, objects),
         "phone-hidden-way-on" => suggest_phone_hidden_way_on(slide, object_id, objects),
         "alt-text" => suggest_alt_text(slide, object_id),
+        "hotspot-alternative" => slide.question.is_some().then(|| {
+            AuditFix::GoTo(AuditTarget::Question {
+                slide: slide.id.clone(),
+            })
+        }),
         "video-captions" | "audio-captions" => {
             let obj_id = object_id?;
             let (object, _) = slide.object(obj_id)?;
@@ -662,9 +669,12 @@ fn skip_reason_for(course: &Course, slide: &Slide, req: &AuditFixRequest) -> &'s
         }
         "phone-hidden-video" => "No matching hidden videos were found.",
         "phone-hidden-way-on" => "No matching hidden objects were found.",
-        "alt-text" | "video-captions" | "audio-captions" | "control-name" | "contrast" => {
-            "This finding needs a person to fix it."
-        }
+        "alt-text"
+        | "video-captions"
+        | "audio-captions"
+        | "control-name"
+        | "contrast"
+        | "hotspot-alternative" => "This finding needs a person to fix it.",
         _ => "This finding has no automatic fix.",
     }
 }
