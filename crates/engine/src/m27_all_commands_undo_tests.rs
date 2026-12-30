@@ -2556,6 +2556,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
             json!({ "slide": "slide_q_seq", "drop_downs": true }),
         ),
         (
+            "question.set_many",
+            json!({ "slides": ["slide_q_mc", "slide_q_fib"], "points": 7, "penalty": 2, "attempts": 3, "shuffle": true, "time_limit_s": 60 }),
+        ),
+        (
             "question.add_pair",
             json!({ "slide": "slide_q_match", "left": "L3", "right": "R3" }),
         ),

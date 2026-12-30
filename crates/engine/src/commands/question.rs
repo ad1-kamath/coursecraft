@@ -4,8 +4,9 @@ use std::collections::BTreeSet;
 
 use coursecraft_course::{
     Action, CmpOp, Condition, Course, DragItem, Event, FeedbackKind, HotspotRegion, HotspotShape,
-    Layer, MatchPair, NumericAnswer, NumericCondition, Object, ObjectKind, Question, QuestionKind,
-    Rect, Size, Slide, Theme, Timing, Trigger, Value,
+    Layer, MAX_PASSING_POINTS, MAX_QUESTION_PENALTY, MAX_QUIZ_ATTEMPTS, MatchPair, NumericAnswer,
+    NumericCondition, Object, ObjectKind, Question, QuestionKind, Rect, Size, Slide, Theme, Timing,
+    Trigger, Value,
 };
 use serde_json::{Value as Json, json};
 
@@ -470,6 +471,239 @@ pub(super) fn question_set(s: &mut Session, p: &Json) -> Result<Json> {
     }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
+}
+
+/// One setting `question.set_many` can change on a question.
+#[derive(Clone, Copy)]
+enum ManySetting {
+    Points,
+    Penalty,
+    Attempts,
+    Shuffle,
+    TimeLimit,
+}
+
+const MANY_SETTINGS: [ManySetting; 5] = [
+    ManySetting::Points,
+    ManySetting::Penalty,
+    ManySetting::Attempts,
+    ManySetting::Shuffle,
+    ManySetting::TimeLimit,
+];
+
+impl ManySetting {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Points => "points",
+            Self::Penalty => "penalty",
+            Self::Attempts => "attempts",
+            Self::Shuffle => "shuffle",
+            Self::TimeLimit => "time_limit_s",
+        }
+    }
+
+    fn has(self, q: &Question) -> bool {
+        match self {
+            Self::Points => q.shows_points(),
+            Self::Penalty => q.shows_penalty(),
+            Self::Attempts => q.shows_attempts(),
+            Self::Shuffle => q.shows_shuffle(),
+            Self::TimeLimit => q.shows_time_limit(),
+        }
+    }
+
+    fn absent_reason(self, q: &Question) -> &'static str {
+        match self {
+            Self::Points => {
+                if q.is_survey() {
+                    "survey questions have no points"
+                } else if q.practice {
+                    "practice questions have no points"
+                } else {
+                    "this question has no points"
+                }
+            }
+            Self::Penalty => {
+                if q.is_survey() {
+                    "survey questions have no points off"
+                } else if q.practice {
+                    "practice questions have no points off"
+                } else {
+                    "this question has no points off"
+                }
+            }
+            Self::Attempts => {
+                if q.is_survey() {
+                    "survey questions have no attempts"
+                } else {
+                    "this question has no attempts"
+                }
+            }
+            Self::Shuffle => "this kind of question has no shuffle",
+            Self::TimeLimit => "this question has no time limit",
+        }
+    }
+}
+
+fn many_u32(
+    cmd: &str,
+    map: &serde_json::Map<String, Json>,
+    key: &str,
+    max: u32,
+) -> Result<Option<u32>> {
+    let Some(value) = map.get(key) else {
+        return Ok(None);
+    };
+    value
+        .as_u64()
+        .and_then(|n| u32::try_from(n).ok())
+        .filter(|n| *n <= max)
+        .map(Some)
+        .ok_or_else(|| {
+            if key == "attempts" {
+                bad(cmd, format!("`attempts` must be 0..={max}; 0 is no limit"))
+            } else {
+                bad(cmd, format!("`{key}` must be 0..={max}"))
+            }
+        })
+}
+
+/// Set the same settings on many questions, in scenes and banks, as one undo step.
+pub(super) fn question_set_many(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "question.set_many";
+    let map = super::obj(C, p)?;
+    let points = many_u32(C, map, "points", MAX_PASSING_POINTS)?;
+    let penalty = many_u32(C, map, "penalty", MAX_QUESTION_PENALTY)?;
+    let attempts = many_u32(C, map, "attempts", MAX_QUIZ_ATTEMPTS)?;
+    let shuffle = match map.get("shuffle") {
+        None => None,
+        Some(value) => Some(
+            value
+                .as_bool()
+                .ok_or_else(|| bad(C, "`shuffle` must be true or false"))?,
+        ),
+    };
+    let time_limit = super::quiz::time_limit(C, map)?;
+    if points.is_none()
+        && penalty.is_none()
+        && attempts.is_none()
+        && shuffle.is_none()
+        && time_limit.is_none()
+    {
+        return Err(bad(
+            C,
+            "give at least one of points, penalty, attempts, shuffle and time_limit_s",
+        ));
+    }
+    let raw_slides: Vec<String> = req(C, p, "slides")?;
+    if raw_slides.is_empty() {
+        return Err(bad(C, "`slides` is empty"));
+    }
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut slides: Vec<String> = Vec::new();
+    for id in raw_slides {
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        if s.course.play_slide(&id).is_none() {
+            return Err(EngineError::NotFound(format!(
+                "slide {id:?} does not exist"
+            )));
+        }
+        slides.push(id);
+    }
+    let wanted = |setting: ManySetting| match setting {
+        ManySetting::Points => points.is_some(),
+        ManySetting::Penalty => penalty.is_some(),
+        ManySetting::Attempts => attempts.is_some(),
+        ManySetting::Shuffle => shuffle.is_some(),
+        ManySetting::TimeLimit => time_limit.is_some(),
+    };
+    let was_valid = s.is_playable();
+    let mut changed: u64 = 0;
+    let mut skipped: Vec<Json> = Vec::new();
+    for sid in &slides {
+        let Some(slide) = s.course.slide_mut(sid) else {
+            return Err(EngineError::NotFound(format!(
+                "slide {sid:?} does not exist"
+            )));
+        };
+        let Some(q) = slide.question.as_mut() else {
+            for setting in MANY_SETTINGS {
+                if wanted(setting) {
+                    skipped.push(json!({
+                        "slide": sid,
+                        "setting": setting.key(),
+                        "reason": "the slide has no question",
+                    }));
+                }
+            }
+            continue;
+        };
+        let mut slide_changed = false;
+        for setting in MANY_SETTINGS {
+            if !wanted(setting) {
+                continue;
+            }
+            if !setting.has(q) {
+                skipped.push(json!({
+                    "slide": sid,
+                    "setting": setting.key(),
+                    "reason": setting.absent_reason(q),
+                }));
+                continue;
+            }
+            let changed_now = match setting {
+                ManySetting::Points => match points {
+                    Some(value) if q.points != value => {
+                        q.points = value;
+                        true
+                    }
+                    _ => false,
+                },
+                ManySetting::Penalty => match penalty {
+                    Some(value) if q.penalty != value => {
+                        q.penalty = value;
+                        true
+                    }
+                    _ => false,
+                },
+                ManySetting::Attempts => match attempts {
+                    Some(value) if q.attempts != value => {
+                        q.attempts = value;
+                        true
+                    }
+                    _ => false,
+                },
+                ManySetting::Shuffle => match shuffle {
+                    Some(value) if q.shuffle != value => {
+                        q.shuffle = value;
+                        true
+                    }
+                    _ => false,
+                },
+                ManySetting::TimeLimit => match time_limit {
+                    Some(limit) if q.time_limit_s != limit => {
+                        q.time_limit_s = limit;
+                        true
+                    }
+                    _ => false,
+                },
+            };
+            if changed_now {
+                slide_changed = true;
+            }
+        }
+        if slide_changed {
+            changed = changed.saturating_add(1);
+        }
+    }
+    if changed == 0 {
+        s.skip_undo = true;
+    } else {
+        keep_valid(s, was_valid)?;
+    }
+    Ok(json!({ "changed": changed, "skipped": skipped }))
 }
 
 fn question_of<'a>(s: &'a mut Session, sid: &str) -> Result<&'a mut Question> {

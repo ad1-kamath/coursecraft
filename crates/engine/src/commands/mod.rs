@@ -3167,6 +3167,17 @@ static REGISTRY: &[Command] = &[
         run: question::question_set,
     },
     Command {
+        id: "question.set_many",
+        label: "Set many questions",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slides": [id], "points"?: 0..=1000000, "penalty"?: 0..=1000, "attempts"?: 0..=100, "shuffle"?: bool, "time_limit_s"?: 10..=86400|null}"#,
+        mutates: true,
+        scope: UndoScope::FullCourse,
+        slide_validation: false,
+        run: question::question_set_many,
+    },
+    Command {
         id: "question.delete",
         label: "Delete question",
         menu: "Edit/Delete question",

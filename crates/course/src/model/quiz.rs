@@ -62,22 +62,26 @@ impl QuestionDefaults {
         *self == Self::default()
     }
 
-    /// Give a newly made question these values. Points, penalty and attempts apply to
-    /// graded kinds only.
+    /// Give a newly made question these values. Each setting applies only when the
+    /// question has it.
     pub fn apply(&self, question: &mut Question) {
-        if !question.is_survey() {
-            if let Some(points) = self.points {
-                question.points = points;
-            }
-            if let Some(penalty) = self.penalty {
-                question.penalty = penalty;
-            }
-            if let Some(attempts) = self.attempts {
-                question.attempts = attempts;
-            }
+        if let Some(points) = self.points
+            && question.shows_points()
+        {
+            question.points = points;
+        }
+        if let Some(penalty) = self.penalty
+            && question.shows_penalty()
+        {
+            question.penalty = penalty;
+        }
+        if let Some(attempts) = self.attempts
+            && question.shows_attempts()
+        {
+            question.attempts = attempts;
         }
         if let Some(shuffle) = self.shuffle
-            && question.takes_shuffle()
+            && question.shows_shuffle()
         {
             question.shuffle = shuffle;
         }

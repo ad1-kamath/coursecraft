@@ -762,6 +762,7 @@ pub(crate) enum SlideMenuAction {
     PreviewScene(String),
     PreviewSelected,
     PreviewCourse,
+    QuestionSettings,
     SaveAsPicture { slide: String, scale_x10: u8 },
     ApplyLayout { slide: String, layout: String },
 }
@@ -842,6 +843,22 @@ pub(crate) fn paint_start_flag(ui: &Ui, slide_id: &str, center: egui::Pos2, is_c
         Sense::hover(),
     )
     .on_hover_text(label);
+}
+
+/// How many slides of the selection have a question.
+fn selected_question_count(editor: &Editor) -> usize {
+    editor
+        .selection
+        .slide_ids()
+        .iter()
+        .filter(|id| {
+            editor
+                .session
+                .course
+                .play_slide(id)
+                .is_some_and(|slide| slide.question.is_some())
+        })
+        .count()
 }
 
 /// A slide menu acts on the whole selection when its slide is part of it, and on
@@ -2292,6 +2309,7 @@ pub(crate) struct SlideMenuInput<'a> {
     pub(crate) total_slides: usize,
     pub(crate) multi_selected: bool,
     pub(crate) selected_count: usize,
+    pub(crate) selected_question_count: usize,
     pub(crate) multi_move: Option<(bool, bool)>,
     pub(crate) can_paste: bool,
     pub(crate) has_question: bool,
@@ -2303,6 +2321,7 @@ pub(crate) struct SlideMenuInput<'a> {
     pub(crate) layouts: &'a [LayoutGroup],
 }
 
+#[allow(clippy::cognitive_complexity)]
 fn show_slide_menu_items(
     ui: &mut Ui,
     input: &SlideMenuInput<'_>,
@@ -2316,6 +2335,7 @@ fn show_slide_menu_items(
     let total_slides = input.total_slides;
     let multi_selected = input.multi_selected;
     let selected_count = input.selected_count;
+    let selected_question_count = input.selected_question_count;
     let multi_move = input.multi_move;
     let can_paste = input.can_paste;
     let has_question = input.has_question;
@@ -2439,6 +2459,13 @@ fn show_slide_menu_items(
             "scene.update",
             serde_json::json!({ "scene": scene_id, "start_slide": slide_id }),
         ));
+        ui.close();
+    }
+    if multi_selected
+        && selected_question_count >= 2
+        && ui.button(crate::tl!("Question settings…")).clicked()
+    {
+        *slide_action = Some(SlideMenuAction::QuestionSettings);
         ui.close();
     }
     ui.separator();
@@ -2701,6 +2728,9 @@ pub(crate) fn apply_slide_menu_action(editor: &mut Editor, action: SlideMenuActi
             apply_layout(editor, &layout);
         }
         SlideMenuAction::MoveSelected { up } => editor.move_selected_slides(up),
+        SlideMenuAction::QuestionSettings => {
+            crate::dock::request_bottom_tab(editor, crate::BottomTab::Question);
+        }
         SlideMenuAction::MoveToScene { slide, scene } => {
             select_slide_for_menu(editor, slide);
             move_selected_slides_to_scene(editor, &scene);
@@ -2786,6 +2816,7 @@ pub(crate) fn show_slide_context_menu_for_id(
     let multi_selected =
         !editor.selection.also_slides.is_empty() && editor.selection.is_slide_selected(slide_id);
     let selected_count = editor.selection.slide_ids().len();
+    let selected_question_count = selected_question_count(editor);
     let multi_move = multi_selected.then(|| {
         let selected = editor.selected_slides_in_order();
         (
@@ -2804,6 +2835,7 @@ pub(crate) fn show_slide_context_menu_for_id(
         total_slides,
         multi_selected,
         selected_count,
+        selected_question_count,
         multi_move,
         can_paste,
         has_question,
@@ -3128,6 +3160,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
             !plan_slide_moves(&editor.session.course, &selected, false).is_empty(),
         )
     });
+    let selected_question_count = selected_question_count(editor);
     let mut action_to_run: Option<(&'static str, Json)> = None;
     let mut slide_action: Option<SlideMenuAction> = None;
     let mut slide_to_select: Option<SlideClick> = None;
@@ -3504,6 +3537,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 total_slides: total_course_slides,
                 multi_selected,
                 selected_count: selected_slide_count,
+                selected_question_count,
                 multi_move,
                 can_paste,
                 has_question: slide.is_question,

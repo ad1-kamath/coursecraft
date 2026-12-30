@@ -2,6 +2,40 @@
 
 use crate::test_harness::TestHarness;
 use coursecraft_course::Course;
+use serde_json::json;
+
+fn many_questions_course() -> Course {
+    let question = |id: &str, question: serde_json::Value| json!({ "id": id, "title": id, "objects": [], "question": question });
+    let course = json!({
+        "schema_version": 1,
+        "id": "many",
+        "title": "Many questions",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{ "id": "scene1", "title": "Scene 1", "slides": [
+            question("q1", json!({
+                "kind": "multiple_choice", "prompt": "First?",
+                "points": 10, "attempts": 1,
+                "choices": [
+                    { "id": "a", "text": "Yes", "correct": true },
+                    { "id": "b", "text": "No" }
+                ]
+            })),
+            question("q2", json!({
+                "kind": "multiple_choice", "prompt": "Second?",
+                "points": 20, "attempts": 2,
+                "choices": [
+                    { "id": "a", "text": "Yes", "correct": true },
+                    { "id": "b", "text": "No" }
+                ]
+            })),
+            question("q3", json!({
+                "kind": "fill_in", "prompt": "Third?",
+                "points": 10, "attempts": 1, "choices": [], "accepted": ["answer"]
+            }))
+        ] }]
+    });
+    Course::from_json(&course.to_string()).expect("valid course")
+}
 
 fn hello() -> Course {
     let json = std::fs::read_to_string(concat!(
@@ -117,6 +151,198 @@ fn the_question_panel_edits_undoes_and_redoes_a_prompt() {
     harness.idle_frame();
     assert_eq!(prompt_now(&harness), "Edited in the panel");
     assert!(harness.find_text("Edited in the panel").is_some());
+}
+
+#[test]
+fn several_question_slides_share_only_the_settings_they_touch() {
+    let mut harness = TestHarness::new(many_questions_course());
+    harness.editor.selection.slide = "q1".into();
+    harness.editor.selection.also_slides = vec!["q2".into(), "q3".into()];
+    harness.show_question_panel();
+    let depth = harness.editor.session.undo_len();
+    let revision = harness.editor.session.revision;
+    for _ in 0..3 {
+        harness.idle_frame();
+    }
+    assert_eq!(
+        harness.editor.session.revision, revision,
+        "opening writes nothing"
+    );
+    assert_eq!(
+        harness.editor.session.undo_len(),
+        depth,
+        "opening adds no undo step"
+    );
+    assert!(harness.find_text("3 questions selected").is_some());
+    assert!(harness.find_text("Prompt").is_none());
+    assert!(harness.find_text("Kind").is_none());
+    assert!(harness.scroll_right_panel_to("Points").is_some());
+    assert!(
+        harness
+            .scroll_right_panel_to("Points off when wrong")
+            .is_some()
+    );
+    assert!(
+        harness
+            .scroll_right_panel_to("Attempts (0 = unlimited)")
+            .is_some()
+    );
+    assert!(harness.scroll_right_panel_to("Shuffle").is_some());
+    assert!(harness.scroll_right_panel_to("Limit the time").is_some());
+    assert!(
+        harness.find_text("Applies to 2 of 3").is_some(),
+        "shuffle only applies to the two multiple choice questions"
+    );
+    assert!(
+        harness.find_text("Mixed").is_some(),
+        "differing points and attempts show Mixed"
+    );
+
+    let shuffle = harness
+        .scroll_right_panel_to("Shuffle")
+        .expect("Shuffle control");
+    let before = harness.editor.session.course.clone();
+    harness.click_at(shuffle);
+    harness.idle_frame();
+    let q1 = harness
+        .editor
+        .session
+        .course
+        .slide("q1")
+        .and_then(|slide| slide.question.as_ref())
+        .expect("q1");
+    let q2 = harness
+        .editor
+        .session
+        .course
+        .slide("q2")
+        .and_then(|slide| slide.question.as_ref())
+        .expect("q2");
+    let q3 = harness
+        .editor
+        .session
+        .course
+        .slide("q3")
+        .and_then(|slide| slide.question.as_ref())
+        .expect("q3");
+    assert!(q1.shuffle && q2.shuffle, "shuffle turns on for both");
+    assert_eq!((q1.points, q2.points), (10, 20), "points are untouched");
+    assert_eq!((q1.attempts, q2.attempts), (1, 2), "attempts are untouched");
+    assert_eq!((q3.points, q3.attempts, q3.shuffle), (10, 1, false));
+    assert_eq!(
+        harness.editor.session.undo_len(),
+        depth + 1,
+        "one undo step for both slides"
+    );
+    harness.editor.session.undo().expect("undo");
+    assert_eq!(harness.editor.session.course, before);
+}
+
+#[test]
+fn mixed_points_and_time_limit_change_every_selected_question() {
+    let mut harness = TestHarness::new(many_questions_course());
+    harness.editor.selection.slide = "q1".into();
+    harness.editor.selection.also_slides = vec!["q2".into(), "q3".into()];
+    harness.show_question_panel();
+    let field = harness
+        .find_text_containing(" pts")
+        .expect("mixed points field shows the first value");
+    harness.set_field(field, "25");
+    harness.idle_frame();
+    for id in ["q1", "q2", "q3"] {
+        let q = harness
+            .editor
+            .session
+            .course
+            .slide(id)
+            .and_then(|slide| slide.question.as_ref())
+            .expect("question");
+        assert_eq!(q.points, 25, "{id} points");
+    }
+    let q1 = harness
+        .editor
+        .session
+        .course
+        .slide("q1")
+        .and_then(|slide| slide.question.as_ref())
+        .expect("q1");
+    let q2 = harness
+        .editor
+        .session
+        .course
+        .slide("q2")
+        .and_then(|slide| slide.question.as_ref())
+        .expect("q2");
+    assert_eq!((q1.attempts, q2.attempts), (1, 2), "attempts stay mixed");
+
+    let limit = harness
+        .scroll_right_panel_to("Limit the time")
+        .expect("Limit the time checkbox");
+    harness.click_at(limit);
+    harness.idle_frame();
+    for id in ["q1", "q2", "q3"] {
+        let q = harness
+            .editor
+            .session
+            .course
+            .slide(id)
+            .and_then(|slide| slide.question.as_ref())
+            .expect("question");
+        assert_eq!(q.time_limit_s, Some(60), "{id} time limit");
+    }
+}
+
+#[test]
+fn pending_one_question_text_is_saved_before_the_multi_selection_panel() {
+    let mut harness = TestHarness::new(many_questions_course());
+    harness.editor.selection.slide = "q1".into();
+    harness.show_question_panel();
+    let prompt = harness
+        .scroll_right_panel_to("First?")
+        .expect("prompt field");
+    harness.click_at(prompt);
+    harness.idle_frame();
+    harness.press(egui::Key::A, egui::Modifiers::COMMAND);
+    harness.type_text("Saved before the panel changed");
+    harness.idle_frame();
+    harness.editor.selection.also_slides = vec!["q2".into()];
+    harness.idle_frame();
+    harness.idle_frame();
+    let q1 = harness
+        .editor
+        .session
+        .course
+        .slide("q1")
+        .and_then(|slide| slide.question.as_ref())
+        .expect("q1");
+    assert_eq!(q1.prompt, "Saved before the panel changed");
+    assert!(harness.find_text("2 questions selected").is_some());
+}
+
+#[test]
+fn slide_context_menu_opens_question_settings_for_several_questions() {
+    let mut harness = TestHarness::new(many_questions_course());
+    harness.editor.selection.slide = "q1".into();
+    harness.editor.selection.also_slides = vec!["q2".into()];
+    harness.idle_frame();
+    harness.idle_frame();
+    let rect = crate::slide_thumbnail_rect(
+        &harness.editor.session.course,
+        harness.left_panel_rect(),
+        "q1",
+    )
+    .expect("q1 thumbnail");
+    harness.right_click_at(rect.center());
+    harness.idle_frame();
+    harness.idle_frame();
+    let item = harness
+        .find_text_last("Question settings…")
+        .expect("Question settings… in the slide context menu");
+    harness.click_at(item);
+    harness.idle_frame();
+    harness.idle_frame();
+    assert_eq!(harness.editor.ui.bottom_tab, crate::BottomTab::Question);
+    assert!(harness.find_text("2 questions selected").is_some());
 }
 
 #[test]

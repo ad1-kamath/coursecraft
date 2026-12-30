@@ -269,6 +269,19 @@ count** (`how_many`) asks for a whole number. Every kind has **Limit the time fo
 
 The Question panel carries a **Form View | Slide View** toggle (wide panel: right of Remove question's row in the Settings column header; narrow panel: beside Remove question).
 
+**Several question slides at once.** With two or more slides selected and at least two questions
+among them, the Question panel shows **{n} questions selected** instead of the one-question form:
+Points, Points off when wrong, Attempts (0 = unlimited), Shuffle and Limit the time. A value the
+questions disagree on shows **Mixed**; a setting only some of the questions have says **Applies to
+{n} of {m}** (survey and practice questions have no points or points off, survey questions have no
+attempts, and only multiple choice, multiple response and true/false have Shuffle; slides without a
+question are left alone). Only the setting the author touches is sent, to all selected questions
+through `question.set_many` as one undo step; opening the panel writes nothing. Typing still waiting
+in the one-question form is saved to its own slide before the panel changes over. When several
+question slides are selected, the slide list's context menu has **Question settings…**, which opens
+the Question panel. Question-bank slides cannot be selected together in the list, so the panel
+edits one at a time there; `question.set_many` still changes bank questions.
+
 ## Question form view (Question tab)
 
 | Group | Controls | Status |

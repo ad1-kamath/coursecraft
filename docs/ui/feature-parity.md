@@ -20,12 +20,12 @@
 | Media | 23 | 0 | 1 | 1 |
 | Interactivity | 33 | 0 | 0 | 0 |
 | Animation, transitions, timeline | 36 | 0 | 1 | 0 |
-| Questions and quizzes | 17 | 0 | 0 | 0 |
+| Questions and quizzes | 18 | 0 | 0 | 0 |
 | Player, preview, publish | 43 | 0 | 0 | 1 |
 | Editor shell and panels | 34 | 1 | 0 | 0 |
 | AI | 11 | 0 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **300** | **4** | **3** | **11** |
+| **Total** | **301** | **4** | **3** | **11** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -283,6 +283,7 @@ All question types with answer rows have built-in, theme-derived states for hove
 | Certificate slide | `certificate.insert` | ✅ (CourseCraft extra) | — |
 | Feedback by choice | Choose a layer per answer in Form View (`Choice.feedback_layer`). New layers use the same dialog cards. Supports playback and `.story` import. | ✅ | M41 |
 | Practice question (not scored) | `question.set` with `practice`: question form checkbox; left out of score and results; imported from `.story` | ✅ | — |
+| Change many questions at once | `question.set_many` sets points, points off, attempts, shuffle and time limit on many question slides in scenes and banks as one undo step, skipping slides without a question and settings a question does not have with a reason; with several question slides selected the Question panel shows their shared settings (Mixed where they differ, Applies to n of m where only some have it) and the slide list menu has **Question settings…** | ✅ | — |
 | Place question text and choices freely | `question.set_prompt_frame`, `question.set_choice_frame`, `question.set_rows_frame`, `question.set_choice_object`, `question.reset_layout`: on the canvas the question text of every kind and each answer row, or the answer block of the kinds without choices, are picked, dragged and resized (one undo step per drag); the Question panel has Reset layout and a "Use text box…" picker per answer that makes a text or button object draw the answer's text; played, read and hit at the placed positions. Unfilled title and body placeholders supply question frames and styles. Reset slide restores those frames | ✅ | M77, M100 |
 | Scoring by choice | `Choice.points` with `scoring: per_answer` (multiple choice, multiple response, true/false): the runtime awards the picked choices' points (negative ones allowed, never below 0, never above `max_points()`), the results slide, `Course.ScorePoints` and LMS scores and interactions use them; the Question panel, the form's Points column and Design › Score ▾ set it, and choosing By choice prices the correct choices (`Question::set_scoring`) so the question is not worth 0; validation warns when it still is. Not for fill-in, numeric, word bank or the other kinds (they grade as a whole; partial credit covers sequence, matching, hotspot, drag and drop, word bank and multiple response) | ✅ | M41 |
 | Insert Question dialog with filters and preview | `insert_slide_dialog.rs` (unified Insert Slide / Question dialog with category filters, In use toggle, search, sort, live preview pane, and multi-select batch insertion) | ✅ | M90 |

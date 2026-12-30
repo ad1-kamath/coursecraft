@@ -23,6 +23,16 @@ Select the question and open the **Question** tab. Under **Scoring and attempts*
 
 The same settings are in **Form View**, under **Display and scoring**. There, **0** attempts means no limit.
 
+## Change several questions at once
+
+1. In the **Slides** list, click the first question. Hold <kbd>Ctrl</kbd> (<kbd>⌘</kbd> on a Mac) and click the other questions, or hold <kbd>Shift</kbd> and click the last one. Select at least two questions.
+2. Open the **Question** tab. It says **2 questions selected** (or how many you picked) and shows only the shared settings: **Points**, **Points off when wrong**, **Attempts (0 = unlimited)**, **Shuffle** and **Limit the time**.
+3. Change the setting you want. Only that setting changes, and one **Undo** puts them all back.
+
+Where the questions have different values, the setting shows **Mixed**. A setting that only some of the questions have says **Applies to {n} of {m}**, for example **Applies to 2 of 3** for **Shuffle** when one of the questions is a fill-in. A slide without a question is left alone.
+
+You can also right-click any selected question in the **Slides** list and choose **Question settings…** to open the **Question** tab.
+
 ::: tip The same settings for all new questions
 In **File > Course Info… > Quiz**, under **New questions start with**, you choose the points, the attempts and the order that every new question starts with. Questions you already have stay as they are.
 :::

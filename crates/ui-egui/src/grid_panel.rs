@@ -227,6 +227,34 @@ pub(crate) fn committed_drag<N>(
 where
     N: egui::emath::Numeric + Send + Sync,
 {
+    committed_drag_with(ui, id, current, false, configure)
+}
+
+/// [`committed_drag`] for several objects whose values differ: an edit that leaves
+/// the field at the value it started with still applies to them all.
+pub(crate) fn committed_drag_mixed<N>(
+    ui: &mut Ui,
+    id: egui::Id,
+    current: N,
+    mixed: bool,
+    configure: impl for<'a> FnOnce(DragValue<'a>) -> DragValue<'a>,
+) -> (Response, Option<N>)
+where
+    N: egui::emath::Numeric + Send + Sync,
+{
+    committed_drag_with(ui, id, current, mixed, configure)
+}
+
+fn committed_drag_with<N>(
+    ui: &mut Ui,
+    id: egui::Id,
+    current: N,
+    mixed: bool,
+    configure: impl for<'a> FnOnce(DragValue<'a>) -> DragValue<'a>,
+) -> (Response, Option<N>)
+where
+    N: egui::emath::Numeric + Send + Sync,
+{
     let mut value = ui.data(|d| d.get_temp::<N>(id)).unwrap_or(current);
     let resp: Response = ui.add(configure(DragValue::new(&mut value)));
     let editing = resp.dragged() || resp.has_focus();
@@ -238,7 +266,7 @@ where
         return (resp, None);
     }
     ui.data_mut(|d| d.remove::<N>(id));
-    let commit = done && value != current;
+    let commit = done && (mixed || value != current);
     (resp, commit.then_some(value))
 }
 

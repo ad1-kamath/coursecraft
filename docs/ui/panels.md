@@ -315,6 +315,14 @@ These controls exist today; they keep working in their new home.
 - **Timeline** (a Workspace panel, unchanged): cue edits keep it playing, including audio; undo,
   redo and other document edits pause it. Details are in
   [shell-panels-dialogs.md](shell-panels-dialogs.md) › Timeline / States / Notes.
+- **Question panel with several slides selected.** With two or more slides selected and at least
+  two questions among them, the panel shows "{n} questions selected" and only the settings the
+  questions share: Points, Points off when wrong, Attempts (0 = unlimited), Shuffle and Limit the
+  time. Differing values show **Mixed**, and a setting only some questions have says **Applies to
+  {n} of {m}**. Only the control the author touches changes, through `question.set_many` as one
+  undo step; opening the panel writes nothing, and pending typing in the one-question form is saved
+  to its slide first. The slide list's context menu offers **Question settings…** when several
+  question slides are selected. Question-bank list rows can only be selected one at a time.
 
 ## Customization (later)
 
