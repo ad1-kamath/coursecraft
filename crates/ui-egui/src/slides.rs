@@ -1012,6 +1012,7 @@ impl Editor {
         let Some(target) = order.get(index).cloned() else {
             return;
         };
+        self.flush_pending_edits();
         let in_scenes = |id: &str| self.session.course.slide_index(id).is_some();
         if extend && in_scenes(&self.selection.slide) && in_scenes(&target) {
             self.selection
@@ -4159,6 +4160,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
     }
 
     if let Some(click) = slide_to_select {
+        editor.flush_pending_edits();
         editor.ui.slides_cursor = None;
         match click {
             SlideClick::Single(sid) => {
@@ -4220,12 +4222,14 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
         start_slide_rename(editor, &sid);
     }
 
-    if let Some((cmd, params)) = action_to_run
-        && let Some(result) = editor.run(cmd, params)
-        && cmd == "bank.create"
-        && let Some(id) = result.get("id").and_then(Json::as_str)
-    {
-        editor.ui.bank_expanded.push(id.to_owned());
+    if let Some((cmd, params)) = action_to_run {
+        editor.flush_pending_edits();
+        if let Some(result) = editor.run(cmd, params)
+            && cmd == "bank.create"
+            && let Some(id) = result.get("id").and_then(Json::as_str)
+        {
+            editor.ui.bank_expanded.push(id.to_owned());
+        }
     }
 }
 

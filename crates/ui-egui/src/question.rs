@@ -185,6 +185,95 @@ pub struct QuestionState {
     pub(crate) shown: Option<Box<ShownLanguage>>,
     /// Whether the Question panel was showing the shared multi-question view last frame.
     pub(crate) in_multi_selection: bool,
+    /// An in-progress numeric edit in the multi-question panel.
+    pub(crate) multi_draft: Option<MultiQuestionDraft>,
+    /// Bumped whenever a multi-question draft is flushed or discarded externally so
+    /// the widget gets a fresh egui id and never fires a stale blur commit.
+    pub(crate) multi_edit_gen: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum MultiQuestionField {
+    Points,
+    Penalty,
+    Attempts,
+    TimeMinutes,
+    TimeSeconds,
+}
+
+/// An in-progress numeric edit in the multi-question panel.
+///
+/// Stored on [`QuestionState`] rather than only in egui temp data so it commits
+/// to the exact slides that were selected when typing began, even if the selection
+/// changes before the panel draws again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct MultiQuestionDraft {
+    field: MultiQuestionField,
+    slides: Vec<String>,
+    revision: u64,
+    initial: u32,
+    mixed: bool,
+    value: u32,
+    dirty: bool,
+    other_part: u32,
+    first_limit: u32,
+    drawn_pass: u64,
+}
+
+impl MultiQuestionDraft {
+    fn should_commit(&self) -> bool {
+        if self.mixed {
+            self.dirty || self.value != self.initial
+        } else {
+            self.value != self.initial
+        }
+    }
+
+    fn to_command(&self, course: &coursecraft_course::Course) -> Option<(&'static str, Json)> {
+        if !self.should_commit() {
+            return None;
+        }
+        let slides: Vec<String> = self
+            .slides
+            .iter()
+            .filter(|id| course.play_slide(id).is_some())
+            .cloned()
+            .collect();
+        if slides.is_empty() {
+            return None;
+        }
+        match self.field {
+            MultiQuestionField::Points => Some((
+                "question.set_many",
+                serde_json::json!({ "slides": slides, "points": self.value }),
+            )),
+            MultiQuestionField::Penalty => Some((
+                "question.set_many",
+                serde_json::json!({ "slides": slides, "penalty": self.value }),
+            )),
+            MultiQuestionField::Attempts => Some((
+                "question.set_many",
+                serde_json::json!({ "slides": slides, "attempts": self.value }),
+            )),
+            MultiQuestionField::TimeMinutes | MultiQuestionField::TimeSeconds => {
+                let (minutes, seconds) = match self.field {
+                    MultiQuestionField::TimeMinutes => (self.value, self.other_part),
+                    MultiQuestionField::TimeSeconds => (self.other_part, self.value),
+                    _ => return None,
+                };
+                let total = minutes
+                    .saturating_mul(60)
+                    .saturating_add(seconds)
+                    .clamp(MIN_QUIZ_TIME_LIMIT_S, MAX_QUIZ_TIME_LIMIT_S);
+                (total != self.first_limit || self.mixed).then(|| {
+                    (
+                        "question.set_many",
+                        serde_json::json!({ "slides": slides, "time_limit_s": total }),
+                    )
+                })
+            }
+        }
+    }
 }
 
 /// What the text buffers show while the canvas shows another language.
@@ -327,6 +416,8 @@ impl Default for QuestionState {
             shown_tag: None,
             shown: None,
             in_multi_selection: false,
+            multi_draft: None,
+            multi_edit_gen: 0,
         }
     }
 }
@@ -771,6 +862,8 @@ pub(crate) struct PendingEdits {
     region_labels: Vec<(String, String)>,
     /// `language.set_text` commands for texts typed in another language.
     translations: Vec<(&'static str, Json)>,
+    /// Pending multi-question `question.set_many` command.
+    multi: Option<(&'static str, Json)>,
 }
 
 /// Flush any buffered Question panel edits that haven't lost focus yet
@@ -781,18 +874,85 @@ pub(crate) fn flush_pending_edits(editor: &mut crate::Editor) {
     apply_pending_edits(editor, pending);
 }
 
+/// Settle an active multi-question draft when the selection or revision changes
+/// or the panel disappears: commits to its original slides unless `escape` was
+/// pressed or another command already moved the revision on.
+fn flush_multi_draft(editor: &mut crate::Editor, escape: bool) {
+    let Some(draft) = editor.ui.question.multi_draft.take() else {
+        return;
+    };
+    if draft.revision == editor.session.revision {
+        editor.ui.question.multi_edit_gen = editor.ui.question.multi_edit_gen.wrapping_add(1);
+        if !escape && let Some((cmd, params)) = draft.to_command(&editor.session.course) {
+            editor.run(cmd, params);
+        }
+    } else if draft.dirty {
+        editor.ui.question.multi_edit_gen = editor.ui.question.multi_edit_gen.wrapping_add(1);
+    }
+}
+
+/// Flush a multi-question draft whose widget was not drawn this frame (for example
+/// when the Question panel closed or switched away without going through the
+/// Question panel draw path).
+pub(crate) fn flush_stale_multi_draft(editor: &mut crate::Editor, ctx: &egui::Context) {
+    let current_pass = ctx.cumulative_pass_nr();
+    let Some(draft) = editor.ui.question.multi_draft.as_ref() else {
+        return;
+    };
+    if draft.drawn_pass < current_pass {
+        let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        let rev_before = editor.session.revision;
+        flush_multi_draft(editor, escape);
+        if editor.session.revision != rev_before {
+            ctx.request_repaint();
+        }
+    } else if draft.revision != editor.session.revision && draft.dirty {
+        editor.ui.question.multi_draft = None;
+        editor.ui.question.multi_edit_gen = editor.ui.question.multi_edit_gen.wrapping_add(1);
+    }
+}
+
 pub(crate) fn collect_pending_edits(
     editor: &crate::Editor,
     expected_rev: u64,
 ) -> Option<PendingEdits> {
+    let multi = editor
+        .ui
+        .question
+        .multi_draft
+        .as_ref()
+        .filter(|draft| draft.revision == expected_rev)
+        .and_then(|draft| draft.to_command(&editor.session.course));
     if editor.ui.question.last_synced_revision != expected_rev
         || editor.ui.question.last_synced_slide.is_empty()
     {
-        return None;
+        return multi.map(|multi| PendingEdits {
+            slide_id: String::new(),
+            question: None,
+            region_labels: Vec::new(),
+            translations: Vec::new(),
+            multi: Some(multi),
+        });
     }
     let prev_slide_id = editor.ui.question.last_synced_slide.clone();
-    let slide = editor.session.course.slide(&prev_slide_id)?;
-    let existing_q = slide.question.as_ref()?;
+    let Some(slide) = editor.session.course.slide(&prev_slide_id) else {
+        return multi.map(|multi| PendingEdits {
+            slide_id: String::new(),
+            question: None,
+            region_labels: Vec::new(),
+            translations: Vec::new(),
+            multi: Some(multi),
+        });
+    };
+    let Some(existing_q) = slide.question.as_ref() else {
+        return multi.map(|multi| PendingEdits {
+            slide_id: String::new(),
+            question: None,
+            region_labels: Vec::new(),
+            translations: Vec::new(),
+            multi: Some(multi),
+        });
+    };
     let (next_q, translations) = editor.ui.question.main_edit();
     let question = (next_q != *existing_q).then_some(next_q);
     let region_labels: Vec<(String, String)> = existing_q
@@ -811,7 +971,8 @@ pub(crate) fn collect_pending_edits(
             (normalized != r.label).then(|| (r.id.clone(), normalized))
         })
         .collect();
-    if question.is_none() && region_labels.is_empty() && translations.is_empty() {
+    if question.is_none() && region_labels.is_empty() && translations.is_empty() && multi.is_none()
+    {
         None
     } else {
         Some(PendingEdits {
@@ -819,6 +980,7 @@ pub(crate) fn collect_pending_edits(
             question,
             region_labels,
             translations,
+            multi,
         })
     }
 }
@@ -839,6 +1001,9 @@ impl PendingEdits {
                 serde_json::json!({ "slide": self.slide_id, "id": id, "label": label }),
             )
         }));
+        if let Some(multi) = self.multi {
+            commands.push(multi);
+        }
         commands
     }
 }
@@ -849,11 +1014,17 @@ pub(crate) fn apply_pending_edits(editor: &mut crate::Editor, pending: Option<Pe
         question,
         region_labels,
         translations,
+        multi,
     }) = pending
     else {
         return;
     };
     let revision = editor.session.revision;
+    if let Some((cmd, params)) = multi {
+        editor.ui.question.multi_draft = None;
+        editor.ui.question.multi_edit_gen = editor.ui.question.multi_edit_gen.wrapping_add(1);
+        editor.run(cmd, params);
+    }
     for (command, params) in translations {
         editor.run(command, params);
     }
@@ -1030,13 +1201,33 @@ fn question_panel(
                     rows = selected_question_rows(editor);
                 }
             }
+            if let Some(draft) = &editor.ui.question.multi_draft {
+                let same_selection = draft.slides.len() == rows.len()
+                    && draft
+                        .slides
+                        .iter()
+                        .zip(&rows)
+                        .all(|(id, row)| id == &row.id);
+                if !same_selection || draft.revision != editor.session.revision {
+                    let escape = ui.ctx().input(|i| i.key_pressed(egui::Key::Escape));
+                    let rev_before = editor.session.revision;
+                    flush_multi_draft(editor, escape);
+                    if editor.session.revision != rev_before {
+                        rows = selected_question_rows(editor);
+                    }
+                }
+            }
             if rows.len() >= 2 {
-                scroll_question_panel(editor, ui, |_, ui| {
-                    show_multi_question_body(ui, actions, &rows);
+                scroll_question_panel(editor, ui, |editor, ui| {
+                    show_multi_question_body(editor, ui, actions, &rows);
                 });
                 return;
             }
         }
+    }
+    if editor.ui.question.multi_draft.is_some() {
+        let escape = ui.ctx().input(|i| i.key_pressed(egui::Key::Escape));
+        flush_multi_draft(editor, escape);
     }
     editor.ui.question.in_multi_selection = false;
     if editor.ui.question.last_synced_slide != editor.selection.slide
@@ -1238,7 +1429,96 @@ fn multi_applies_note(ui: &mut Ui, count: usize, total: usize) {
     );
 }
 
+#[allow(clippy::too_many_arguments)]
+fn multi_question_drag(
+    editor: &mut crate::Editor,
+    ui: &mut Ui,
+    field: MultiQuestionField,
+    slides: &[String],
+    current: u32,
+    mixed: bool,
+    other_part: u32,
+    first_limit: u32,
+    configure: impl for<'a> FnOnce(DragValue<'a>) -> DragValue<'a>,
+) -> Option<(Vec<String>, u32)> {
+    let active = editor
+        .ui
+        .question
+        .multi_draft
+        .as_ref()
+        .filter(|draft| draft.field == field)
+        .map(|draft| (draft.value, draft.dirty));
+    let edit_gen = editor.ui.question.multi_edit_gen;
+    let (_, edit) = ui
+        .push_id(("question_many_selected", edit_gen, field), |ui| {
+            crate::grid_panel::drag_edit_mixed(ui, current, mixed, active, configure)
+        })
+        .inner;
+    match edit {
+        crate::grid_panel::DragEdit::Editing { value, dirty } => {
+            let pass = ui.ctx().cumulative_pass_nr();
+            if let Some(draft) = editor
+                .ui
+                .question
+                .multi_draft
+                .as_mut()
+                .filter(|draft| draft.field == field)
+            {
+                draft.value = value;
+                draft.dirty = dirty;
+                draft.drawn_pass = pass;
+            } else {
+                editor.ui.question.multi_draft = Some(MultiQuestionDraft {
+                    field,
+                    slides: slides.to_vec(),
+                    revision: editor.session.revision,
+                    initial: current,
+                    mixed,
+                    value,
+                    dirty,
+                    other_part,
+                    first_limit,
+                    drawn_pass: pass,
+                });
+            }
+            None
+        }
+        crate::grid_panel::DragEdit::Committed(value) => {
+            let target_slides = if editor
+                .ui
+                .question
+                .multi_draft
+                .as_ref()
+                .is_some_and(|draft| draft.field == field)
+            {
+                editor
+                    .ui
+                    .question
+                    .multi_draft
+                    .take()
+                    .map_or_else(|| slides.to_vec(), |draft| draft.slides)
+            } else {
+                slides.to_vec()
+            };
+            Some((target_slides, value))
+        }
+        crate::grid_panel::DragEdit::Done => {
+            if editor
+                .ui
+                .question
+                .multi_draft
+                .as_ref()
+                .is_some_and(|draft| draft.field == field)
+            {
+                editor.ui.question.multi_draft = None;
+            }
+            None
+        }
+    }
+}
+
 fn show_multi_question_body(
+    editor: &mut crate::Editor,
     ui: &mut Ui,
     actions: &mut Vec<(&'static str, Json)>,
     rows: &[SelectedQuestion],
@@ -1257,27 +1537,29 @@ fn show_multi_question_body(
     );
     ui.add_space(coursecraft_render::SPACE_MD);
 
-    let id = ui.make_persistent_id("question_many_selected");
-
     let points_values: Vec<u32> = rows.iter().filter_map(|row| row.points).collect();
     let points_total = points_values.len();
     if let Some((points, mixed)) = shared_value(&points_values) {
         ui.horizontal_wrapped(|ui| {
             ui.label(crate::tl!("Points"));
-            let (_, value) = crate::grid_panel::committed_drag_mixed(
+            let committed = multi_question_drag(
+                editor,
                 ui,
-                id.with("points"),
+                MultiQuestionField::Points,
+                &slide_ids,
                 points,
                 mixed,
+                0,
+                0,
                 |d| d.speed(1.0).range(0..=MAX_PASSING_POINTS).suffix(" pts"),
             );
             if mixed {
                 multi_mixed_label(ui);
             }
-            if let Some(value) = value {
+            if let Some((target_slides, value)) = committed {
                 actions.push((
                     "question.set_many",
-                    serde_json::json!({ "slides": slide_ids.clone(), "points": value }),
+                    serde_json::json!({ "slides": target_slides, "points": value }),
                 ));
             }
         });
@@ -1289,20 +1571,24 @@ fn show_multi_question_body(
     if let Some((penalty, mixed)) = shared_value(&penalty_values) {
         ui.horizontal_wrapped(|ui| {
             ui.label(crate::tl!("Points off when wrong"));
-            let (_, value) = crate::grid_panel::committed_drag_mixed(
+            let committed = multi_question_drag(
+                editor,
                 ui,
-                id.with("penalty"),
+                MultiQuestionField::Penalty,
+                &slide_ids,
                 penalty,
                 mixed,
+                0,
+                0,
                 |d| d.speed(1.0).range(0..=MAX_QUESTION_PENALTY),
             );
             if mixed {
                 multi_mixed_label(ui);
             }
-            if let Some(value) = value {
+            if let Some((target_slides, value)) = committed {
                 actions.push((
                     "question.set_many",
-                    serde_json::json!({ "slides": slide_ids.clone(), "penalty": value }),
+                    serde_json::json!({ "slides": target_slides, "penalty": value }),
                 ));
             }
         });
@@ -1314,20 +1600,24 @@ fn show_multi_question_body(
     if let Some((attempts, mixed)) = shared_value(&attempts_values) {
         ui.horizontal_wrapped(|ui| {
             ui.label(crate::tl!("Attempts (0 = unlimited)"));
-            let (_, value) = crate::grid_panel::committed_drag_mixed(
+            let committed = multi_question_drag(
+                editor,
                 ui,
-                id.with("attempts"),
+                MultiQuestionField::Attempts,
+                &slide_ids,
                 attempts,
                 mixed,
+                0,
+                0,
                 |d| d.speed(1.0).range(0..=MAX_QUIZ_ATTEMPTS),
             );
             if mixed {
                 multi_mixed_label(ui);
             }
-            if let Some(value) = value {
+            if let Some((target_slides, value)) = committed {
                 actions.push((
                     "question.set_many",
-                    serde_json::json!({ "slides": slide_ids.clone(), "attempts": value }),
+                    serde_json::json!({ "slides": target_slides, "attempts": value }),
                 ));
             }
         });
@@ -1368,6 +1658,7 @@ fn show_multi_question_body(
         let (first_limit, limits_differ) =
             shared_value(&limit_values).unwrap_or((crate::quiz_ui::NEW_QUESTION_LIMIT_S, false));
         let value_mixed = all_limited && limits_differ;
+        let mut cleared_time_limit = false;
         ui.horizontal_wrapped(|ui| {
             let mut limited = all_limited;
             let response = crate::widgets::checkbox_indeterminate(
@@ -1380,48 +1671,95 @@ fn show_multi_question_body(
                 multi_mixed_label(ui);
             }
             if response.changed() {
-                let limit = limited.then_some(crate::quiz_ui::NEW_QUESTION_LIMIT_S);
-                actions.push((
-                    "question.set_many",
-                    serde_json::json!({ "slides": slide_ids.clone(), "time_limit_s": limit }),
-                ));
+                if limited {
+                    let targets: Vec<String> = rows
+                        .iter()
+                        .filter(|row| row.time_limit_s == Some(None))
+                        .map(|row| row.id.clone())
+                        .collect();
+                    if !targets.is_empty() {
+                        actions.push((
+                            "question.set_many",
+                            serde_json::json!({
+                                "slides": targets,
+                                "time_limit_s": crate::quiz_ui::NEW_QUESTION_LIMIT_S,
+                            }),
+                        ));
+                    }
+                } else {
+                    cleared_time_limit = true;
+                    if editor
+                        .ui
+                        .question
+                        .multi_draft
+                        .as_ref()
+                        .is_some_and(|draft| {
+                            matches!(
+                                draft.field,
+                                MultiQuestionField::TimeMinutes | MultiQuestionField::TimeSeconds
+                            )
+                        })
+                    {
+                        editor.ui.question.multi_draft = None;
+                        editor.ui.question.multi_edit_gen =
+                            editor.ui.question.multi_edit_gen.wrapping_add(1);
+                    }
+                    actions.push((
+                        "question.set_many",
+                        serde_json::json!({
+                            "slides": slide_ids.clone(),
+                            "time_limit_s": serde_json::Value::Null,
+                        }),
+                    ));
+                }
             }
         });
-        if all_limited {
-            let id = id.with("time_limit");
+        if all_limited && !cleared_time_limit {
             ui.horizontal_wrapped(|ui| {
-                let (_, minutes) = crate::grid_panel::committed_drag_mixed(
+                let minutes = multi_question_drag(
+                    editor,
                     ui,
-                    id.with("minutes"),
+                    MultiQuestionField::TimeMinutes,
+                    &slide_ids,
                     first_limit / 60,
                     value_mixed,
+                    first_limit % 60,
+                    first_limit,
                     |d| {
                         d.speed(0.1)
                             .range(0..=MAX_QUIZ_TIME_LIMIT_S / 60)
                             .suffix(crate::tl!(" min"))
                     },
                 );
-                let (_, seconds) = crate::grid_panel::committed_drag_mixed(
+                let seconds = multi_question_drag(
+                    editor,
                     ui,
-                    id.with("seconds"),
+                    MultiQuestionField::TimeSeconds,
+                    &slide_ids,
                     first_limit % 60,
                     value_mixed,
+                    first_limit / 60,
+                    first_limit,
                     |d| d.speed(0.2).range(0..=59).suffix(crate::tl!(" s")),
                 );
                 if value_mixed {
                     multi_mixed_label(ui);
                 }
                 if minutes.is_some() || seconds.is_some() {
+                    let target_slides = minutes
+                        .as_ref()
+                        .or(seconds.as_ref())
+                        .map_or_else(|| slide_ids.clone(), |(slides, _)| slides.clone());
                     let total = minutes
-                        .unwrap_or(first_limit / 60)
+                        .map_or(first_limit / 60, |(_, value)| value)
                         .saturating_mul(60)
-                        .saturating_add(seconds.unwrap_or(first_limit % 60))
+                        .saturating_add(seconds.map_or(first_limit % 60, |(_, value)| value))
                         .clamp(MIN_QUIZ_TIME_LIMIT_S, MAX_QUIZ_TIME_LIMIT_S);
                     if total != first_limit || value_mixed {
                         actions.push((
                             "question.set_many",
                             serde_json::json!({
-                                "slides": slide_ids.clone(),
+                                "slides": target_slides,
                                 "time_limit_s": total,
                             }),
                         ));
@@ -1441,6 +1779,7 @@ fn show_question_editor_body(
     id_salt: &str,
 ) {
     let mut committed = false;
+    let mut delete_question = false;
     let mut kind_change: Option<QuestionKind> = None;
     let mut structural: Vec<(&'static str, Json)> = Vec::new();
     let overlaps = prompt_overlap_names(&editor.session.course, slide_clone);
@@ -1504,7 +1843,7 @@ fn show_question_editor_body(
                         ),
                     );
                     if crate::quiet_primary_button(ui, crate::tl!("Add Submit button")).clicked() {
-                        actions.push((
+                        structural.push((
                             "question.add_submit_button",
                             serde_json::json!({ "slide": slide_clone.id }),
                         ));
@@ -1514,12 +1853,7 @@ fn show_question_editor_body(
                 ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                     if crate::destructive_action_button(ui, crate::tl!("Remove question")).clicked()
                     {
-                        actions.push((
-                            "question.delete",
-                            serde_json::json!({
-                                "slide": slide_clone.id,
-                            }),
-                        ));
+                        delete_question = true;
                     }
                 });
             });
@@ -1560,7 +1894,7 @@ fn show_question_editor_body(
                     .color(p.warning),
                 );
                 if crate::quiet_primary_button(ui, crate::tl!("Add Submit button")).clicked() {
-                    actions.push((
+                    structural.push((
                         "question.add_submit_button",
                         serde_json::json!({ "slide": slide_clone.id }),
                     ));
@@ -1628,14 +1962,21 @@ fn show_question_editor_body(
             );
             ui.add_space(coursecraft_render::SPACE_24);
             if crate::destructive_action_button(ui, crate::tl!("Remove question")).clicked() {
-                actions.push((
-                    "question.delete",
-                    serde_json::json!({ "slide": slide_clone.id }),
-                ));
+                delete_question = true;
             }
             ui.add_space(coursecraft_render::SPACE_MD);
         }
     });
+
+    if delete_question {
+        actions.push((
+            "question.delete",
+            serde_json::json!({
+                "slide": slide_clone.id,
+            }),
+        ));
+        return;
+    }
 
     // Text edits first, then structural edits, then a kind switch. The kind
     // switch reads the question `question.set` just wrote and replaces only

@@ -277,8 +277,12 @@ questions disagree on shows **Mixed**; a setting only some of the questions have
 practice questions have no points off, survey questions have no attempts, and only multiple choice,
 multiple response and true/false have Shuffle; slides without a question are left alone). Only the
 setting the author touches is sent, to all selected questions
-through `question.set_many` as one undo step; opening the panel writes nothing. Typing still waiting
-in the one-question form is saved to its own slide before the panel changes over. When several
+through `question.set_many` as one undo step; opening the panel writes nothing. Turning a mixed
+**Limit the time** box on gives the 60 s default only to the questions without a limit while
+keeping existing limits. Typing still waiting
+in the one-question form is saved to its own slide before the panel changes over, and a value typed
+in a multi-question field commits to the exact questions selected when typing began even if the
+selection changes first (Escape cancels). When several
 question slides are selected, the slide list's context menu has **Question settings…**, which opens
 the Question panel. Question-bank slides cannot be selected together in the list, so the panel
 edits one at a time there; `question.set_many` still changes bank questions.

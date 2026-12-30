@@ -593,6 +593,24 @@ pub fn plan_stagger(
             .saturating_add(u64::from(gap).saturating_mul(u64::try_from(step).unwrap_or(u64::MAX)));
         let wanted = u32::try_from(wanted64.min(u64::from(MAX_TIMELINE_DURATION_MS)))
             .unwrap_or(MAX_TIMELINE_DURATION_MS);
+        let item_span = item
+            .members
+            .iter()
+            .filter_map(|index| owner_objects.get(*index))
+            .map(|object| {
+                let offset = object.timing.start_ms.saturating_sub(item.start_ms);
+                let length = match object.timing.end_ms {
+                    Some(end) => end
+                        .saturating_sub(object.timing.start_ms)
+                        .clamp(MIN_BAR_MS, MAX_TIMELINE_DURATION_MS),
+                    None => MIN_BAR_MS,
+                };
+                offset.saturating_add(length)
+            })
+            .max()
+            .unwrap_or(MIN_BAR_MS)
+            .min(MAX_TIMELINE_DURATION_MS);
+        let item_wanted = wanted.min(MAX_TIMELINE_DURATION_MS.saturating_sub(item_span));
         let mut member_starts: Vec<u32> = Vec::new();
         let mut member_ids: Vec<String> = Vec::new();
         let mut all_have_end = true;
@@ -603,13 +621,23 @@ pub fn plan_stagger(
             };
             let old = object.timing;
             let offset = old.start_ms.saturating_sub(item.start_ms);
-            let new_start = wanted.saturating_add(offset).min(MAX_TIMELINE_DURATION_MS);
-            let new_end = old.end_ms.map(|end| {
-                let length = end.saturating_sub(old.start_ms).max(MIN_BAR_MS);
-                new_start
-                    .saturating_add(length)
-                    .min(MAX_TIMELINE_DURATION_MS)
-            });
+            let (new_start, new_end) = match old.end_ms {
+                Some(end) => {
+                    let length = end
+                        .saturating_sub(old.start_ms)
+                        .clamp(MIN_BAR_MS, MAX_TIMELINE_DURATION_MS);
+                    let start = item_wanted
+                        .saturating_add(offset)
+                        .min(MAX_TIMELINE_DURATION_MS.saturating_sub(length));
+                    (start, Some(start.saturating_add(length)))
+                }
+                None => {
+                    let start = item_wanted
+                        .saturating_add(offset)
+                        .min(MAX_TIMELINE_DURATION_MS - MIN_BAR_MS);
+                    (start, None)
+                }
+            };
             let settled = settle(new_start, new_end, MAX_TIMELINE_DURATION_MS);
             old_timings.push((object.id.clone(), old));
             new_timings.push(settled);

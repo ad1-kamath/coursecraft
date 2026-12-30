@@ -5223,6 +5223,7 @@ impl Editor {
 
     /// Delete every selected slide as one undo step, refusing to leave the course empty.
     pub fn delete_selected_slides(&mut self) {
+        self.flush_pending_edits();
         let valid_ids: Vec<String> = self
             .selection
             .slide_ids()
@@ -6974,6 +6975,7 @@ impl Editor {
         }
 
         properties::flush_pending_color_draft_commit(self, ui.ctx());
+        question::flush_stale_multi_draft(self, ui.ctx());
         self.check_revision();
 
         if !self.timeline_playback.slide_id().is_empty()
@@ -7715,6 +7717,8 @@ fn log_failed_for_test(id: &str, params: &Json, msg: &str) {
     }
 }
 
+#[cfg(test)]
+mod hunt_m116_b_tests;
 #[cfg(test)]
 mod m112_s4_tests;
 #[cfg(test)]

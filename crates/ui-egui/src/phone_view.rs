@@ -271,15 +271,19 @@ fn pick_click(
         if object_hit.is_none() {
             if matches!(item.visual, Visual::ChoiceRow { .. })
                 && let ItemOwner::Object(id) = &item.owner
-                && let Some((_, layer)) = slide.object(id)
+                && let Some((object, layer)) = slide.object(id)
             {
-                object_hit = Some((index, item, id.clone(), layer.is_some()));
+                if !object.locked {
+                    object_hit = Some((index, item, id.clone(), layer.is_some()));
+                }
                 continue;
             }
             if let Some(id) = object_id_of(item)
-                && let Some((_, layer)) = slide.object(&id)
+                && let Some((object, layer)) = slide.object(&id)
             {
-                object_hit = Some((index, item, id, layer.is_some()));
+                if !object.locked {
+                    object_hit = Some((index, item, id, layer.is_some()));
+                }
                 continue;
             }
         }
@@ -521,7 +525,7 @@ fn selected_controls(editor: &mut Editor, ui: &mut Ui, slide_id: &str) {
     if selected_ids.is_empty() {
         return;
     }
-    let selected_objects: Vec<(String, PhoneObject)> = editor
+    let selected_objects: Vec<(String, PhoneObject, bool)> = editor
         .session
         .course
         .play_slide(slide_id)
@@ -529,9 +533,13 @@ fn selected_controls(editor: &mut Editor, ui: &mut Ui, slide_id: &str) {
             selected_ids
                 .iter()
                 .filter_map(|id| {
-                    slide
-                        .object(id)
-                        .map(|(object, _)| (object.id.clone(), object.phone.unwrap_or_default()))
+                    slide.object(id).map(|(object, _)| {
+                        (
+                            object.id.clone(),
+                            object.phone.unwrap_or_default(),
+                            object.locked,
+                        )
+                    })
                 })
                 .collect()
         })
@@ -539,6 +547,7 @@ fn selected_controls(editor: &mut Editor, ui: &mut Ui, slide_id: &str) {
     if selected_objects.is_empty() {
         return;
     }
+    let any_locked = selected_objects.iter().any(|(_, _, locked)| *locked);
     let single_block_selection = selected_objects.len() == 1 || editor.selection_is_one_group();
     let (wanted, has_fallback, column, move_target, neighbors) = {
         let state = &editor.ui.phone_view;
@@ -547,7 +556,7 @@ fn selected_controls(editor: &mut Editor, ui: &mut Ui, slide_id: &str) {
                 let target = if single_block_selection {
                     selected_objects
                         .iter()
-                        .find_map(|(id, _)| frame.block_neighbors(id).map(|nb| (id.clone(), nb)))
+                        .find_map(|(id, _, _)| frame.block_neighbors(id).map(|nb| (id.clone(), nb)))
                 } else {
                     None
                 };
@@ -569,18 +578,23 @@ fn selected_controls(editor: &mut Editor, ui: &mut Ui, slide_id: &str) {
     let (can_up, can_down) = neighbors.unwrap_or((false, false));
     let unhidden: Vec<(String, PhoneObject)> = selected_objects
         .iter()
-        .filter(|(_, phone)| !phone.hide)
-        .cloned()
+        .filter(|(_, phone, _)| !phone.hide)
+        .map(|(id, phone, _)| (id.clone(), *phone))
         .collect();
     let mut hide = false;
     let mut move_direction: Option<&'static str> = None;
     ui.horizontal_wrapped(|ui| {
+        let hide_tip = if any_locked {
+            tl!("Unlock the object first")
+        } else {
+            tl!("Already hidden on phones")
+        };
         let hide_button = ui
             .add_enabled(
-                !unhidden.is_empty(),
+                !any_locked && !unhidden.is_empty(),
                 egui::Button::new(tl!("Hide on phones")),
             )
-            .on_disabled_hover_text(tl!("Already hidden on phones"));
+            .on_disabled_hover_text(hide_tip);
         if hide_button.clicked() {
             hide = true;
         }
@@ -594,6 +608,8 @@ fn selected_controls(editor: &mut Editor, ui: &mut Ui, slide_id: &str) {
                 tl!("Turn on Phone layout to move blocks")
             } else if has_fallback || !column {
                 tl!("This slide shows whole on a phone")
+            } else if any_locked {
+                tl!("Unlock the object first")
             } else if !single_block_selection {
                 tl!("Select one object to move it")
             } else if neighbors.is_none() {
@@ -605,7 +621,7 @@ fn selected_controls(editor: &mut Editor, ui: &mut Ui, slide_id: &str) {
         if move_button(
             ui,
             tl!("Move up"),
-            column && can_up,
+            column && !any_locked && can_up,
             reason_for(tl!("Already at the top of the column")),
         ) {
             move_direction = Some("up");
@@ -613,7 +629,7 @@ fn selected_controls(editor: &mut Editor, ui: &mut Ui, slide_id: &str) {
         if move_button(
             ui,
             tl!("Move down"),
-            column && can_down,
+            column && !any_locked && can_down,
             reason_for(tl!("Already at the bottom of the column")),
         ) {
             move_direction = Some("down");
