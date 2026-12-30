@@ -559,6 +559,9 @@ fn validation_chip(editor: &mut Editor, ui: &mut Ui) {
     };
     ui.painter().circle_filled(dot_center, 3.0, dot_color);
     ui.painter().galley(text_pos, galley, p.text);
+    if crate::tutorials::is_recording(ui.ctx()) {
+        crate::tutorials::record_status(ui.ctx(), "status.check_course", rect);
+    }
 
     if resp
         .on_hover_text(tl!("Check course: what to look at before you publish"))

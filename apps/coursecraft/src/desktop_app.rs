@@ -28,6 +28,7 @@ pub(crate) enum PendingAction {
     OpenRecent(usize),
     OpenExample(coursecraft_ui_egui::ExampleId),
     OpenTemplate(coursecraft_ui_egui::TemplateId),
+    StartTutorial(String),
     Quit,
     CloseRequested,
     ImportPptx,
@@ -243,6 +244,7 @@ impl EditorApp {
         editor.set_language(&prefs.language);
         editor.set_layout_prefs(&prefs.layout());
         editor.set_coach_marks_done(prefs.coach_marks_done);
+        editor.set_tutorials_done(prefs.tutorials_done.clone());
         editor.set_preferences(prefs.autosave_minutes_clamped(), prefs.default_slide.size());
         editor.set_author_name(&prefs.author_name);
         editor.set_versions_to_keep(prefs.versions_to_keep_clamped());
@@ -1049,6 +1051,12 @@ impl EditorApp {
                 self.project = Project::new(self.editor.session.revision);
                 self.reset_autosaver();
             }
+            PendingAction::StartTutorial(id) => {
+                if self.editor.start_tutorial(&id) {
+                    self.project = Project::new(self.editor.session.revision);
+                    self.reset_autosaver();
+                }
+            }
             PendingAction::Quit | PendingAction::CloseRequested => {
                 self.allow_close = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -1336,6 +1344,7 @@ impl EditorApp {
                     | EditorRequest::Open
                     | EditorRequest::Save
                     | EditorRequest::SaveAs
+                    | EditorRequest::StartTutorial(_)
                     | EditorRequest::Quit
             )
     }
@@ -1470,6 +1479,9 @@ impl EditorApp {
             }
             EditorRequest::OpenTemplate(id) => {
                 self.guard_unsaved(PendingAction::OpenTemplate(id), ctx);
+            }
+            EditorRequest::StartTutorial(id) => {
+                self.guard_unsaved(PendingAction::StartTutorial(id), ctx);
             }
             EditorRequest::Save => {
                 self.begin_save(None);

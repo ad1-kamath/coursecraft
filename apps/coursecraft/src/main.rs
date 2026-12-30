@@ -378,6 +378,9 @@ pub(crate) struct EditorApp {
     /// Active frame-chunked web publish job.
     #[cfg(target_arch = "wasm32")]
     pub(crate) web_publish: Option<WebPublishJob>,
+    /// Last finished tutorial ids persisted to browser local storage.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) web_tutorials_done: Vec<String>,
 }
 
 /// Title of the window (or browser tab): the project's name, `*` while it has unsaved
@@ -1210,6 +1213,13 @@ impl EditorApp {
                     let _ = prefs::save_prefs(dir, &self.prefs);
                 }
             }
+            // 5b. Sync finished tutorials preference if changed in editor
+            if self.editor.tutorials_done() != self.prefs.tutorials_done.as_slice() {
+                self.prefs.tutorials_done = self.editor.tutorials_done().to_vec();
+                if let Some(ref dir) = self.config_dir {
+                    let _ = prefs::save_prefs(dir, &self.prefs);
+                }
+            }
 
             // 6. Poll control server
             if let Some(ref server) = self.control_server
@@ -1294,6 +1304,10 @@ impl EditorApp {
         #[cfg(target_arch = "wasm32")]
         {
             self.drain_web_channels();
+            if self.editor.tutorials_done() != self.web_tutorials_done.as_slice() {
+                self.web_tutorials_done = self.editor.tutorials_done().to_vec();
+                wasm_app::persist_web_tutorials_done(&self.web_tutorials_done);
+            }
 
             let dropped_files = ui.ctx().input(|i| i.raw.dropped_files.clone());
             for file in dropped_files {
@@ -1326,6 +1340,7 @@ impl EditorApp {
                             | EditorRequest::SaveAs
                             | EditorRequest::OpenExample(_)
                             | EditorRequest::OpenTemplate(_)
+                            | EditorRequest::StartTutorial(_)
                             | EditorRequest::PickPptx
                             | EditorRequest::PickScorm
                     )
@@ -1565,6 +1580,14 @@ impl EditorApp {
                             web_state::WebPendingAction::OpenTemplate(id),
                             ui.ctx(),
                         );
+                    }
+                    EditorRequest::StartTutorial(id) => {
+                        if let Some(lesson) = coursecraft_ui_egui::tutorials::find_lesson(&id) {
+                            self.guard_web_unsaved(
+                                web_state::WebPendingAction::StartTutorial(lesson.id),
+                                ui.ctx(),
+                            );
+                        }
                     }
                     EditorRequest::AiChat { purpose, request } => {
                         self.start_ai(purpose, request, ui.ctx());

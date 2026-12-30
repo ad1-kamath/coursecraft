@@ -70,6 +70,26 @@ const TIMELINE_SCALE_STORAGE_KEY: &str = "coursecraft:timeline_scale";
 const WEB_LANGUAGE_STORAGE_KEY: &str = "coursecraft:language";
 #[cfg(target_arch = "wasm32")]
 const WEB_AUTOSAVE_MINUTES_STORAGE_KEY: &str = "coursecraft:autosave_minutes";
+#[cfg(target_arch = "wasm32")]
+const WEB_TUTORIALS_DONE_STORAGE_KEY: &str = "coursecraft:tutorials_done";
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn web_tutorials_done() -> Vec<String> {
+    web_sys::window()
+        .and_then(|w| w.local_storage().ok().flatten())
+        .and_then(|s| s.get_item(WEB_TUTORIALS_DONE_STORAGE_KEY).ok().flatten())
+        .and_then(|raw| serde_json::from_str::<Vec<String>>(&raw).ok())
+        .unwrap_or_default()
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn persist_web_tutorials_done(ids: &[String]) {
+    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten())
+        && let Ok(raw) = serde_json::to_string(ids)
+    {
+        let _ = storage.set_item(WEB_TUTORIALS_DONE_STORAGE_KEY, &raw);
+    }
+}
 
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn web_language() -> Option<String> {
@@ -637,6 +657,8 @@ pub(crate) fn run_main() {
             .as_deref()
             != Some("false");
         editor.set_coach_marks_done(false);
+        let tutorials_done = web_tutorials_done();
+        editor.set_tutorials_done(tutorials_done.clone());
         if !blank {
             editor.ui.show_welcome = true;
             editor.ui.has_loaded_course = false;
@@ -722,6 +744,7 @@ pub(crate) fn run_main() {
                         autosave_tx,
                         autosave_rx,
                         web_publish: None,
+                        web_tutorials_done: tutorials_done,
                     }))
                 }),
             )
@@ -889,6 +912,11 @@ impl EditorApp {
             web_state::WebPendingAction::OpenTemplate(id) => {
                 self.editor.open_template(id);
                 self.web_unsaved.reset_for_new(self.editor.session.revision);
+            }
+            web_state::WebPendingAction::StartTutorial(id) => {
+                if self.editor.start_tutorial(id) {
+                    self.web_unsaved.reset_for_new(self.editor.session.revision);
+                }
             }
             web_state::WebPendingAction::ImportPptx => {
                 let tx = self.pptx_import_tx.clone();

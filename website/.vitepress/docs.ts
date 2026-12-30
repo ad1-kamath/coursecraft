@@ -9,6 +9,7 @@ export const DOCS: { title: string; pages: DocsLink[] }[] = [
       { path: '/docs/start/courses', title: 'What a course is made of' },
       { path: '/docs/start/window', title: 'A tour of the window' },
       { path: '/docs/start/first-course', title: 'Make your first course' },
+      { path: '/docs/start/tutorials', title: 'Guided lessons in the app' },
       { path: '/docs/start/words', title: 'Words you’ll meet' },
     ],
   },

@@ -331,6 +331,8 @@ pub enum EditorRequest {
     NewCourseWithThemePack,
     OpenExample(ExampleId),
     OpenTemplate(TemplateId),
+    /// Start a guided tutorial in a new practice course (asks about unsaved changes first).
+    StartTutorial(String),
     /// Send a chat request with the values in the AI Settings dialog.
     AiChat {
         /// Which feature is asking.

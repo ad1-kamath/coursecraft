@@ -145,6 +145,83 @@ fn elevenlabs_prefs_round_trip_and_old_files_load_without_it() {
 }
 
 #[test]
+fn tutorials_done_round_trips_and_old_prefs_load_without_it() {
+    let dir = scratch_dir("test-tutorials-done-prefs");
+    let old = dir.join("prefs.json");
+    std::fs::write(
+        &old,
+        br#"{"recent":[],"automation_enabled":true,"theme":"dark","coach_marks_done":false}"#,
+    )
+    .expect("write old prefs");
+    let loaded = load_prefs(&dir);
+    assert!(loaded.tutorials_done.is_empty());
+
+    let mut prefs = loaded;
+    prefs.tutorials_done = vec!["first-slide".to_owned()];
+    save_prefs(&dir, &prefs).expect("save prefs");
+    let reloaded = load_prefs(&dir);
+    assert_eq!(reloaded.tutorials_done, vec!["first-slide".to_owned()]);
+
+    // Empty list is omitted from JSON so older versions stay unaffected.
+    prefs.tutorials_done.clear();
+    save_prefs(&dir, &prefs).expect("save without tutorials_done");
+    let text = std::fs::read_to_string(dir.join("prefs.json")).expect("read prefs");
+    assert!(!text.contains("\"tutorials_done\""), "{text}");
+}
+
+#[test]
+fn start_tutorial_asks_about_unsaved_changes_and_blocks_while_modal_open() {
+    let ctx = egui::Context::default();
+    let mut app = test_app(None);
+    let slide = app.editor.selection.slide.clone();
+    let original_title = app.editor.session.course.title.clone();
+
+    // Make an unsaved edit to the user's course.
+    app.editor
+        .run(
+            "object.add",
+            serde_json::json!({
+                "slide": slide,
+                "kind": { "type": "text", "text": "Unsaved work" },
+                "frame": { "x": 100.0, "y": 100.0, "w": 200.0, "h": 50.0 }
+            }),
+        )
+        .expect("add unsaved text");
+    assert!(app.has_unsaved_work());
+
+    // Requesting a tutorial asks about unsaved changes first and never touches the user's course.
+    app.handle_request(EditorRequest::StartTutorial("first-slide".to_owned()), &ctx);
+    assert_eq!(
+        app.pending_action,
+        Some(crate::PendingAction::StartTutorial(
+            "first-slide".to_owned()
+        ))
+    );
+    assert_eq!(app.editor.session.course.title, original_title);
+    assert!(app.editor.ui.tutorials.active.is_none());
+
+    // While another modal (e.g. pending New) is already open, StartTutorial must be ignored
+    // rather than overwriting the pending action.
+    app.pending_action = Some(crate::PendingAction::New);
+    app.handle_request(EditorRequest::StartTutorial("first-slide".to_owned()), &ctx);
+    assert_eq!(
+        app.pending_action,
+        Some(crate::PendingAction::New),
+        "StartTutorial must be blocked while another modal is open"
+    );
+
+    // Accepting the prompt opens a clean practice course.
+    app.pending_action = None;
+    app.execute_pending_action(
+        crate::PendingAction::StartTutorial("first-slide".to_owned()),
+        &ctx,
+    );
+    assert!(app.editor.ui.tutorials.active.is_some());
+    assert!(app.editor.session.course.title.contains("Your first slide"));
+    assert!(!app.has_unsaved_work());
+}
+
+#[test]
 fn saving_one_provider_never_removes_the_other() {
     let dir = scratch_dir("test-prefs-provider-independence");
     let ctx = egui::Context::default();

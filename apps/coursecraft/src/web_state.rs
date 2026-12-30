@@ -72,6 +72,8 @@ pub enum WebPendingAction {
     OpenExample(ExampleId),
     /// Open one of the built-in starter templates.
     OpenTemplate(TemplateId),
+    /// Start a guided tutorial in a new practice course.
+    StartTutorial(&'static str),
     /// Import a PowerPoint (`.pptx`) file.
     ImportPptx,
     /// Import a SCORM package (`.zip`).

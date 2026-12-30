@@ -146,6 +146,9 @@ fn preview(
     } else {
         arrow.on_hover_text(tl!("Preview the course, a scene or the selected slides."))
     };
+    if crate::tutorials::is_recording(ui.ctx()) {
+        crate::tutorials::record_top_bar(ui.ctx(), "strip.preview", main.rect.union(arrow.rect));
+    }
     super::attach_quick_access_context_menu(editor, ui, &main, &ITEM, enabled);
     if enabled && main.clicked() {
         super::run(editor, ITEM.action, &main, requests);
@@ -213,6 +216,9 @@ fn publish(
     }
     crate::widgets::paint_focus_ring(ui, rect, radius, &resp);
     let resp = crate::widgets::with_pointer(resp, enabled).on_hover_text(&tip);
+    if crate::tutorials::is_recording(ui.ctx()) {
+        crate::tutorials::record_top_bar(ui.ctx(), "strip.publish", resp.rect);
+    }
     super::attach_quick_access_context_menu(editor, ui, &resp, &ITEM, enabled);
     if enabled && resp.clicked() {
         super::run(editor, ITEM.action, &resp, requests);

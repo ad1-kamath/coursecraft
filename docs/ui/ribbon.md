@@ -360,6 +360,7 @@ CourseCraft's own tab: every AI control in one place, so Home keeps only editing
 |---|---|---|---|
 | Help | Help / Guide | `ui:help.guide` | ✅ (opens the docs on GitHub) |
 | | Keyboard Shortcuts | `ui:help.shortcuts` | ✅ |
+| | Tutorials | `ui:help.tutorials` | ✅ (opens the Tutorials picker; each lesson runs in a new practice course, asking about unsaved changes first; also listed on the Start page) |
 | | Welcome Screen | `ui:welcome` | ✅ |
 | Community | CourseCraft on GitHub, Report a Problem…, Suggest a Feature… | `ui:help.*` | ✅ |
 | Updates | Check for Updates | `ui:updates` | ✅ |

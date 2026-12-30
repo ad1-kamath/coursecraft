@@ -7,6 +7,10 @@ description: Build a small interactive course from nothing in about 15 minutes, 
 
 You’ll make a short course about washing your hands: a title, a slide with a button that opens an answer, a question and a result. It takes about 15 minutes, and you’ll have used the tools that most courses are made with.
 
+::: tip Try a guided lesson inside CourseCraft first
+If you want shorter hands-on warm-ups inside the app itself, open **Help > Tutorials** (or look under **Tutorials** on the Start page). Four short lessons open fresh practice courses and walk you through your first slide, your first quiz, a button that opens a layer, and checking and publishing. See [Guided lessons inside CourseCraft](/docs/start/tutorials).
+:::
+
 This is the finished course:
 
 ![A learner takes the finished course: opens the second slide, clicks How long? to see the answer, chooses 20 seconds, submits and reads a score of 100 percent](images/preview.mp4)

@@ -1057,6 +1057,8 @@ pub struct UiState {
     pub align_to_slide: bool,
     pub coach_marks_done: bool,
     pub current_coach_mark: Option<u8>,
+    /// Guided tutorials state (completed ids, active lesson, picker dialog).
+    pub tutorials: crate::tutorials::TutorialState,
     /// Remembered non-fullscreen preview window size for the current session.
     pub preview_size: Option<egui::Vec2>,
     /// Selected device viewport size/orientation for in-editor preview.
@@ -1184,6 +1186,7 @@ impl Default for UiState {
             align_to_slide: false,
             coach_marks_done: true,
             current_coach_mark: None,
+            tutorials: crate::tutorials::TutorialState::default(),
             preview_size: None,
             preview_device: crate::PreviewDevice::Desktop,
             preview_settings: crate::PreviewSettings::default(),

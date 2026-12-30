@@ -416,7 +416,10 @@ pub enum UiAction {
     // Help
     Guide,
     Shortcuts,
+    /// Help › Welcome Screen.
     Welcome,
+    /// Help › Tutorials: guided lessons inside the editor.
+    Tutorials,
     GitHub,
     ReportProblem,
     SuggestFeature,
@@ -3126,6 +3129,13 @@ const HELP: &[Group] = &[
                 Icon::Keyboard,
                 Large,
                 Ui(UiAction::Shortcuts),
+            ),
+            item(
+                "help.tutorials",
+                "Tutorials",
+                Icon::GraduationCap,
+                Large,
+                Ui(UiAction::Tutorials),
             ),
             item(
                 "help.welcome",
