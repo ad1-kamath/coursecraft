@@ -4437,7 +4437,7 @@ fn the_caption_style_button_is_a_labelled_button_with_its_current_choice() {
 }
 
 #[test]
-fn an_open_caption_menu_is_expanded_and_names_the_highlighted_row() {
+fn an_open_caption_menu_is_expanded_and_its_button_names_the_choice() {
     use crate::focus::ChromeVisibility;
     let course = course(json!([{
         "id": "s1", "title": "One",
@@ -4464,13 +4464,10 @@ fn an_open_caption_menu_is_expanded_and_names_the_highlighted_row() {
             .expect("caption style node")
     };
     assert_eq!(node_of(&frame).expanded, Some(false));
-    frame.open_caption_menu_at(0);
+    frame.open_caption_menu();
     let first = node_of(&frame);
     assert_eq!(first.expanded, Some(true));
-    assert_eq!(first.value.as_deref(), Some("Small"));
-    frame.open_caption_menu_at(6);
-    let last = node_of(&frame);
-    assert_eq!(last.value.as_deref(), Some("None"));
+    assert_eq!(first.value.as_deref(), Some("Medium, Course default"));
 }
 
 #[test]

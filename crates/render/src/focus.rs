@@ -62,8 +62,12 @@ pub enum ChromeButton {
     Captions,
     /// Open the learner's caption size and background menu.
     CaptionStyle,
+    /// One row of the open caption menu, from the top.
+    CaptionRow(usize),
     /// Open the menu of the languages the course is in.
     Language,
+    /// One language of the open menu, from the top.
+    LanguageRow(usize),
     /// Open the learner's own settings.
     Settings,
     /// One row of the open settings.
@@ -161,12 +165,14 @@ pub enum ChromeRequest {
     StartOver,
     /// Move keyboard focus into the search field of the open tab.
     FocusGlossarySearch,
-    /// Activate the caption button: open the caption size and background menu, or,
-    /// when it is already open, pick the highlighted row and close it.
+    /// Open or close the caption size and background menu.
     ToggleCaptionMenu,
-    /// Activate the language button: open its menu, or, when it is already open,
-    /// pick the highlighted language and close it.
+    /// Pick one row of the open caption menu, and close it.
+    PickCaption(usize),
+    /// Open or close the menu of the course's languages.
     ToggleLanguageMenu,
+    /// Pick one language of the open menu, and close it.
+    PickLanguage(usize),
     /// Open or close the list of the author's own buttons.
     ToggleMoreButtons,
     /// Open or close the learner's own settings.
@@ -189,8 +195,12 @@ pub struct ChromeVisibility {
     pub captions: bool,
     /// The caption style button beside the captions button.
     pub caption_style: bool,
+    /// The rows of the open caption menu, 0 while it is closed: they follow the button.
+    pub caption_rows: usize,
     /// The language button of a course in several languages.
     pub language: bool,
+    /// The languages of the open menu, 0 while it is closed: their rows follow the button.
+    pub language_rows: usize,
     pub outline: bool,
     /// The tabs of the top bar layout, in place of the menu button.
     pub tabs: bool,
@@ -228,7 +238,9 @@ impl ChromeVisibility {
             volume_slider: false,
             captions: false,
             caption_style: false,
+            caption_rows: 0,
             language: false,
+            language_rows: 0,
             outline: false,
             tabs: false,
             settings: false,
@@ -258,7 +270,9 @@ impl Default for ChromeVisibility {
             captions: true,
             // Opt-in like speed: only a layout that placed it turns this on.
             caption_style: false,
+            caption_rows: 0,
             language: false,
+            language_rows: 0,
             outline: true,
             tabs: false,
             settings: false,
@@ -627,11 +641,19 @@ fn push_strip_targets(
     if visibility.captions && crate::media_driver::slide_has_captions(slide) {
         if visibility.caption_style {
             list.push(FocusTarget::Chrome(ChromeButton::CaptionStyle));
+            list.extend(
+                (0..visibility.caption_rows)
+                    .map(|row| FocusTarget::Chrome(ChromeButton::CaptionRow(row))),
+            );
         }
         list.push(FocusTarget::Chrome(ChromeButton::Captions));
     }
     if visibility.language {
         list.push(FocusTarget::Chrome(ChromeButton::Language));
+        list.extend(
+            (0..visibility.language_rows)
+                .map(|row| FocusTarget::Chrome(ChromeButton::LanguageRow(row))),
+        );
     }
     if visibility.settings {
         list.push(FocusTarget::Chrome(ChromeButton::Settings));
@@ -1653,6 +1675,16 @@ impl FocusManager {
         true
     }
 
+    /// Move keyboard focus to a row of a menu on the bar, which joins the focus order with
+    /// the visibility the frame reports.
+    pub(crate) fn focus_menu_row(&mut self, row: ChromeButton) {
+        self.drag = None;
+        self.hotspot_cursor = None;
+        self.focused = Some(FocusTarget::Chrome(row));
+        self.keyboard_mode = true;
+        self.auto_first = false;
+    }
+
     /// Current focus target. `None` when the list is empty.
     #[must_use]
     pub fn focused(&self) -> Option<&FocusTarget> {
@@ -2367,6 +2399,20 @@ impl FocusManager {
             && new_list.contains(&settings)
         {
             return Some(settings);
+        }
+        // The caption menu closed under one of its rows.
+        let captions = FocusTarget::Chrome(ChromeButton::CaptionStyle);
+        if matches!(focused, FocusTarget::Chrome(ChromeButton::CaptionRow(_)))
+            && new_list.contains(&captions)
+        {
+            return Some(captions);
+        }
+        // The languages closed under one of their rows.
+        let language = FocusTarget::Chrome(ChromeButton::Language);
+        if matches!(focused, FocusTarget::Chrome(ChromeButton::LanguageRow(_)))
+            && new_list.contains(&language)
+        {
+            return Some(language);
         }
         // The list of the More button closed under one of its rows.
         let more = FocusTarget::Chrome(ChromeButton::MoreButtons);
@@ -3348,8 +3394,14 @@ impl FocusManager {
             Some(FocusTarget::Chrome(ChromeButton::CaptionStyle)) => {
                 self.chrome_request = Some(ChromeRequest::ToggleCaptionMenu);
             }
+            Some(FocusTarget::Chrome(ChromeButton::CaptionRow(row))) => {
+                self.chrome_request = Some(ChromeRequest::PickCaption(row));
+            }
             Some(FocusTarget::Chrome(ChromeButton::Language)) => {
                 self.chrome_request = Some(ChromeRequest::ToggleLanguageMenu);
+            }
+            Some(FocusTarget::Chrome(ChromeButton::LanguageRow(row))) => {
+                self.chrome_request = Some(ChromeRequest::PickLanguage(row));
             }
             Some(FocusTarget::Chrome(ChromeButton::Custom(button))) => {
                 inputs.push(Input::CustomButton { button });
@@ -4439,6 +4491,10 @@ pub(crate) fn presses_once(target: &FocusTarget) -> bool {
                 | ChromeButton::BarTab(_)
                 | ChromeButton::Custom(_)
                 | ChromeButton::MoreButtons
+                | ChromeButton::CaptionStyle
+                | ChromeButton::CaptionRow(_)
+                | ChromeButton::Language
+                | ChromeButton::LanguageRow(_)
                 | ChromeButton::Settings
                 | ChromeButton::Setting(_)
                 | ChromeButton::KeepGoing

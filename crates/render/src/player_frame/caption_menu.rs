@@ -76,7 +76,11 @@ const FIXED_ROWS: usize = CaptionSize::ALL.len() + CaptionBackground::ALL.len();
 /// Chrome-string key of the header above the languages.
 pub const CAPTION_LANGUAGE_HEADER_KEY: &str = "captionLanguage";
 
-fn is_row_selected(prefs: CaptionPrefs, index: usize, languages: &[CaptionLanguageOption]) -> bool {
+pub(super) fn is_row_selected(
+    prefs: CaptionPrefs,
+    index: usize,
+    languages: &[CaptionLanguageOption],
+) -> bool {
     match index.checked_sub(FIXED_ROWS) {
         None => is_choice_index_selected(prefs, index),
         Some(language) => {
@@ -105,6 +109,23 @@ pub fn caption_menu_choice_keys() -> [&'static str; 7] {
 #[must_use]
 pub const fn caption_menu_header_keys() -> [&'static str; 2] {
     ["captionSize", "captionBackground"]
+}
+
+/// How many rows can be picked, with these languages on offer.
+pub(super) fn row_count(languages: &[CaptionLanguageOption]) -> usize {
+    FIXED_ROWS.saturating_add(languages.len())
+}
+
+/// The chrome-string key of the heading row `index` stands under.
+pub(super) fn row_header_key(index: usize) -> &'static str {
+    let [size, background] = caption_menu_header_keys();
+    if index < CaptionSize::ALL.len() {
+        size
+    } else if index < FIXED_ROWS {
+        background
+    } else {
+        CAPTION_LANGUAGE_HEADER_KEY
+    }
 }
 
 /// Whether row `index` (`0..7`) is currently selected in `prefs`.
@@ -311,7 +332,7 @@ fn header_rect(popup: Rect, header: usize, languages: usize) -> Rect {
 }
 
 /// The words of row `index`.
-fn row_label<'a>(
+pub(super) fn row_label<'a>(
     course: &'a coursecraft_course::Course,
     languages: &'a [CaptionLanguageOption],
     index: usize,

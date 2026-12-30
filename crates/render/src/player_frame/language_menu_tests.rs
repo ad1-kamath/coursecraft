@@ -180,3 +180,146 @@ fn a_long_list_stays_inside_a_small_window() {
     let full = Rect::from_min_size(pos2(0.0, 0.0), size);
     assert!(full.contains_rect(harness.popup()));
 }
+
+fn focused(harness: &Harness) -> Option<ChromeButton> {
+    harness.frame.focus().chrome_focused().cloned()
+}
+
+fn external(harness: &mut Harness, player: &Player<'_>, event: ExternalFocus) -> FrameOutput {
+    harness.frame.focus_mut().external(event);
+    harness.run(player, Vec::new())
+}
+
+fn activated(button: ChromeButton) -> ExternalFocus {
+    ExternalFocus::Activated(FocusTarget::Chrome(button))
+}
+
+fn language_nodes(harness: &Harness, player: &Player<'_>) -> Vec<crate::AccessNode> {
+    let tree = crate::build_access_tree(
+        player,
+        &harness.frame,
+        harness.view.last_items(),
+        true,
+        true,
+    );
+    tree.nodes
+        .into_iter()
+        .filter(|node| node.key.starts_with("chrome:language"))
+        .collect()
+}
+
+#[test]
+fn a_screen_reader_gets_a_button_for_every_language() {
+    let player = player(true);
+    let mut harness = Harness::new(vec2(1280.0, 720.0), TWO);
+    harness.run(&player, Vec::new());
+    assert_eq!(language_nodes(&harness, &player).len(), 1, "closed");
+
+    external(&mut harness, &player, activated(ChromeButton::Language));
+    assert_eq!(focused(&harness), Some(ChromeButton::LanguageRow(0)));
+    let nodes = language_nodes(&harness, &player);
+    let read: Vec<_> = nodes
+        .iter()
+        .map(|node| (node.label.as_str(), node.pressed, node.lang.as_deref()))
+        .collect();
+    assert_eq!(read[0].0, player.course().chrome_string("courseLanguage"));
+    assert_eq!(nodes[0].value.as_deref(), Some("English"));
+    assert_eq!(nodes[0].expanded, Some(true));
+    assert_eq!(
+        read[1..],
+        [
+            ("English", Some(true), Some("en")),
+            ("Italiano", Some(false), Some("it")),
+        ]
+    );
+
+    let output = external(
+        &mut harness,
+        &player,
+        activated(ChromeButton::LanguageRow(1)),
+    );
+    assert_eq!(output.language.as_deref(), Some("it"));
+    harness.run(&player, Vec::new());
+    assert_eq!(focused(&harness), Some(ChromeButton::Language));
+    assert_eq!(language_nodes(&harness, &player).len(), 1);
+}
+
+#[test]
+fn the_highlight_and_the_focus_are_on_the_same_row() {
+    let player = player(true);
+    let mut harness = Harness::new(vec2(1280.0, 720.0), TWO);
+    harness.run(&player, Vec::new());
+    external(&mut harness, &player, activated(ChromeButton::Language));
+    harness.run(&player, key(egui::Key::ArrowDown));
+    assert_eq!(focused(&harness), Some(ChromeButton::LanguageRow(1)));
+
+    // A late report of the row focused before does not take the key back.
+    harness
+        .frame
+        .focus_mut()
+        .external(ExternalFocus::Focused(FocusTarget::Chrome(
+            ChromeButton::LanguageRow(1),
+        )));
+    harness.run(&player, key(egui::Key::ArrowUp));
+    assert_eq!(focused(&harness), Some(ChromeButton::LanguageRow(0)));
+
+    // Focus moved by a screen reader takes the highlight along.
+    let row = FocusTarget::Chrome(ChromeButton::LanguageRow(1));
+    external(&mut harness, &player, ExternalFocus::Focused(row));
+    let output = harness.run(&player, key(egui::Key::Enter));
+    assert_eq!(output.language.as_deref(), Some("it"));
+}
+
+#[test]
+fn escape_the_button_and_moving_on_close_the_languages() {
+    let player = player(true);
+    let mut harness = Harness::new(vec2(1280.0, 720.0), TWO);
+    harness.run(&player, Vec::new());
+    external(&mut harness, &player, activated(ChromeButton::Language));
+    harness.run(&player, key(egui::Key::Escape));
+    harness.run(&player, Vec::new());
+    assert_eq!(focused(&harness), Some(ChromeButton::Language));
+
+    external(&mut harness, &player, activated(ChromeButton::Language));
+    assert!(harness.frame.languages.is_open());
+    harness.run(&player, key(egui::Key::ArrowDown));
+    let output = external(&mut harness, &player, activated(ChromeButton::Language));
+    assert!(!harness.frame.languages.is_open());
+    assert_eq!(output.language, None, "the button picks nothing");
+
+    external(&mut harness, &player, activated(ChromeButton::Language));
+    harness.run(&player, key(egui::Key::Tab));
+    assert_eq!(focused(&harness), Some(ChromeButton::LanguageRow(1)));
+    harness.run(&player, key(egui::Key::Tab));
+    assert!(!harness.frame.languages.is_open());
+    assert!(!matches!(
+        focused(&harness),
+        None | Some(ChromeButton::Language | ChromeButton::LanguageRow(_))
+    ));
+}
+
+#[test]
+fn a_long_list_brings_the_focused_language_into_view() {
+    let names: Vec<(String, String)> = (0..40)
+        .map(|index| (format!("x{index}"), format!("Language {index}")))
+        .collect();
+    let choices: Vec<(&str, &str)> = names
+        .iter()
+        .map(|(tag, name)| (tag.as_str(), name.as_str()))
+        .collect();
+    let player = player(true);
+    let mut harness = Harness::new(vec2(1280.0, 420.0), &choices);
+    harness.run(&player, Vec::new());
+    external(&mut harness, &player, activated(ChromeButton::Language));
+    let last = ChromeButton::LanguageRow(39);
+    let target = FocusTarget::Chrome(last.clone());
+    external(&mut harness, &player, ExternalFocus::Focused(target));
+    for _ in 0..20 {
+        harness.run(&player, Vec::new());
+    }
+    let row = harness.frame.chrome_rect(&last).expect("the row");
+    assert!(
+        row.height() > 30.0 && harness.popup().contains_rect(row),
+        "{row:?}"
+    );
+}

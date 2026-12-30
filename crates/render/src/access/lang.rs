@@ -65,6 +65,27 @@ const SLIDE_KEYS: [&str; 17] = [
 /// player's to what stands inside an element that has one. Does nothing for a course shown in
 /// one language.
 pub(super) fn mark(player: &Player<'_>, frame: &PlayerFrame, nodes: &mut [AccessNode]) {
+    mark_slides(player, frame, nodes);
+    // Each language of the player's menus stands under its own name.
+    for node in nodes {
+        let tag = match &node.target {
+            Some(FocusTarget::Chrome(ChromeButton::LanguageRow(row))) => frame
+                .languages
+                .choices
+                .get(*row)
+                .map(|choice| choice.tag.as_str()),
+            Some(FocusTarget::Chrome(ChromeButton::CaptionRow(row))) => {
+                frame.caption_menu_row_language(*row)
+            }
+            _ => None,
+        };
+        if tag.is_some() {
+            node.lang = tag.map(str::to_owned);
+        }
+    }
+}
+
+fn mark_slides(player: &Player<'_>, frame: &PlayerFrame, nodes: &mut [AccessNode]) {
     let course = player.course();
     if course.shown.is_none() {
         return;

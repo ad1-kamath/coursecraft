@@ -4,7 +4,11 @@
 //! (`z-index: 10`), so an egui-painted popup on the canvas would be covered by
 //! a running video. Mirroring the open menu as a bounded `<div role="menu">` at
 //! `z-index: 20` keeps the video visible underneath while keeping the popup
-//! clickable and screen-reader friendly.
+//! clickable.
+//!
+//! The overlay is for the pointer only and hidden from assistive technology: the
+//! rows a screen reader and the keyboard use are those of the access layer, which
+//! keep their place and the focus while this one is built again.
 
 use coursecraft_render::CaptionMenuView;
 
@@ -209,6 +213,22 @@ fn stop_propagation_listener(element: &web_sys::Element, event_name: &str) {
     cb.forget();
 }
 
+/// A press leaves the focus where it was, since a pick takes these elements away.
+#[cfg(target_arch = "wasm32")]
+fn keep_focus(element: &web_sys::Element) {
+    use eframe::wasm_bindgen::{JsCast as _, closure::Closure};
+
+    let cb = Closure::<dyn FnMut(web_sys::Event)>::new(|ev: web_sys::Event| {
+        ev.prevent_default();
+    });
+    let _ = element.add_event_listener_with_callback(
+        "mousedown",
+        cb.as_ref().unchecked_ref::<js_sys::Function>(),
+    );
+    // Listener lives as long as the menu element.
+    cb.forget();
+}
+
 #[cfg(target_arch = "wasm32")]
 fn show(view: &CaptionMenuView, course: &coursecraft_course::Course, ctx: &egui::Context) {
     use eframe::wasm_bindgen::{JsCast as _, closure::Closure};
@@ -223,12 +243,12 @@ fn show(view: &CaptionMenuView, course: &coursecraft_course::Course, ctx: &egui:
         return;
     };
     let _ = menu.set_attribute("id", MENU_ID);
-    let _ = menu.set_attribute("role", "menu");
-    let _ = menu.set_attribute("aria-label", course.chrome_string("captionStyle"));
+    let _ = menu.set_attribute("aria-hidden", "true");
     let _ = menu.set_attribute("style", &container_css(view));
     // Keep clicks inside the popup from falling through to the canvas outside-click handler.
     stop_propagation_listener(&menu, "pointerdown");
     stop_propagation_listener(&menu, "mousedown");
+    keep_focus(&menu);
 
     let [size_header, bg_header] = coursecraft_render::caption_menu_header_keys();
     let choice_keys = coursecraft_render::caption_menu_choice_keys();
@@ -237,7 +257,6 @@ fn show(view: &CaptionMenuView, course: &coursecraft_course::Course, ctx: &egui:
     let append_header = |key: &str, index: usize| {
         if let Ok(header) = document.create_element("div") {
             header.set_text_content(Some(course.chrome_string(key)));
-            let _ = header.set_attribute("role", "presentation");
             let _ = header.set_attribute(
                 "style",
                 &format!("{header_style}{}", place_css(view, view.header_rect(index))),
@@ -259,11 +278,9 @@ fn show(view: &CaptionMenuView, course: &coursecraft_course::Course, ctx: &egui:
         let Ok(button) = document.create_element("button") else {
             continue;
         };
-        let selected = view.is_selected(index);
         button.set_text_content(Some(label));
         let _ = button.set_attribute("type", "button");
-        let _ = button.set_attribute("role", "menuitemradio");
-        let _ = button.set_attribute("aria-checked", if selected { "true" } else { "false" });
+        let _ = button.set_attribute("tabindex", "-1");
         let _ = button.set_attribute(
             "style",
             &format!(
@@ -274,6 +291,7 @@ fn show(view: &CaptionMenuView, course: &coursecraft_course::Course, ctx: &egui:
         );
         stop_propagation_listener(&button, "pointerdown");
         stop_propagation_listener(&button, "mousedown");
+        keep_focus(&button);
 
         let ctx = ctx.clone();
         let on_click =

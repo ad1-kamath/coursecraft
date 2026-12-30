@@ -439,7 +439,9 @@ pub fn dom_key_action(
         target,
         FocusTarget::Chrome(
             ChromeButton::CaptionStyle
+                | ChromeButton::CaptionRow(_)
                 | ChromeButton::Language
+                | ChromeButton::LanguageRow(_)
                 | ChromeButton::Setting(LearnerSetting::Shortcuts)
         )
     ) && matches!(key, Key::ArrowUp | Key::ArrowDown);
@@ -3763,35 +3765,36 @@ fn live_target_node(
                         .or_else(|| frame.strip_rect())
                         .unwrap_or(Rect::NOTHING),
                     AccessRole::Button,
-                    Some(
-                        match (
-                            frame.caption_menu_open(),
-                            frame.caption_menu_highlight_key(),
-                        ) {
-                            // Open: announce the row the cursor is on, so a screen-reader
-                            // learner knows what Enter will pick.
-                            (true, Some(key)) => course.chrome_string(key).to_owned(),
-                            (true, None) => {
-                                frame.caption_language_name().unwrap_or_default().to_owned()
-                            }
-                            (false, _) => {
-                                let prefs = frame.caption_prefs();
-                                let mut chosen = format!(
-                                    "{}, {}",
-                                    course.chrome_string(prefs.size.label_key()),
-                                    course.chrome_string(prefs.background.label_key()),
-                                );
-                                if let Some(language) = frame.caption_language_name() {
-                                    chosen.push_str(", ");
-                                    chosen.push_str(language);
-                                }
-                                chosen
-                            }
-                        },
-                    ),
+                    Some({
+                        let prefs = frame.caption_prefs();
+                        let mut chosen = format!(
+                            "{}, {}",
+                            course.chrome_string(prefs.size.label_key()),
+                            course.chrome_string(prefs.background.label_key()),
+                        );
+                        if let Some(language) = frame.caption_language_name() {
+                            chosen.push_str(", ");
+                            chosen.push_str(language);
+                        }
+                        chosen
+                    }),
                     None,
                     None,
                 ),
+                ChromeButton::CaptionRow(row) => {
+                    let (name, header, selected) = frame.caption_menu_row(course, *row)?;
+                    (
+                        name.to_owned(),
+                        frame
+                            .chrome_rect(button)
+                            .or_else(|| frame.strip_rect())
+                            .unwrap_or(Rect::NOTHING),
+                        AccessRole::Button,
+                        None,
+                        Some(selected),
+                        Some(header.to_owned()),
+                    )
+                }
                 ChromeButton::Language => (
                     course.chrome_string("courseLanguage").to_owned(),
                     frame
@@ -3799,8 +3802,19 @@ fn live_target_node(
                         .or_else(|| frame.strip_rect())
                         .unwrap_or(Rect::NOTHING),
                     AccessRole::Button,
-                    Some(frame.languages.announced_name().to_owned()),
+                    Some(frame.languages.shown_name().to_owned()),
                     None,
+                    None,
+                ),
+                ChromeButton::LanguageRow(row) => (
+                    frame.languages.choices.get(*row)?.name.clone(),
+                    frame
+                        .chrome_rect(button)
+                        .or_else(|| frame.strip_rect())
+                        .unwrap_or(Rect::NOTHING),
+                    AccessRole::Button,
+                    None,
+                    Some(*row == frame.languages.current),
                     None,
                 ),
                 ChromeButton::Outline => (
@@ -4199,6 +4213,8 @@ fn chrome_key(button: &ChromeButton) -> String {
         ChromeButton::Captions => "captions".to_owned(),
         ChromeButton::CaptionStyle => "caption-style".to_owned(),
         ChromeButton::Language => "language".to_owned(),
+        ChromeButton::CaptionRow(row) => format!("caption-style:{row}"),
+        ChromeButton::LanguageRow(row) => format!("language:{row}"),
         ChromeButton::Outline => "outline".to_owned(),
         ChromeButton::Previous => "previous".to_owned(),
         ChromeButton::Next => "next".to_owned(),

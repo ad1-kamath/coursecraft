@@ -4551,37 +4551,69 @@ fn author_caption_position_and_colour_reach_the_frame_drawn_caption() {
 }
 
 #[test]
-fn activating_the_button_again_while_the_menu_is_open_picks_the_highlighted_row() {
-    // A screen reader's click reaches the frame as an activation, not as Enter.
-    use coursecraft_course::CaptionSize;
+fn a_screen_reader_uses_the_caption_menu_row_by_row() {
+    use crate::focus::ExternalFocus;
+    use coursecraft_course::{CaptionBackground, CaptionSize};
     let (_course, player) = captions();
     let mut harness = Harness::new(1280.0, 720.0);
     harness.run(&player, Vec::new());
-    for _ in 0..30 {
-        harness.run(&player, vec![key(egui::Key::Tab)]);
+    let activate = |harness: &mut Harness, button: ChromeButton| {
+        harness
+            .frame
+            .focus_mut()
+            .external(ExternalFocus::Activated(FocusTarget::Chrome(button)));
         harness.run(&player, Vec::new());
-        if harness.frame.focus().chrome_focused() == Some(&ChromeButton::CaptionStyle) {
-            break;
-        }
-    }
-    harness
-        .frame
-        .focus_mut()
-        .external(crate::focus::ExternalFocus::Activated(FocusTarget::Chrome(
-            ChromeButton::CaptionStyle,
-        )));
-    harness.run(&player, Vec::new());
-    assert!(harness.frame.caption_menu_open);
-    harness.run(&player, vec![key(egui::Key::ArrowDown)]);
-    harness
-        .frame
-        .focus_mut()
-        .external(crate::focus::ExternalFocus::Activated(FocusTarget::Chrome(
-            ChromeButton::CaptionStyle,
-        )));
-    harness.run(&player, Vec::new());
-    assert!(!harness.frame.caption_menu_open);
+    };
+    let rows = |harness: &Harness| {
+        crate::build_access_tree(&player, &harness.frame, &[], true, true)
+            .nodes
+            .into_iter()
+            .filter(|node| node.key.starts_with("chrome:caption-style:"))
+            .map(|node| (node.label, node.hint.unwrap_or_default(), node.pressed))
+            .collect::<Vec<_>>()
+    };
+    assert!(rows(&harness).is_empty(), "closed");
+
+    activate(&mut harness, ChromeButton::CaptionStyle);
+    let read = rows(&harness);
+    assert_eq!(read.len(), 7);
+    let row = |label: &str, header: &str, on| (label.to_owned(), header.to_owned(), Some(on));
+    assert_eq!(read[1], row("Medium", "Caption size", true));
+    assert_eq!(read[2], row("Large", "Caption size", false));
+    assert_eq!(read[5], row("Solid", "Caption background", false));
+    let focused = |harness: &Harness| harness.frame.focus().chrome_focused().cloned();
+    assert_eq!(focused(&harness), Some(ChromeButton::CaptionRow(1)));
+
+    activate(&mut harness, ChromeButton::CaptionRow(2));
     assert_eq!(harness.frame.caption_prefs().size, CaptionSize::Large);
+    assert!(!harness.frame.caption_menu_open);
+    harness.run(&player, Vec::new());
+    assert_eq!(focused(&harness), Some(ChromeButton::CaptionStyle));
+
+    // The focus takes the highlight along, and the arrows take the focus along.
+    activate(&mut harness, ChromeButton::CaptionStyle);
+    harness
+        .frame
+        .focus_mut()
+        .external(ExternalFocus::Focused(FocusTarget::Chrome(
+            ChromeButton::CaptionRow(4),
+        )));
+    harness.run(&player, Vec::new());
+    harness.run(&player, vec![key(egui::Key::ArrowDown)]);
+    assert_eq!(focused(&harness), Some(ChromeButton::CaptionRow(5)));
+    harness.run(&player, vec![key(egui::Key::Enter)]);
+    assert_eq!(
+        harness.frame.caption_prefs().background,
+        CaptionBackground::Solid
+    );
+
+    // The button closes its open menu and picks nothing.
+    let before = harness.frame.caption_prefs();
+    activate(&mut harness, ChromeButton::CaptionStyle);
+    harness.run(&player, vec![key(egui::Key::ArrowUp)]);
+    activate(&mut harness, ChromeButton::CaptionStyle);
+    assert!(!harness.frame.caption_menu_open);
+    assert_eq!(harness.frame.caption_prefs(), before);
 }
 
 #[test]

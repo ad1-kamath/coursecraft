@@ -9,6 +9,7 @@ Small fixes to what 0.23.0 brought.
 - **Autosave keeps what you are typing in a panel:** text in Properties, notes, the question form, the states list or a translation box reaches the autosave while you are still in the field. Before, a crash lost it.
 - **Chart translations and colours stay with their row:** in the chart data window, a row or series you move, add or delete keeps its own translation, also when two are identical, and its own colour when the course changes meanwhile. Scripts can say where each row came from with `categories_from` and `series_from` in `chart.set_data`.
 - **Works offline, renamed courses:** when a learner's browser has no room for a course in an LMS, the copy kept under the course's old title is deleted to make room.
+- **Player menus for screen readers:** the languages on the player bar are read out one by one, each in its own language, and can be picked by touch as well as by keyboard. In the caption size menu, a pick no longer throws the screen reader out of the menu, and Escape closes it again.
 
 ## 0.23.0
 

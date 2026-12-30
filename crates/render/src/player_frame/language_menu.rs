@@ -54,6 +54,8 @@ pub struct LanguagePicker {
     pub(super) gate_button: Option<Rect>,
     /// The open menu on the last frame.
     pub(super) popup: Option<Rect>,
+    /// Its rows on the last frame, cut to the menu's window.
+    pub(super) row_rects: Vec<Rect>,
 }
 
 /// The colours of the control the menu belongs to.
@@ -83,20 +85,45 @@ impl LanguagePicker {
         self.open
     }
 
-    /// The name a screen reader announces: the highlighted language while the
-    /// menu is open, else the one shown.
+    /// The name of the highlighted language while the menu is open, else of the one shown.
     #[must_use]
     pub fn announced_name(&self) -> &str {
-        let index = if self.open { self.cursor } else { self.current };
+        let index = self.open_cursor().unwrap_or(self.current);
         self.choices
             .get(index)
             .map_or("", |choice| choice.name.as_str())
     }
 
-    /// Open the menu, or pick the highlighted language when it is open.
-    pub(super) fn activate(&mut self) {
+    /// The name of the language shown.
+    #[must_use]
+    pub fn shown_name(&self) -> &str {
+        self.choices
+            .get(self.current)
+            .map_or("", |choice| choice.name.as_str())
+    }
+
+    /// The highlighted row while the menu is open.
+    pub(super) fn open_cursor(&self) -> Option<usize> {
+        self.open.then_some(self.cursor)
+    }
+
+    /// How many rows the menu shows: none while it is closed.
+    pub(super) fn rows(&self) -> usize {
+        if self.open { self.choices.len() } else { 0 }
+    }
+
+    /// Highlight the row that has keyboard focus.
+    pub(super) fn highlight(&mut self, row: usize) {
+        if self.open && row != self.cursor && row < self.choices.len() {
+            self.cursor = row;
+            self.reveal = true;
+        }
+    }
+
+    /// Open the menu, or close it when it is open.
+    pub(super) fn toggle(&mut self) {
         if self.open {
-            self.key(MenuKey::Pick);
+            self.close();
         } else {
             self.show_menu();
         }
@@ -133,7 +160,7 @@ impl LanguagePicker {
         self.reveal = true;
     }
 
-    fn pick(&mut self, index: usize) {
+    pub(super) fn pick(&mut self, index: usize) {
         self.open = false;
         if index != self.current && index < self.choices.len() {
             self.picked = Some(index);
@@ -150,6 +177,7 @@ impl LanguagePicker {
         self.open = false;
         self.keyboard_nav = false;
         self.popup = None;
+        self.row_rects.clear();
     }
 }
 
@@ -361,6 +389,7 @@ fn draw_menu(
     colors: Colors,
 ) {
     picker.popup = None;
+    picker.row_rects.clear();
     if !picker.open {
         return;
     }
@@ -380,6 +409,7 @@ fn draw_menu(
     }
     let reveal = std::mem::take(&mut picker.reveal);
     let mut clicked = None;
+    let mut rows = Vec::with_capacity(picker.choices.len());
     egui::Area::new(Id::unique("coursecraft-language-menu"))
         .order(egui::Order::Foreground)
         .fixed_pos(popup.min)
@@ -408,6 +438,7 @@ fn draw_menu(
                         let selected = index == picker.current;
                         let response =
                             draw_row(ui, choice, selected, keyboard && highlighted, colors);
+                        rows.push(response.rect.intersect(popup));
                         if highlighted && reveal {
                             response.scroll_to_me(None);
                         }
@@ -418,6 +449,7 @@ fn draw_menu(
                 });
         });
     picker.popup = Some(popup);
+    picker.row_rects = rows;
     if let Some(index) = clicked {
         picker.pick(index);
     } else if ui.input(|i| i.pointer.any_pressed())

@@ -564,42 +564,48 @@ impl PlayerFrame {
         self.caption_menu_open
     }
 
-    /// Open the caption menu with the cursor on `cursor` (tests of the access tree).
+    /// Open the caption menu (tests of the access tree).
     #[cfg(test)]
-    pub(crate) fn open_caption_menu_at(&mut self, cursor: usize) {
+    pub(crate) fn open_caption_menu(&mut self) {
         self.caption_menu_open = true;
-        self.caption_menu_cursor = cursor;
     }
 
-    /// The chrome-string key of the caption-menu row the keyboard cursor is on,
-    /// while the menu is open.
-    #[must_use]
-    pub fn caption_menu_highlight_key(&self) -> Option<&'static str> {
-        if !self.caption_menu_open {
-            return None;
-        }
-        caption_menu::caption_choices()
-            .get(self.caption_menu_cursor)
-            .copied()
-            .map(caption_menu::choice_label_key)
-    }
-
-    /// The caption language the learner reads on this slide, or the one the open menu's
-    /// cursor is on; `None` when the slide offers no choice or the cursor is elsewhere.
+    /// The caption language the learner reads on this slide; `None` when the slide offers no
+    /// choice.
     #[must_use]
     pub fn caption_language_name(&self) -> Option<&str> {
-        let index = if self.caption_menu_open {
-            self.caption_menu_cursor
-                .checked_sub(caption_menu_choice_keys().len())?
-        } else {
-            coursecraft_course::caption_language_index(
-                &self.caption_languages,
-                self.caption_prefs.language,
-            )
-        };
+        let index = coursecraft_course::caption_language_index(
+            &self.caption_languages,
+            self.caption_prefs.language,
+        );
         self.caption_languages
             .get(index)
             .map(|option| option.name.as_str())
+    }
+
+    /// The name of row `index` of the caption menu, the heading it stands under, and whether
+    /// it is the one in force.
+    pub(crate) fn caption_menu_row<'f>(
+        &'f self,
+        course: &'f coursecraft_course::Course,
+        index: usize,
+    ) -> Option<(&'f str, &'f str, bool)> {
+        (index < caption_menu::row_count(&self.caption_languages)).then(|| {
+            (
+                caption_menu::row_label(course, &self.caption_languages, index),
+                course.chrome_string(caption_menu::row_header_key(index)),
+                caption_menu::is_row_selected(self.caption_prefs, index, &self.caption_languages),
+            )
+        })
+    }
+
+    /// The language of row `index` of the caption menu, when the row names one.
+    pub(crate) fn caption_menu_row_language(&self, index: usize) -> Option<&str> {
+        index
+            .checked_sub(caption_menu_choice_keys().len())
+            .and_then(|index| self.caption_languages.get(index))
+            .and_then(|option| option.language.as_ref())
+            .map(|language| language.as_str())
     }
 
     /// Whether the list of the author's own buttons is open.
@@ -1083,6 +1089,11 @@ impl PlayerFrame {
                 .take_keys(ui, self.focus.chrome_focused());
         }
         visibility.settings_open = self.settings_menu.open;
+        if !gated {
+            self.highlight_focused_row();
+        }
+        visibility.language_rows = if gated { 0 } else { self.languages.rows() };
+        visibility.caption_rows = self.caption_menu_rows();
         self.focus.set_chrome_visibility(visibility);
         self.last_chrome.clear();
         if let Some(layout) = &layout {
@@ -1135,6 +1146,7 @@ impl PlayerFrame {
         }
         self.follow_menu_request(player, strip_menu);
         let menu_was_open = self.drawer_open;
+        let menu_rows = self.highlighted_rows();
         let mut inputs = if gated || self.ended {
             Vec::new()
         } else {
@@ -1196,26 +1208,24 @@ impl PlayerFrame {
                         );
                     }
                     crate::focus::ChromeRequest::ToggleLanguageMenu => {
-                        self.languages.activate();
+                        self.languages.toggle();
+                    }
+                    crate::focus::ChromeRequest::PickLanguage(row) => {
+                        self.languages.pick(row);
                     }
                     crate::focus::ChromeRequest::ToggleCaptionMenu => {
-                        if self.caption_menu_open {
-                            // Activating the button again (a screen reader's click) picks.
-                            caption_menu::menu_key(
-                                caption_menu::MenuKey::Pick,
-                                &mut self.caption_menu_open,
-                                &mut self.caption_menu_cursor,
-                                &mut self.caption_prefs,
-                                &self.caption_languages,
-                            );
-                        } else {
-                            self.caption_menu_open = true;
-                            self.caption_menu_cursor =
-                                caption_menu::initial_cursor(self.caption_prefs);
-                        }
+                        self.caption_menu_open = !self.caption_menu_open;
+                        self.caption_menu_cursor = caption_menu::initial_cursor(self.caption_prefs);
+                    }
+                    crate::focus::ChromeRequest::PickCaption(row) => {
+                        self.pick_caption_menu_choice(row);
+                        self.caption_menu_open = false;
                     }
                 }
             }
+        }
+        if !gated {
+            self.follow_menus(ui, menu_rows, visibility);
         }
         if self.caption_menu_open
             && self.focus.keyboard_mode()
@@ -1223,6 +1233,7 @@ impl PlayerFrame {
                 self.focus.focused(),
                 Some(crate::focus::FocusTarget::Chrome(
                     crate::focus::ChromeButton::CaptionStyle
+                        | crate::focus::ChromeButton::CaptionRow(_)
                 ))
             )
         {
@@ -1234,6 +1245,7 @@ impl PlayerFrame {
                 self.focus.focused(),
                 Some(crate::focus::FocusTarget::Chrome(
                     crate::focus::ChromeButton::Language
+                        | crate::focus::ChromeButton::LanguageRow(_)
                 ))
             )
         {
@@ -1619,6 +1631,18 @@ impl PlayerFrame {
                     &mut self.last_caption_menu_view,
                     &mut self.languages,
                 );
+                if let Some(view) = &self.last_caption_menu_view {
+                    for index in 0..view.row_count() {
+                        self.last_chrome.push((
+                            crate::focus::ChromeButton::CaptionRow(index),
+                            view.row_rect(index),
+                        ));
+                    }
+                }
+                for (index, rect) in self.languages.row_rects.iter().enumerate() {
+                    self.last_chrome
+                        .push((crate::focus::ChromeButton::LanguageRow(index), *rect));
+                }
                 bar_tabs::draw(
                     ui,
                     player,
@@ -2265,6 +2289,69 @@ impl PlayerFrame {
             self.drawer_open = false;
             inputs.push(Input::Menu);
         }
+    }
+
+    /// How many rows the caption menu shows: none while it is closed.
+    fn caption_menu_rows(&self) -> usize {
+        if self.caption_menu_open {
+            caption_menu::row_count(&self.caption_languages)
+        } else {
+            0
+        }
+    }
+
+    /// The highlighted row of each open menu that has a highlight.
+    fn highlighted_rows(&self) -> [Option<crate::focus::ChromeButton>; 2] {
+        [
+            self.caption_menu_open
+                .then_some(crate::focus::ChromeButton::CaptionRow(
+                    self.caption_menu_cursor,
+                )),
+            self.languages
+                .open_cursor()
+                .map(crate::focus::ChromeButton::LanguageRow),
+        ]
+    }
+
+    /// Highlight the menu row that a screen reader or Tab moved the focus to.
+    fn highlight_focused_row(&mut self) {
+        if !self.focus.keyboard_mode() {
+            return;
+        }
+        match self.focus.chrome_focused() {
+            Some(crate::focus::ChromeButton::CaptionRow(row))
+                if *row < self.caption_menu_rows() =>
+            {
+                self.caption_menu_cursor = *row;
+            }
+            Some(crate::focus::ChromeButton::LanguageRow(row)) => self.languages.highlight(*row),
+            _ => {}
+        }
+    }
+
+    /// Keep keyboard focus on the highlighted row when a menu opens or the highlight moves, so
+    /// that a screen reader reads the row, and the focus order in step with the menus.
+    fn follow_menus(
+        &mut self,
+        ui: &Ui,
+        before: [Option<crate::focus::ChromeButton>; 2],
+        mut visibility: ChromeVisibility,
+    ) {
+        let rows = self.highlighted_rows();
+        if rows == before {
+            return;
+        }
+        visibility.caption_rows = self.caption_menu_rows();
+        visibility.language_rows = self.languages.rows();
+        self.focus.set_chrome_visibility(visibility);
+        for (row, before) in rows.into_iter().zip(before) {
+            if row != before
+                && let Some(row) = row
+            {
+                self.focus.focus_menu_row(row);
+            }
+        }
+        ui.ctx().request_repaint();
     }
 
     fn handle_keyboard(
@@ -3516,7 +3603,9 @@ fn strip_layout(
         volume_slider: volume_slider.is_some(),
         captions: captions.is_some(),
         caption_style: caption_style.is_some(),
+        caption_rows: 0,
         language: language.is_some(),
+        language_rows: 0,
         outline: outline.is_some(),
         tabs: !tabs.is_empty(),
         settings: learner.is_some(),
