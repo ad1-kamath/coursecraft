@@ -696,17 +696,18 @@ impl Question {
         )
     }
 
-    /// Whether this question has points to set: survey and practice questions have none.
+    /// Whether this question has a whole-question points value to set: survey,
+    /// practice and per-answer questions have none.
     #[must_use]
     pub fn shows_points(&self) -> bool {
-        !self.is_survey() && !self.practice
+        !self.is_survey() && !self.practice && self.scoring != Scoring::PerAnswer
     }
 
     /// Whether this question has points off when wrong to set: survey and practice
     /// questions have none.
     #[must_use]
     pub fn shows_penalty(&self) -> bool {
-        self.shows_points()
+        !self.is_survey() && !self.practice
     }
 
     /// Whether this question has attempts to set: survey questions have none.

@@ -183,6 +183,8 @@ pub struct QuestionState {
     pub(crate) shown_tag: Option<String>,
     /// The translations the text buffers hold, when they hold any.
     pub(crate) shown: Option<Box<ShownLanguage>>,
+    /// Whether the Question panel was showing the shared multi-question view last frame.
+    pub(crate) in_multi_selection: bool,
 }
 
 /// What the text buffers show while the canvas shows another language.
@@ -324,6 +326,7 @@ impl Default for QuestionState {
             cached_slide: None,
             shown_tag: None,
             shown: None,
+            in_multi_selection: false,
         }
     }
 }
@@ -1014,17 +1017,28 @@ fn question_panel(
     ui: &mut Ui,
     actions: &mut Vec<(&'static str, Json)>,
 ) {
-    if editor.selection.slide_ids().len() > 1 && selected_question_rows(editor).len() >= 2 {
-        // Save what was typed in the one-question form to its own slide first.
-        flush_pending_edits(editor);
-        let rows = selected_question_rows(editor);
+    if !editor.selection.also_slides.is_empty() {
+        let mut rows = selected_question_rows(editor);
         if rows.len() >= 2 {
-            scroll_question_panel(editor, ui, |_, ui| {
-                show_multi_question_body(ui, actions, &rows);
-            });
-            return;
+            if !editor.ui.question.in_multi_selection {
+                // Save what was typed in the one-question form to its own slide first.
+                let rev_before = editor.session.revision;
+                flush_pending_edits(editor);
+                crate::question_form::flush_pending_edits(editor);
+                editor.ui.question.in_multi_selection = true;
+                if editor.session.revision != rev_before {
+                    rows = selected_question_rows(editor);
+                }
+            }
+            if rows.len() >= 2 {
+                scroll_question_panel(editor, ui, |_, ui| {
+                    show_multi_question_body(ui, actions, &rows);
+                });
+                return;
+            }
         }
     }
+    editor.ui.question.in_multi_selection = false;
     if editor.ui.question.last_synced_slide != editor.selection.slide
         && editor.ui.question.last_synced_revision == editor.session.revision
     {
@@ -1111,6 +1125,49 @@ fn scroll_question_panel(
         (scroll_out.content_size.y - scroll_out.inner_rect.height()).max(0.0);
 }
 
+/// True when two or more selected slides have a question (and Master View is off).
+///
+/// Scans slides in a single pass and builds the selected-id set lazily on the first
+/// question slide, so large multi-selections on courses without questions do zero
+/// allocations and never go quadratic.
+pub(crate) fn has_multi_question_selection(editor: &crate::Editor) -> bool {
+    if editor.ui.master_view || editor.selection.also_slides.is_empty() {
+        return false;
+    }
+    let course = &editor.session.course;
+    let mut selected: Option<std::collections::HashSet<&str>> = None;
+    let mut found = 0usize;
+    for slide in course
+        .slides()
+        .chain(course.banks.iter().flat_map(|bank| bank.slides.iter()))
+    {
+        if slide.question.is_none() {
+            continue;
+        }
+        let ids = selected.get_or_insert_with(|| {
+            let mut set = std::collections::HashSet::with_capacity(
+                editor.selection.also_slides.len().saturating_add(1),
+            );
+            if !editor.selection.slide.is_empty() {
+                set.insert(editor.selection.slide.as_str());
+            }
+            for id in &editor.selection.also_slides {
+                if !id.is_empty() {
+                    set.insert(id.as_str());
+                }
+            }
+            set
+        });
+        if ids.contains(slide.id.as_str()) {
+            found += 1;
+            if found >= 2 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// The settings of one question in a multi-slide selection, and whether it has each.
 struct SelectedQuestion {
     id: String,
@@ -1122,12 +1179,21 @@ struct SelectedQuestion {
 }
 
 fn selected_question_rows(editor: &crate::Editor) -> Vec<SelectedQuestion> {
+    let course = &editor.session.course;
+    let questions: std::collections::HashMap<&str, &Question> = course
+        .slides()
+        .chain(course.banks.iter().flat_map(|bank| bank.slides.iter()))
+        .filter_map(|slide| slide.question.as_ref().map(|q| (slide.id.as_str(), q)))
+        .collect();
+    if questions.len() < 2 {
+        return Vec::new();
+    }
     editor
         .selection
         .slide_ids()
         .into_iter()
         .filter_map(|id| {
-            let q = editor.session.course.play_slide(&id)?.question.as_ref()?;
+            let q = *questions.get(id.as_str())?;
             Some(SelectedQuestion {
                 id,
                 points: q.shows_points().then_some(q.points),
@@ -1177,6 +1243,7 @@ fn show_multi_question_body(
     actions: &mut Vec<(&'static str, Json)>,
     rows: &[SelectedQuestion],
 ) {
+    ui.set_max_width(ui.available_width());
     let total = rows.len();
     let slide_ids: Vec<String> = rows.iter().map(|row| row.id.clone()).collect();
     let count = crate::i18n::ltr(&total.to_string());
@@ -1195,7 +1262,7 @@ fn show_multi_question_body(
     let points_values: Vec<u32> = rows.iter().filter_map(|row| row.points).collect();
     let points_total = points_values.len();
     if let Some((points, mixed)) = shared_value(&points_values) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(crate::tl!("Points"));
             let (_, value) = crate::grid_panel::committed_drag_mixed(
                 ui,
@@ -1220,7 +1287,7 @@ fn show_multi_question_body(
     let penalty_values: Vec<u32> = rows.iter().filter_map(|row| row.penalty).collect();
     let penalty_total = penalty_values.len();
     if let Some((penalty, mixed)) = shared_value(&penalty_values) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(crate::tl!("Points off when wrong"));
             let (_, value) = crate::grid_panel::committed_drag_mixed(
                 ui,
@@ -1245,7 +1312,7 @@ fn show_multi_question_body(
     let attempts_values: Vec<u32> = rows.iter().filter_map(|row| row.attempts).collect();
     let attempts_total = attempts_values.len();
     if let Some((attempts, mixed)) = shared_value(&attempts_values) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(crate::tl!("Attempts (0 = unlimited)"));
             let (_, value) = crate::grid_panel::committed_drag_mixed(
                 ui,
@@ -1270,8 +1337,8 @@ fn show_multi_question_body(
     let shuffle_values: Vec<bool> = rows.iter().filter_map(|row| row.shuffle).collect();
     let shuffle_total = shuffle_values.len();
     if let Some((shuffle, mixed)) = shared_value(&shuffle_values) {
-        ui.horizontal(|ui| {
-            let mut checked = shuffle;
+        ui.horizontal_wrapped(|ui| {
+            let mut checked = !mixed && shuffle;
             let response = crate::widgets::checkbox_indeterminate(
                 ui,
                 &mut checked,
@@ -1301,7 +1368,7 @@ fn show_multi_question_body(
         let (first_limit, limits_differ) =
             shared_value(&limit_values).unwrap_or((crate::quiz_ui::NEW_QUESTION_LIMIT_S, false));
         let value_mixed = all_limited && limits_differ;
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let mut limited = all_limited;
             let response = crate::widgets::checkbox_indeterminate(
                 ui,
@@ -1322,7 +1389,7 @@ fn show_multi_question_body(
         });
         if all_limited {
             let id = id.with("time_limit");
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let (_, minutes) = crate::grid_panel::committed_drag_mixed(
                     ui,
                     id.with("minutes"),
@@ -4194,15 +4261,15 @@ pub(crate) fn points_ui(
     slide: &Slide,
     committed: &mut bool,
 ) {
-    if !editor.ui.question.to_question().shows_points() {
-        return;
-    }
-    if editor.ui.question.scoring == Scoring::PerAnswer {
-        let n = editor.ui.question.to_question().max_points();
-        ui.label(crate::i18n::translate_with(
-            "Worth {n} points",
-            &[("n", &crate::i18n::ltr(&n.to_string()))],
-        ));
+    let q = editor.ui.question.to_question();
+    if !q.shows_points() {
+        if !q.is_survey() && !q.practice && q.scoring == Scoring::PerAnswer {
+            let n = q.max_points();
+            ui.label(crate::i18n::translate_with(
+                "Worth {n} points",
+                &[("n", &crate::i18n::ltr(&n.to_string()))],
+            ));
+        }
         return;
     }
     setting_label(ui, crate::tl!("Points"));

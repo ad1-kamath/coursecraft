@@ -255,18 +255,60 @@ fn committed_drag_with<N>(
 where
     N: egui::emath::Numeric + Send + Sync,
 {
+    let dirty_id = id.with("dirty");
     let mut value = ui.data(|d| d.get_temp::<N>(id)).unwrap_or(current);
+    let mut dirty = ui.data(|d| d.get_temp::<bool>(dirty_id)).unwrap_or(false);
+    let focus_before = ui.memory(|m| m.focused());
     let resp: Response = ui.add(configure(DragValue::new(&mut value)));
+    let focus_after = ui.memory(|m| m.focused());
+    // Keys on this frame belong to this field only if it kept focus or was the widget
+    // that surrendered focus during `ui.add` (e.g. Enter/Escape in the same frame),
+    // never when it lost focus because the user clicked another field.
+    let surrendered_here = focus_before.is_some() && focus_after.is_none();
+    let owns_keys = resp.has_focus() || surrendered_here;
+    let (enter_key, escape_key, typed) = ui.input(|i| {
+        let typed = i.events.iter().any(|ev| {
+            matches!(
+                ev,
+                egui::Event::Text(_)
+                    | egui::Event::Paste(_)
+                    | egui::Event::Key {
+                        key: egui::Key::Backspace | egui::Key::Delete,
+                        pressed: true,
+                        ..
+                    }
+            )
+        });
+        (
+            i.key_pressed(egui::Key::Enter),
+            i.key_pressed(egui::Key::Escape),
+            typed,
+        )
+    });
+    if resp.changed() || (owns_keys && typed) {
+        dirty = true;
+    }
     let editing = resp.dragged() || resp.has_focus();
-    let done = resp.drag_stopped()
-        || resp.lost_focus()
-        || (resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+    let enter = owns_keys && enter_key;
+    let done = resp.drag_stopped() || resp.lost_focus() || enter;
     if editing && !done {
-        ui.data_mut(|d| d.insert_temp(id, value));
+        ui.data_mut(|d| {
+            d.insert_temp(id, value);
+            d.insert_temp(dirty_id, dirty);
+        });
         return (resp, None);
     }
-    ui.data_mut(|d| d.remove::<N>(id));
-    let commit = done && (mixed || value != current);
+    ui.data_mut(|d| {
+        d.remove::<N>(id);
+        d.remove::<bool>(dirty_id);
+    });
+    let commit = done
+        && !escape_key
+        && if mixed {
+            dirty || enter || value != current
+        } else {
+            value != current
+        };
     (resp, commit.then_some(value))
 }
 

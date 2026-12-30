@@ -958,7 +958,7 @@ fn render_timeline_header(
                 .course
                 .slide(&editor.selection.slide)
                 .is_some_and(|slide| slide.draw.is_some());
-            if !slide_is_draw {
+            if !slide_is_draw || crate::question::has_multi_question_selection(editor) {
                 tabs.push(BottomTab::Question);
             }
         } else {
@@ -5336,7 +5336,10 @@ pub fn bottom_tab_unavailable(editor: &Editor, tab: BottomTab) -> Option<&'stati
         .course
         .slide(&editor.selection.slide)
         .is_some_and(|slide| slide.draw.is_some());
-    (tab == BottomTab::Question && slide_is_draw).then(|| tl!("A draw slide has no question."))
+    (tab == BottomTab::Question
+        && slide_is_draw
+        && !crate::question::has_multi_question_selection(editor))
+    .then(|| tl!("A draw slide has no question."))
 }
 
 pub(crate) fn show_timeline_content(

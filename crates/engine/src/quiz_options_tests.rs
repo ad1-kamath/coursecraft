@@ -477,3 +477,56 @@ fn many_questions_accept_limits_and_write_nothing_when_unchanged() {
     assert_eq!(result["skipped"].as_array().map(Vec::len), Some(2));
     assert_eq!(s.undo_len(), depth, "only skipped changes nothing");
 }
+
+#[test]
+fn many_questions_skips_points_on_per_answer_questions_but_keeps_penalty() {
+    let mut s = many_session();
+    {
+        let q = s
+            .course
+            .slide_mut("a2")
+            .and_then(|slide| slide.question.as_mut())
+            .expect("a2");
+        q.set_scoring(coursecraft_course::Scoring::PerAnswer);
+    }
+    let result = ok(
+        &mut s,
+        "question.set_many",
+        json!({ "slides": ["a1", "a2"], "points": 25 }),
+    );
+    assert_eq!(result["changed"], json!(1));
+    let skipped = result["skipped"].as_array().expect("skipped");
+    assert_eq!(skipped.len(), 1, "{skipped:?}");
+    assert_eq!(skipped[0]["slide"], json!("a2"));
+    assert_eq!(skipped[0]["setting"], json!("points"));
+    assert_eq!(
+        s.course
+            .play_slide("a1")
+            .and_then(|slide| slide.question.as_ref())
+            .map(|q| q.points),
+        Some(25)
+    );
+    assert_eq!(
+        s.course
+            .play_slide("a2")
+            .and_then(|slide| slide.question.as_ref())
+            .map(|q| q.points),
+        Some(10),
+        "per-answer question points stay untouched"
+    );
+    let result = ok(
+        &mut s,
+        "question.set_many",
+        json!({ "slides": ["a1", "a2"], "penalty": 3 }),
+    );
+    assert_eq!(result["changed"], json!(2));
+    assert_eq!(result["skipped"], json!([]));
+    assert_eq!(
+        s.course
+            .play_slide("a2")
+            .and_then(|slide| slide.question.as_ref())
+            .map(|q| q.penalty),
+        Some(3),
+        "per-answer questions still take a penalty"
+    );
+}

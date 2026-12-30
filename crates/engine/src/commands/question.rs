@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use coursecraft_course::{
     Action, CmpOp, Condition, Course, DragItem, Event, FeedbackKind, HotspotRegion, HotspotShape,
     Layer, MAX_PASSING_POINTS, MAX_QUESTION_PENALTY, MAX_QUIZ_ATTEMPTS, MatchPair, NumericAnswer,
-    NumericCondition, Object, ObjectKind, Question, QuestionKind, Rect, Size, Slide, Theme, Timing,
-    Trigger, Value,
+    NumericCondition, Object, ObjectKind, Question, QuestionKind, Rect, Scoring, Size, Slide,
+    Theme, Timing, Trigger, Value,
 };
 use serde_json::{Value as Json, json};
 
@@ -519,6 +519,8 @@ impl ManySetting {
                     "survey questions have no points"
                 } else if q.practice {
                     "practice questions have no points"
+                } else if q.scoring == Scoring::PerAnswer {
+                    "points are set per answer on this question"
                 } else {
                     "this question has no points"
                 }
@@ -623,7 +625,7 @@ pub(super) fn question_set_many(s: &mut Session, p: &Json) -> Result<Json> {
     let mut changed: u64 = 0;
     let mut skipped: Vec<Json> = Vec::new();
     for sid in &slides {
-        let Some(slide) = s.course.slide_mut(sid) else {
+        let Some(slide) = s.course.play_slide_mut(sid) else {
             return Err(EngineError::NotFound(format!(
                 "slide {sid:?} does not exist"
             )));
