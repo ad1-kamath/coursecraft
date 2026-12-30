@@ -14218,6 +14218,7 @@ fn gb_03_course() -> Course {
     };
 
     Course {
+        accepted_checks: Vec::new(),
         schema_version: 1,
         build_id: None,
         id: "gb03".into(),
@@ -14740,6 +14741,7 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
     };
 
     let c = Course {
+        accepted_checks: Vec::new(),
         schema_version: 1,
         build_id: None,
         id: "gb04".into(),
@@ -15089,6 +15091,7 @@ fn gb_05_suspend_data_interactive_groups_and_golden_compat() {
     };
 
     let c = Course {
+        accepted_checks: Vec::new(),
         schema_version: 1,
         build_id: None,
         id: "gb05".into(),

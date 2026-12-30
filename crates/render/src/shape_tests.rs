@@ -1397,6 +1397,7 @@ fn shape_gallery_course_is_written_for_review() {
     assert!(slides.iter().any(|slide| slide.id == "shapes-draw"));
     assert!(!slides.is_empty());
     let course = Course {
+        accepted_checks: Vec::new(),
         schema_version: SCHEMA_VERSION,
         build_id: None,
         id: "shape-gallery".to_owned(),

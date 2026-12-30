@@ -16,6 +16,7 @@ pub(crate) fn minimal_course(title: &str) -> Course {
         slide_size: Size::default(),
         theme: coursecraft_course::Theme::default(),
         variables: Vec::new(),
+        accepted_checks: Vec::new(),
         scenes: vec![Scene {
             id: "scene1".into(),
             title: "Scene 1".into(),
