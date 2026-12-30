@@ -597,20 +597,28 @@ impl Course {
 }
 
 impl Slide {
+    /// The slide's own Submit buttons: base-layer objects that show from the start and whose
+    /// click always submits the question.
+    pub fn own_submit_buttons(&self) -> impl Iterator<Item = &crate::Object> {
+        self.objects.iter().filter(|o| {
+            !o.editor_hidden
+                && o.initial_state != "hidden"
+                && self.triggers.iter().any(|t| {
+                    !t.disabled
+                        && t.action == Action::SubmitQuestion
+                        && t.condition.is_none()
+                        && matches!(&t.when, Event::Click { object } if *object == o.id)
+                })
+        })
+    }
+
     /// Whether the slide has a button of its own that always submits its question, so the
     /// player bar does not add a second one. A slide with other work on the bar's Submit
     /// button keeps that button: nothing else would run those triggers.
     #[must_use]
     pub fn has_own_submit(&self) -> bool {
         let enabled = || self.triggers.iter().filter(|t| !t.disabled);
-        let own = enabled().any(|t| {
-            t.action == Action::SubmitQuestion
-                && t.condition.is_none()
-                && matches!(&t.when, Event::Click { object } if self
-                    .objects
-                    .iter()
-                    .any(|o| &o.id == object && !o.editor_hidden && o.initial_state != "hidden"))
-        });
+        let own = self.own_submit_buttons().next().is_some();
         own && !enabled().any(|t| {
             t.action != Action::SubmitQuestion
                 && matches!(

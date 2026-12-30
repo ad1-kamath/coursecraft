@@ -3311,8 +3311,8 @@ impl<'c> Player<'c> {
                 .flatten()
                 .find_map(|s| s.player.as_ref().and_then(|overrides| overrides.show_nav));
             let locked = self.question_locked_on(slide);
-            // The slide's own Submit button does the same work: one is enough.
-            settings.show_submit = !locked && !slide.has_own_submit();
+            // The slide's own Submit button does the same work: one is enough while it is there.
+            settings.show_submit = !locked && !self.own_submit_there(slide);
             settings.show_nav = own_nav == Some(true) || (locked && self.course.player.show_nav);
         }
         self.give_way_on(slide, &mut settings);

@@ -88,6 +88,23 @@ impl Player<'_> {
         settings.show_nav = true;
     }
 
+    /// Whether the slide's own Submit button is still there for the learner, or on its way.
+    /// One that a trigger hid, or whose time on the timeline is over, leaves the work to the
+    /// player bar; a disabled one is the author's way to make the learner wait.
+    pub(crate) fn own_submit_there(&self, slide: &Slide) -> bool {
+        let duration = self.timeline_duration(slide, None);
+        let clock = self.timeline_clock(None).ms;
+        slide.has_own_submit()
+            && slide.own_submit_buttons().any(|button| {
+                let end = button.timing.end_ms.unwrap_or(duration);
+                let gone =
+                    clock >= end && (button.timing.end_ms.is_some() || button.exit.is_some());
+                self.object_state(&button.id) != Some("hidden")
+                    && !gone
+                    && button.timing.start_ms <= duration
+            })
+    }
+
     /// Whether a trigger of the slide, or of a layer that shows, can still take the learner
     /// on from here.
     fn trigger_leads_on(&self, slide: &Slide) -> bool {

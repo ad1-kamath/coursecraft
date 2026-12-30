@@ -53,7 +53,7 @@ These are in **Player > Features**, under **Moving through the course**.
 | Setting | What it does |
 |---|---|
 | **Previous and Next buttons** | Untick it if learners move only with your own buttons |
-| **Submit button on question slides** | Puts **Submit** on the bar, in the place of **Previous** and **Next**, until the question is answered. If the slide has a **Submit** button of its own, the bar leaves it out, so there is never a second one |
+| **Submit button on question slides** | Puts **Submit** on the bar, in the place of **Previous** and **Next**, until the question is answered. If the slide has a **Submit** button of its own, the bar leaves it out, so there is never a second one. If that button gets hidden, or its time on the timeline ends, the one on the bar comes back |
 | **Swipe to navigate** | On a touch screen, sliding a finger to the left goes on, to the right goes back |
 | **Keyboard shortcuts** | The keys below |
 
